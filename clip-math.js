@@ -215,12 +215,69 @@
   }
 
   /**
+   * Extend an end forward through the words that follow it.
+   *
+   * The model names the line that lands, which is often six seconds of speech.
+   * A short is not that: the setup arrives as words, the reaction arrives as
+   * words, and the piece only holds together when the clip runs on to the end
+   * of the exchange. So walk the transcript forward until the target length is
+   * reached, preferring to stop on a finished sentence.
+   *
+   * `limit` is the furthest the clip may grow. A long silence ends the walk too:
+   * speech resuming four seconds later is a different part of the stream, not
+   * the rest of this moment.
+   */
+  function growEnd(from, words, target, limit) {
+    const list = sortedWords(words);
+    let end = Number(from) || 0;
+    if (!Number.isFinite(limit)) limit = Infinity;
+    for (const w of list) {
+      if (w.end <= end + 0.02) continue;
+      if (w.start - end > 2.5) break;
+      if (w.end > limit) break;
+      end = w.end;
+      if (end < target) continue;
+      // At target. Close on punctuation when it is right there, otherwise allow
+      // a few more seconds to finish the sentence before stopping mid-flow.
+      if (SENTENCE_END.test(w.word)) return +end.toFixed(2);
+      if (end >= target + 6) return +end.toFixed(2);
+    }
+    return +end.toFixed(2);
+  }
+
+  /**
+   * Extend a start backwards when there is not enough speech ahead.
+   *
+   * A moment near the end of the video cannot grow forward, and opening on the
+   * line alone would ship a cold open with no setup. Walking back to the start
+   * of the lead-in is the honest way to reach the length.
+   */
+  function growStart(from, words, need) {
+    const list = sortedWords(words);
+    let start = Math.max(0, Number(from) || 0);
+    const floor = Math.max(0, start - Math.max(0, Number(need) || 0));
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const w = list[i];
+      if (w.start >= start - 0.02) continue;
+      if (start - w.end > 2.5) break;
+      start = w.start;
+      if (start <= floor) return +Math.max(0, start).toFixed(2);
+    }
+    return +Math.max(0, start).toFixed(2);
+  }
+
+  /**
    * Final boundaries for a reviewed clip.
    *
    * Each edge prefers a nearby pause, then a word boundary, then the model's
-   * own choice. Hard limits are applied last and never silently ignored.
+   * own choice. The clip is then grown towards a postable length before the
+   * hard limits are applied; the limits themselves are never silently ignored.
    */
-  function refine({ start, end, words = [], pauses = [], duration = 0, minClip = 6, maxClip = 75 }) {
+  function refine({
+    start, end, words = [], pauses = [], duration = 0,
+    minClip = 40, idealMin = 50, idealMax = 60, maxClip = 75,
+    growFrom = 0, growTo = 0,
+  }) {
     const total = Math.max(0, Number(duration) || 0);
     let a = Math.max(0, Number(start) || 0);
     let b = Math.max(a, Number(end) || 0);
@@ -235,16 +292,69 @@
     // footage the clip ended on "it printed" and dropped "...the same page again
     // out of pure spite", which was the punchline. So take the pause as a
     // starting point and then run to the end of the sentence.
-    const cap = total ? Math.min(total, a + maxClip) : a + maxClip;
     const pauseB = snapToSilence(b, pauses, 0.7, "after");
     b = pauseB !== null ? Math.max(b, pauseB) : snapEnd(b, words);
-    if (b - a < minClip) b = a + minClip;
-    b = finishSentence(b, words, cap);
 
-    // Word snapping can invert a very short clip; grow it, then clamp.
-    if (b - a < minClip) b = a + minClip;
-    if (total && b > total) { b = total; if (b - a < minClip) a = Math.max(0, b - minClip); }
+    // Length policy. A single punchline is a moment, not a short: the pieces
+    // that get posted run about 50-60 seconds, up to a minute. Grow forward
+    // first, because the setup is usually already before the line and the
+    // reaction comes after it, then backward when the video runs out ahead.
+    const floorLen = Math.max(1, Number(minClip) || 1);
+    // The band has to stay inside the caller's ceiling: a 40s cap with a 50s
+    // ideal is not a licence to cut 50s.
+    const ceiling = Math.max(floorLen, Number(maxClip) || floorLen);
+    const bandMin = Math.min(ceiling, Math.max(floorLen, Number(idealMin) || floorLen));
+    const bandMax = Math.min(ceiling, Math.max(bandMin, Number(idealMax) || bandMin));
+    // Aim at the top of the ideal band. Landing on the floor would ship a short
+    // that is legal and still a fragment.
+    const target = bandMax;
+    // Another clip may already own the footage on either side. Growing into it
+    // does not make a longer short - the plan then has two overlapping windows
+    // and one of them has to be dropped, which loses a moment for the sake of
+    // the length rule. So growth stops at the neighbour's edge.
+    const roomFrom = Number.isFinite(Number(growFrom)) && Number(growFrom) > 0 ? Number(growFrom) : 0;
+    const roomTo = Number.isFinite(Number(growTo)) && Number(growTo) > 0 ? Number(growTo) : Infinity;
+    if (b - a < bandMin) {
+      const front = total ? Math.min(total, roomTo) : roomTo;
+      const room = Math.max(b, Math.min(front, a + bandMax));
+      b = growEnd(b, words, a + target, room);
+      // Growing can stop mid-sentence; the extra length is only worth having if
+      // it reads as a whole thought, so close it inside the ceiling.
+      b = finishSentence(b, words, total ? Math.min(total, a + maxClip, front) : Math.min(a + maxClip, front));
+    }
+    if (b - a < bandMin) {
+      a = growStart(a, words, target - (b - a));
+      a = Math.max(a, trimLeadingTail(a, words));
+      // Never open into footage the neighbour on the left already covers.
+      if (a < roomFrom) a = Math.min(Math.max(0, roomFrom), b - 1);
+    }
+    // With no word timing there is nothing to grow along, but the length policy
+    // still applies: extend to the floor rather than shipping a fragment because
+    // the transcript happened to be approximate.
+    if (b - a < bandMin && !sortedWords(words).length) {
+      const want = a + Math.min(bandMax, target);
+      b = total ? Math.min(total, want) : want;
+      if (b - a < bandMin) a = Math.max(0, b - bandMin);
+    }
+
+    // Word snapping can invert a very short clip; grow it, then clamp. The
+    // growth must still respect what a neighbour owns: a clip forced to its
+    // floor would overlap the next pick, and the plan drops one of two
+    // overlapping clips - so the length rule would delete a real moment.
+    if (b - a < floorLen) {
+      const canGrowTo = Number.isFinite(roomTo) ? Math.min(b + (floorLen - (b - a)), roomTo) : b + (floorLen - (b - a));
+      if (canGrowTo - a >= floorLen) b = canGrowTo;
+      else if (Number.isFinite(roomTo) && roomTo > b) b = roomTo;
+      else {
+        const canGrowFrom = Math.max(roomFrom, b - floorLen);
+        if (b - canGrowFrom >= floorLen) a = canGrowFrom;
+        else if (roomFrom < a) a = roomFrom;
+      }
+    }
+    if (total && b > total) { b = total; if (b - a < floorLen) a = Math.max(0, b - floorLen); }
     if (b - a > maxClip) b = a + maxClip;
+    if (Number.isFinite(roomTo) && b > roomTo) b = Math.max(a + 1, roomTo);
+    if (roomFrom > 0 && a < roomFrom) a = Math.min(roomFrom, Math.max(0, b - 1));
     a = Math.max(0, Math.min(a, Math.max(0, b - 0.5)));
     return { start: +a.toFixed(2), end: +b.toFixed(2) };
   }
@@ -402,7 +512,7 @@
   }
 
   const api = {
-    snapStart, snapEnd, snapToSilence, refine, finishSentence, trimLeadingTail,
+    snapStart, snapEnd, snapToSilence, refine, finishSentence, trimLeadingTail, growEnd, growStart,
     pausesFromContour, cuesFromWords, cuesFromSegments, buildCues,
     wrapCue, settleCues, eventsWithin,
   };

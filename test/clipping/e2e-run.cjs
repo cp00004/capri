@@ -1,4 +1,4 @@
-/**
+﻿/**
  * CAPRI // end-to-end run on a real file
  *
  * Replays exactly what the studio does for one video: read the audio and speech
@@ -21,7 +21,7 @@ const { loadClipMath } = require("./load-clip-math.cjs");
 
 const BASE = process.env.CAPRI_BASE || "http://127.0.0.1:4173";
 const math = loadClipMath();
-const CLIP = { min: 6, idealMin: 14, idealMax: 45, max: 75 };
+const CLIP = { min: 40, idealMin: 50, idealMax: 60, max: 75 };
 
 const video = process.argv[2];
 if (!video) { console.error("usage: node test/clipping/e2e-run.cjs <video>"); process.exit(2); }
@@ -279,3 +279,4 @@ function buildAss(cues) {
 }
 
 main().catch((err) => { console.error("FAIL:", err.message); process.exit(1); });
+

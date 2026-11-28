@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Old vs new on the same file.
  *
  * Runs the legacy /api/dev/shorts path and the new plan -> propose -> review ->
@@ -101,7 +101,7 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).
     const rv = await post("/api/dev/clip/review", {
       duration: info.duration, platform: "youtube", moment: m,
       transcript: { words, segments, granularity: words.length ? "word" : "segment" },
-      events: audio.events, ocr: ocr.samples, frames: shot.frames, minClip: 6, maxClip: 75,
+      events: audio.events, ocr: ocr.samples, frames: shot.frames, minClip: 40, maxClip: 75,
     });
     const review = rv.json?.review;
     if (!review) {
@@ -124,12 +124,12 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).
       candidate: { kind: c.candidate.kind, strength: c.candidate.strength, events: (c.candidate.events || []).map((e) => ({ type: e.type, start: e.start, end: e.end, confidence: e.confidence })) },
       hasDialogue: c.hasDialogue, passTwo: c.rejected ? "rejected" : "accepted",
     })),
-    minClip: 6, maxClip: 75, max: 6,
+    minClip: 40, maxClip: 75, max: 6,
   });
   const picks = rank.json?.picks || [];
   if (!picks.length) console.log("  no clips cleared the bar");
   for (const p of picks) {
-    const bounds = math.refine({ start: p.start, end: p.end, words, pauses: chunks.pauses, duration: info.duration, minClip: 6, maxClip: 75 });
+    const bounds = math.refine({ start: p.start, end: p.end, words, pauses: chunks.pauses, duration: info.duration, minClip: 40, maxClip: 75 });
     console.log(`  ${clock(p.start)}-${clock(p.end)} (${(p.end - p.start).toFixed(1)}s) score=${p.score} "${reviewed.find((r) => r.id === p.id)?.review?.title || ""}"`);
     console.log(`    refined: ${clock(bounds.start)}-${clock(bounds.end)} (${(bounds.end - bounds.start).toFixed(1)}s)`);
   }
@@ -137,3 +137,4 @@ const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).
 
   console.log(`\nold: ${oldPicks.length} clip(s)  new: ${picks.length} clip(s)  acoustic events: ${audio.events.length}`);
 })();
+

@@ -116,13 +116,14 @@ test("refine runs past a breath to the end of the sentence", () => {
 
 test("refine does not swallow the next thought to finish a sentence", () => {
   // "spite." closes the joke; "I am going to leave that there." is a new one, and
-  // a window that already ends on the punchline must stay there.
+  // a window that already ends on the punchline must stay there. The ideal band
+  // is pinned to the floor here so this measures the sentence close, not growth.
   const line = [...PUNCHLINE, ...words([["I", 31.20, 31.34], ["am", 31.34, 31.48],
     ["going", 31.48, 31.76], ["to", 31.76, 31.86], ["leave", 31.86, 32.20],
     ["that", 32.20, 32.40], ["there.", 32.40, 32.90]])];
   const out = math.refine({
     start: 23.78, end: 30.3, words: line, pauses: [...PUNCH_PAUSES, 31.10],
-    duration: 38.6, minClip: 4, maxClip: 40,
+    duration: 38.6, minClip: 4, idealMin: 4, idealMax: 4, maxClip: 40,
   });
   assert.ok(out.end <= 30.6, `clip ran on to ${out.end}s, past the punchline into the outro`);
 });
@@ -153,7 +154,7 @@ test("refine does not open a clip on the tail of the previous sentence", () => {
   ]);
   const out = math.refine({
     start: 22.6, end: 25.0, words: line, pauses: [],
-    duration: 38.6, minClip: 2, maxClip: 40,
+    duration: 38.6, minClip: 2, idealMin: 2, idealMax: 2, maxClip: 40,
   });
   assert.ok(out.start >= 23.6, `clip opened at ${out.start}s on "...at me." instead of the next sentence`);
 });
@@ -242,6 +243,66 @@ test("refine prefers a pause, keeps the clip legal, and respects the ceiling", (
 test("refine grows a too-short clip rather than shipping it", () => {
   const out = math.refine({ start: 1.6, end: 1.8, words: SPEECH, pauses: [], duration: 20, minClip: 6, maxClip: 75 });
   assert.ok(out.end - out.start >= 5.99, `clip is only ${(out.end - out.start).toFixed(2)}s`);
+});
+
+// The defect the studio shipped: a model named one six-second punchline, the
+// boundary math only grew the clip to `minClip`, and every export was a six
+// second fragment with no setup and no reaction. A postable short runs 50-60s.
+function continuousSpeech(seconds, { start = 0, step = 0.55 } = {}) {
+  const out = [];
+  let t = start;
+  let i = 0;
+  while (t < seconds) {
+    const endsSentence = i % 9 === 0;
+    out.push({ word: `w${i}${endsSentence ? "." : ""}`, start: +t.toFixed(2), end: +(t + 0.4).toFixed(2) });
+    t += step;
+    i += 1;
+  }
+  return out;
+}
+const SHORT = { minClip: 40, idealMin: 50, idealMax: 60, maxClip: 75 };
+
+test("a six-second proposal is grown into a postable short, not cut as a fragment", () => {
+  const line = continuousSpeech(180);
+  const out = math.refine({ start: 30, end: 36, words: line, pauses: [], duration: 180, ...SHORT });
+  const len = out.end - out.start;
+  assert.ok(len >= 45, `a 6s proposal became ${len.toFixed(1)}s - still a fragment`);
+  assert.ok(len <= 75.01, `growth ${len.toFixed(1)}s broke the ceiling`);
+  // Growth must take in the speech around the line, keeping the line inside.
+  assert.ok(out.start <= 30.01 && out.end >= 36, `the original line fell outside ${out.start}-${out.end}`);
+});
+
+test("growth stays inside the ideal band and does not open on the next topic", () => {
+  const line = continuousSpeech(180);
+  const out = math.refine({ start: 20, end: 30, words: line, pauses: [], duration: 180, ...SHORT });
+  const len = out.end - out.start;
+  assert.ok(len >= 50 && len <= 60.5, `expected 50-60s, got ${len.toFixed(1)}s`);
+});
+
+test("a moment near the end of the video grows backwards to reach the length", () => {
+  const line = continuousSpeech(120);
+  const out = math.refine({ start: 110, end: 116, words: line, pauses: [], duration: 120, ...SHORT });
+  const len = out.end - out.start;
+  assert.ok(len >= 45, `the last-minute clip was only ${len.toFixed(1)}s`);
+  assert.ok(out.end <= 120, "growth ran past the video");
+  assert.ok(out.start < 110, `start ${out.start} did not move back to find setup`);
+});
+
+test("growth never exceeds the caller's ceiling", () => {
+  const line = continuousSpeech(180);
+  const out = math.refine({ start: 60, end: 66, words: line, pauses: [], duration: 180, minClip: 40, idealMin: 50, idealMax: 60, maxClip: 52 });
+  assert.ok(out.end - out.start <= 52.01, `grew to ${(out.end - out.start).toFixed(1)}s past a 52s cap`);
+});
+
+test("an approximate transcript still gets the length, without word timing", () => {
+  const out = math.refine({ start: 10, end: 14, words: [], pauses: [], duration: 180, ...SHORT });
+  assert.ok(out.end - out.start >= 40, `a segment-timed read shipped ${(out.end - out.start).toFixed(1)}s`);
+});
+
+test("a clip already inside the band is left alone", () => {
+  const line = continuousSpeech(180);
+  const out = math.refine({ start: 20, end: 75, words: line, pauses: [], duration: 180, ...SHORT });
+  assert.ok(Math.abs((out.end - out.start) - 55) <= 2, `a 55s clip was changed to ${(out.end - out.start).toFixed(1)}s`);
 });
 
 test("refine clamps the end to the video length and never inverts", () => {

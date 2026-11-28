@@ -1,4 +1,4 @@
-/** Does refine now finish the sentence instead of stopping on a breath? */
+﻿/** Does refine now finish the sentence instead of stopping on a breath? */
 "use strict";
 const { loadClipMath } = require("./load-clip-math.cjs");
 const math = loadClipMath();
@@ -31,7 +31,7 @@ const cases = [
 ];
 
 for (const c of cases) {
-  const out = math.refine({ start: c.start, end: c.end, words, pauses, duration: 38.6, minClip: 6, maxClip: 40 });
+  const out = math.refine({ start: c.start, end: c.end, words, pauses, duration: 38.6, minClip: 40, maxClip: 75 });
   const spoken = words.filter((w) => w.end > out.start && w.start < out.end);
   const tail = spoken.slice(-3).map((w) => w.word).join(" ");
   console.log(`${c.why}`);
@@ -40,3 +40,4 @@ for (const c of cases) {
   console.log(`  punchline intact: ${spoken.some((w) => w.word === "spite.")}`);
   console.log("");
 }
+

@@ -1425,7 +1425,11 @@
 
   // Clip length rules, mirrored from the server's scoring defaults so the UI
   // and the ranker cannot disagree.
-  const CLIP = { min: 6, idealMin: 14, idealMax: 45, max: 75 };
+  //
+  // A postable short is not a single punchline: 50-60 seconds is the target,
+  // with a minute allowed before it stops being a short. Six seconds was the old
+  // floor and it shipped one-liners with no setup and no reaction.
+  const CLIP = { min: 40, idealMin: 50, idealMax: 60, max: 75 };
   const CM = () => window.CapriClipMath;
 
   // Everything the read learns that is not a clip: what degraded and why. Kept
@@ -2563,6 +2567,9 @@
         })),
         minClip: CLIP.min,
         maxClip: CLIP.max,
+        idealMin: CLIP.idealMin,
+        idealMax: CLIP.idealMax,
+        duration: info.duration,
         max: 6,
       }, 60_000, "the ranking step");
     } catch (err) {
@@ -2608,7 +2615,38 @@
     // neighbours rather than a divided bit. So refine first, then merge a clip whose
     // start is the other's end, and drop anything that genuinely overlaps.
     const merged = [];
+    // Two picks closer together than one short cannot both be shorts. Growing
+    // either one to the length collides with the other, and the plan then drops
+    // one of two real moments to keep the length rule. They are one moment
+    // divided by the model's own boundaries, so they are joined before refining.
+    const joinedPicks = [];
     for (const pick of picks) {
+      const prev = joinedPicks[joinedPicks.length - 1];
+      const gap = prev ? Number(pick.start) - Number(prev.end) : Infinity;
+      if (prev && gap < CLIP.min && Number(pick.end) - Number(prev.start) <= CLIP.max) {
+        report.degraded.push(
+          `${clock(prev.start)}-${clock(prev.end)} and ${clock(pick.start)}-${clock(pick.end)} were less than ${CLIP.min}s apart, so they were cut as one short`
+        );
+        prev.end = Math.max(Number(prev.end), Number(pick.end));
+        prev.start = Math.min(Number(prev.start), Number(pick.start));
+        continue;
+      }
+      joinedPicks.push({ ...pick, start: Number(pick.start), end: Number(pick.end) });
+    }
+    // Growth needs to know what footage its neighbours already own. Picks arrive
+    // in score order, so the neighbour map is built from a time-sorted copy.
+    const orderedById = new Map();
+    const byTime = joinedPicks.slice().sort((x, y) => Number(x.start) - Number(y.start));
+    byTime.forEach((p, i) => {
+      const prev = byTime[i - 1];
+      const next = byTime[i + 1];
+      orderedById.set(p.id, {
+        from: prev ? Math.max(Number(prev.end), Number(p.start) - 1) : 0,
+        to: next ? Math.min(Number(next.start), Number(p.end) + 1) : 0,
+      });
+    });
+    for (const pick of joinedPicks) {
+      const room = orderedById.get(pick.id) || { from: 0, to: 0 };
       const bounds = CM().refine({
         start: pick.start,
         end: pick.end,
@@ -2616,7 +2654,11 @@
         pauses: read.pauses,
         duration: info.duration,
         minClip: CLIP.min,
+        idealMin: CLIP.idealMin,
+        idealMax: CLIP.idealMax,
         maxClip: CLIP.max,
+        growFrom: room.from,
+        growTo: room.to,
       });
       // Abutting windows. A gap under 1.2s is shorter than a breath - the same
       // threshold `refine` uses to decide speech has stopped - so two clips either
@@ -2632,6 +2674,8 @@
           pauses: read.pauses,
           duration: info.duration,
           minClip: CLIP.min,
+          idealMin: CLIP.idealMin,
+          idealMax: CLIP.idealMax,
           maxClip: CLIP.max,
         });
         if (joined.end - joined.start <= CLIP.max) {

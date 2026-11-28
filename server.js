@@ -1297,11 +1297,14 @@ function cleanShortsClip(raw, ws, we, duration, platform) {
   if (!raw || typeof raw !== "object") return null;
   const lo = Math.max(0, ws - 2);
   const hi = Math.min(duration, we + 2);
-  // A source slice shorter than 30s cannot give a 15s+ short plus breathing room.
-  const minLen = hi - lo < 30 ? 10 : 15;
-  if (hi - lo < minLen) return null;
+  // A postable short runs about 50-60s. A slice shorter than the floor cannot
+  // give one, so the floor scales down with the slice rather than rejecting the
+  // video outright - but it is never the old 10-15s fragment.
+  const span = hi - lo;
+  const minLen = span < 45 ? Math.max(10, Math.min(span, 30)) : 40;
+  if (span < minLen) return null;
   let start = clampNum(raw.start, lo, Math.max(lo, hi - minLen));
-  let end = clampNum(raw.end, start + minLen, Math.min(duration, start + 60));
+  let end = clampNum(raw.end, start + minLen, Math.min(duration, start + 75));
   if (end - start < minLen) {
     if (start + minLen <= duration) end = start + minLen;
     else { end = duration; start = Math.max(0, end - minLen); }
@@ -1638,6 +1641,7 @@ async function handleClipRank(req, res) {
   let body;
   try { body = await readBody(req, 8_000_000); } catch (err) { return devToolError(res, 400, err.message); }
   const DEFAULTS = analysis.scoring.DEFAULTS;
+  const duration = Math.max(0, Number(body.duration) || 0);
   const minClip = Math.max(2, Number(body.minClip) || DEFAULTS.minClip);
   const maxClip = Math.max(minClip, Number(body.maxClip) || DEFAULTS.maxClip);
 
@@ -1679,6 +1683,9 @@ async function handleClipRank(req, res) {
     minScore: Number.isFinite(Number(body.minScore)) ? Number(body.minScore) : undefined,
     max: Math.max(1, Math.min(12, Number(body.max) || 6)),
     minClip,
+    idealMin: Math.max(minClip, Number(body.idealMin) || DEFAULTS.idealMin),
+    idealMax: Math.max(minClip, Number(body.idealMax) || DEFAULTS.idealMax),
+    duration,
   });
 
   const ids = (list) => list.map((c) => ({
@@ -1894,10 +1901,13 @@ async function handleClipReview(req, res) {
   // a text-only fallback, which is strictly worse than one real picture.
   const frames = (Array.isArray(body.frames) ? body.frames : []).slice(0, 1);
   const limits = {
-    minClip: Math.max(3, Number(body.minClip) || 6),
+    minClip: Math.max(3, Number(body.minClip) || 40),
     maxClip: Math.max(10, Number(body.maxClip) || 75),
-    slackBefore: 10,
-    slackAfter: 10,
+    // The review is told to widen a single-line proposal into a postable short,
+    // so its slack has to be wider than the widening. Without this the prompt
+    // encouraged 50s and the clamp refused anything over 10s from the proposal.
+    slackBefore: 30,
+    slackAfter: 30,
   };
 
   const beforeStart = Number(moment.start) - 25;
@@ -1917,7 +1927,7 @@ async function handleClipReview(req, res) {
       `\nAcoustic events in and around the clip:\n${analysis.eventBlock(events, Number(moment.start) - 6, Number(moment.end) + 6) || "(none)"}`,
       analysis.ocrBlock(ocr, Number(moment.start) - 6, Number(moment.end) + 6) ? `\nOn-screen text:\n${analysis.ocrBlock(ocr, Number(moment.start) - 6, Number(moment.end) + 6)}` : "",
       frames.length ? `\n${frames.length} frames from inside the clip are attached in order, each labelled with its timestamp.` : "\nNo frames attached; judge from the audio and transcript.",
-      `\nLegal clip length: ${limits.minClip}s to ${limits.maxClip}s. You may move the start or end by up to 10s to keep the setup and payoff intact.`,
+      `\nLegal clip length: ${limits.minClip}s to ${limits.maxClip}s. Prefer 50-60s: a single line is not a short. You may move the start or end by up to 30s to take in the setup before the line and the reaction after it.`,
     ].filter(Boolean).join("\n"),
   }];
   for (const f of frames) {

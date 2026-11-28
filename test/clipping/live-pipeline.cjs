@@ -1,4 +1,4 @@
-/**
+﻿/**
  * CAPRI // full pipeline test through the real endpoints
  *
  * Runs plan -> propose -> review -> rank against the live server with a
@@ -124,7 +124,7 @@ async function main() {
       bareReaction: true, hasDialogue: false, passTwo: "accepted",
     },
   ];
-  const rank = await post("/api/dev/clip/rank", { clips, minClip: 6, maxClip: 75, max: 6 });
+  const rank = await post("/api/dev/clip/rank", { clips, minClip: 40, maxClip: 75, max: 6 });
   if (rank.status !== 200) fail(`rank ${rank.status}: ${rank.text.slice(0, 300)}`);
   console.log(`   considered=${rank.json.considered} picks=${rank.json.picks.length} rejected=${rank.json.rejected.length} belowBar=${rank.json.belowBar.length}`);
   for (const p of rank.json.picks) console.log(`   PICK ${p.id} ${p.start}-${p.end} score=${p.score}`);
@@ -139,3 +139,4 @@ async function main() {
 }
 
 main().catch((err) => { console.error("FAIL:", err.message); process.exit(1); });
+

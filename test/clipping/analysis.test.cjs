@@ -73,6 +73,22 @@ test("coerceMoment clamps to the window and drops impossible times", () => {
   assert.equal(analysis.coerceMoment({ start: "x", end: 20 }, w, 300), null);
 });
 
+// The six-second short: a model named a single punchline and it was cut as-is,
+// because nothing in the chain asked for more. A proposal under a few seconds is
+// still refused as not a stretch of stream at all, but a tight 6s line survives
+// so the review and the boundary math can grow it into a postable short - losing
+// a moment the model actually found would be worse than a short clip.
+test("coerceMoment refuses a fragment but keeps a tight line for the review to grow", () => {
+  const w = { start: 60, end: 140 };
+  const tiny = analysis.coerceMoment({ start: 100, end: 101.5, why: "half a line" }, w, 300);
+  assert.equal(tiny, null, "1.5s is not a stretch of stream");
+  const line = analysis.coerceMoment({ start: 100, end: 106, why: "the punchline" }, w, 300);
+  assert.ok(line, "a 6s line must reach the review, which is what grows it");
+  assert.equal(line.end - line.start, 6);
+  const real = analysis.coerceMoment({ start: 80, end: 120 }, w, 300);
+  assert.ok(real && real.end - real.start >= 40, "a full-minute proposal must survive untouched");
+});
+
 test("coerceReview keeps a rejection as a rejection and records why", () => {
   const moment = { start: 30, end: 45 };
   const r = analysis.coerceReview({ decision: "reject", reject_reason: "needs the previous minute" }, moment, 300, { minClip: 6, maxClip: 75 });
@@ -87,13 +103,27 @@ test("coerceReview grows a too-short accepted clip to the minimum", () => {
   assert.ok(r.end - r.start >= 6, `clip stayed ${r.end - r.start}s, below the 6s minimum`);
 });
 
-test("coerceReview caps an over-long accepted clip and cannot open beyond slack", () => {
+test("coerceReview caps an over-long accepted clip", () => {
   const moment = { start: 30, end: 45 };
-  const r = analysis.coerceReview({ decision: "accept", start: 10, end: 200 }, moment, 300, { minClip: 6, maxClip: 75 });
+  const r = analysis.coerceReview({ decision: "accept", start: 10, end: 200 }, moment, 300, { minClip: 40, maxClip: 75 });
   assert.ok(r.end - r.start <= 75, `clip is ${r.end - r.start}s, over the ceiling`);
-  // It may extend 10s past the proposal, but no further.
-  assert.ok(r.start >= 20, `start ${r.start} opened past the slack`);
-  assert.ok(r.end <= 55, `end ${r.end} opened past the slack`);
+  // It may run back to the start of the slack to reach a postable length.
+  assert.ok(r.start >= 0, `start ${r.start} opened past the slack`);
+  assert.ok(r.end <= 300, `end ${r.end} ran past the video`);
+});
+
+// The review is what turns a tight line into a short. A 6s answer must not be
+// accepted as a 6s cut; it has to come back long enough to post.
+test("coerceReview grows a six-second answer into a postable short", () => {
+  const moment = { start: 30, end: 36 };
+  const r = analysis.coerceReview(
+    { decision: "accept", start: 30, end: 36, humor: 80 },
+    moment, 600, { minClip: 40, maxClip: 75, slackBefore: 30, slackAfter: 30 },
+  );
+  assert.equal(r.decision, "accept");
+  assert.ok(r.end - r.start >= 40, `review kept a ${r.end - r.start}s answer instead of a short`);
+  // And it must not run past the ceiling trying.
+  assert.ok(r.end - r.start <= 75, `review grew the clip to ${r.end - r.start}s`);
 });
 
 test("hashtags are sanitised and capped", () => {

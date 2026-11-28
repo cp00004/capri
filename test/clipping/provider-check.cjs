@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Which relay actually answers right now?
  *
  * The clipping engine's quality depends on at least one text model and one
@@ -45,7 +45,7 @@ async function probe(route, body, label) {
   // Rank is pure maths, so it must always work regardless of providers.
   const r = await fetch(`${BASE}/api/dev/clip/rank`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ clips: [], minClip: 6, maxClip: 75, max: 6 }),
+    body: JSON.stringify({ clips: [], minClip: 40, maxClip: 75, max: 6 }),
   });
   console.log(`\nrank endpoint: ${r.status} (local, no provider needed)`);
 
@@ -53,3 +53,4 @@ async function probe(route, body, label) {
     .then((x) => `status ${x.status}`).catch((e) => e.message);
   console.log(`stt/words endpoint: ${sttOk}`);
 })();
+

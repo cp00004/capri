@@ -40,8 +40,8 @@ test("a supported joke outranks a bare scream even when the model likes both", (
   const bareCand = { kind: "reaction", strength: 0.9, events: [{ type: "scream", start: 500, end: 501, peak: 500, confidence: 0.9 }] };
 
   const backed = {
-    start: 7, end: 20, candidate: backedCand, hasDialogue: true, hookQuality: 0.8,
-    components: scoreComponents({ start: 7, end: 20 }, backedCand, { humor: 80, unexpected: 70, entertainment: 80, hasDialogue: true, hookQuality: 0.8 }),
+    start: 7, end: 55, candidate: backedCand, hasDialogue: true, hookQuality: 0.8,
+    components: scoreComponents({ start: 7, end: 55 }, backedCand, { humor: 80, unexpected: 70, entertainment: 80, hasDialogue: true, hookQuality: 0.8 }),
   };
   const bare = {
     start: 498, end: 506, candidate: bareCand, hasDialogue: false, hookQuality: 0.8, bareReaction: true,
@@ -65,32 +65,34 @@ test("does not force six clips when only two are good", () => {
   const strong = (i) => {
     const c = { kind: "reaction", strength: 0.9, events: [laugh(i * 100, i * 100 + 3, 0.9)] };
     return {
-      start: i * 100, end: i * 100 + 15, candidate: c,
-      components: scoreComponents({ start: i * 100, end: i * 100 + 15 }, c, { humor: 92, unexpected: 85, entertainment: 90, hasDialogue: true, hookQuality: 0.9 }),
+      start: i * 100, end: i * 100 + 55, candidate: c,
+      components: scoreComponents({ start: i * 100, end: i * 100 + 55 }, c, { humor: 92, unexpected: 85, entertainment: 90, hasDialogue: true, hookQuality: 0.9 }),
     };
   };
   const weak = {
-    start: 500, end: 515, candidate: { kind: "dialogue", strength: 0.2, events: [] },
-    components: scoreComponents({ start: 500, end: 515 }, { kind: "dialogue", strength: 0.2, events: [] }, { humor: 10, unexpected: 5, entertainment: 15, hasDialogue: true }),
+    start: 500, end: 555, candidate: { kind: "dialogue", strength: 0.2, events: [] },
+    components: scoreComponents({ start: 500, end: 555 }, { kind: "dialogue", strength: 0.2, events: [] }, { humor: 10, unexpected: 5, entertainment: 15, hasDialogue: true }),
   };
   const out = rankClips([strong(0), strong(1), weak], { minScore: 45 });
   assert.equal(out.picks.length, 2, `expected 2 picks, got ${out.picks.length}`);
   assert.ok(out.belowBar.length >= 1, "the weak clip should not ship");
 });
 
-test("allows a short sharp clip and a longer context clip", () => {
+test("prefers a clip inside the ideal length band over a fragment", () => {
+  // The 8s "punch" is a fragment under the new policy: it has no setup, so it
+  // must not be rewarded as the ideal short. A clip inside the 50-60s band is.
   const shortCand = { kind: "reaction", strength: 0.9, events: [laugh(10, 13, 0.9)] };
   const short = scoreComponents({ start: 9, end: 17 }, shortCand, { humor: 90, unexpected: 80, entertainment: 90, hasDialogue: true, hookQuality: 0.9 });
-  assert.ok(short.replay >= 55, `an 8s punch should replay well, got ${short.replay}`);
+  assert.ok(short.replay < 55, `an 8s fragment scored ${short.replay} replay, expected below the ideal band`);
 
   const longCand = { kind: "reaction", strength: 0.8, events: [laugh(10, 13, 0.8)] };
-  const long = scoreComponents({ start: 0, end: 70 }, longCand, { humor: 60, unexpected: 40, entertainment: 60, hasDialogue: true });
-  // A 70s clip is a legal length but must not be rewarded as tight as an 8s one.
-  assert.ok(long.replay < short.replay, `70s replay ${long.replay} should be below 8s replay ${short.replay}`);
+  const ideal = scoreComponents({ start: 0, end: 55 }, longCand, { humor: 60, unexpected: 40, entertainment: 60, hasDialogue: true });
+  // A 55s clip sits inside the band and must be rewarded as tight.
+  assert.ok(ideal.replay >= 55, `a 55s clip scored ${ideal.replay} replay, expected the ideal band`);
 
   // And an over-long clip beyond the ceiling must be treated as a real penalty.
   const tooLong = scoreComponents({ start: 0, end: 120 }, longCand, { humor: 60, unexpected: 40, entertainment: 60, hasDialogue: true });
-  assert.ok(tooLong.replay < long.replay, `120s should replay worse than 70s (${tooLong.replay} vs ${long.replay})`);
+  assert.ok(tooLong.replay < ideal.replay, `120s should replay worse than 55s (${tooLong.replay} vs ${ideal.replay})`);
 });
 
 test("evidenceSupport prefers clips that cover their own evidence", () => {
@@ -105,15 +107,16 @@ test("overlapping picks from different windows are de-duplicated by score", () =
     const c = { kind: "reaction", strength: 0.9, events: [laugh(start + 2, start + 5, 0.9)] };
     return { start, end, candidate: c, components: scoreComponents({ start, end }, c, { humor, unexpected: 60, entertainment: humor, hasDialogue: true, hookQuality: 0.7 }) };
   };
-  const out = rankClips([mk(100, 115, 60), mk(101, 116, 95)], { minScore: 0 });
+  const out = rankClips([mk(100, 155, 60), mk(101, 156, 95)], { minScore: 0 });
   assert.equal(out.picks.length, 1, "overlapping picks should collapse to one");
   assert.equal(out.picks[0].components.humor, 95, "the stronger of the two should survive");
 });
 
-// Real case: a tight clip that ends on the punchline and a loose one that runs
-// past it into the outro scored exactly the same, and the mixer of the two used
-// to be chosen, because equal scores fell back to list order. Same quality should
-// mean the shorter file ships.
+// Real case: a clip that ends on the punchline and a loose one that runs past it
+// into the outro scored exactly the same, and the mixer of the two used to be
+// chosen, because equal scores fell back to list order. Same quality should mean
+// the tighter file ships - but both have to be shorts, not fragments, so the
+// pair is measured inside the ideal band.
 test("equal scores prefer the tighter clip, not the longer one", () => {
   const cand = { kind: "dialogue", strength: 0.53, events: [] };
   const build = (start, end, humor, hook) => ({
@@ -123,12 +126,12 @@ test("equal scores prefer the tighter clip, not the longer one", () => {
     }),
   });
   // Chosen so both land on the same weighted total, as measured on the fixture.
-  const tight = build(14.5, 27.0, 68, 0.75);
-  const loose = build(14.5, 35.5, 64, 0.42);
+  const tight = build(14.5, 68.0, 68, 0.75);
+  const loose = build(14.5, 74.0, 70, 0.42);
   assert.equal(weightedScore(tight.components), weightedScore(loose.components),
     `test premise broken: ${weightedScore(tight.components)} vs ${weightedScore(loose.components)}`);
   for (const order of [[tight, loose], [loose, tight]]) {
     const out = rankClips(order, { minScore: 0 });
-    assert.equal(out.picks[0].end, 27.0, "the tight clip should win a score tie");
+    assert.equal(out.picks[0].end, 68.0, "the tight clip should win a score tie");
   }
 });

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Repeatability: run the same file through both paths N times and compare.
  *
  * A clipping engine that returns a different answer each run is not usable -
@@ -84,7 +84,7 @@ const math = require("./load-clip-math.cjs").loadClipMath();
       const rv = await post("/api/dev/clip/review", {
         duration: info.duration, platform: "youtube", moment: m,
         transcript: { words, segments, granularity: words.length ? "word" : "segment" },
-        events: audio.events, ocr: [], frames: [], minClip: 6, maxClip: 75,
+        events: audio.events, ocr: [], frames: [], minClip: 40, maxClip: 75,
       });
       if (!rv.review) continue;
       const cand = candidates.find((c) => m.end > c.start && m.start < c.end) || { kind: "dialogue", strength: 0.3, events: [] };
@@ -98,14 +98,14 @@ const math = require("./load-clip-math.cjs").loadClipMath();
         passTwo: rv.review.decision === "accept" ? "accepted" : "rejected",
       });
     }
-    const rank = await post("/api/dev/clip/rank", { clips: reviewed, minClip: 6, maxClip: 75, max: 6 });
+    const rank = await post("/api/dev/clip/rank", { clips: reviewed, minClip: 40, maxClip: 75, max: 6 });
     const picks = (rank.picks || []).map(key).join(",") || "(none)";
     newRuns.push(picks);
     // The same picks after boundary refinement: this is the file the user gets.
     const shipped = (rank.picks || []).map((p) => {
       const r = math.refine({
         start: p.start, end: p.end, words, pauses: audio.pauses || [], duration: info.duration,
-        minClip: 6, maxClip: 75,
+        minClip: 40, maxClip: 75,
       });
       return key(r);
     }).join(",") || "(none)";
@@ -118,3 +118,4 @@ const math = require("./load-clip-math.cjs").loadClipMath();
   console.log(`new path distinct answers: ${agree(newRuns)}/${RUNS}`);
   console.log(`new path distinct files shipped: ${agree(shippedRuns)}/${RUNS}`);
 })();
+
