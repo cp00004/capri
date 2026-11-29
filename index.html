@@ -81,7 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=5.8.2" />
+<link rel="stylesheet" href="styles.css?v=5.9.0" />
+<link rel="stylesheet" href="cut.css?v=5.9.0" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -928,6 +929,175 @@
   </div>
 </section>
 
+<!-- ================================================= capri cut -->
+<section id="cutScreen" class="cut-screen hidden" aria-label="Capri Cut video editor">
+  <header class="cut-top">
+    <div class="cut-brand"><span class="cut-brand-mark"></span><b>CAPRI CUT</b><span class="cut-version">LOCAL STUDIO</span></div>
+    <input id="cutProjectName" class="cut-project-name" aria-label="Project name" value="Untitled edit" maxlength="80" />
+    <div class="cut-top-actions">
+      <button id="cutUndo" class="cut-btn" type="button" title="Undo">UNDO</button>
+      <button id="cutRedo" class="cut-btn" type="button" title="Redo">REDO</button>
+      <span class="cut-top-sep"></span>
+      <button id="cutOutput" class="cut-btn quiet" type="button">OUTPUT FOLDER</button>
+      <button id="cutExportOpen" class="cut-btn accent" type="button">EXPORT</button>
+      <button id="cutClose" class="cut-btn quiet" type="button" aria-label="Close Capri Cut">&times;</button>
+    </div>
+  </header>
+
+  <div class="cut-workspace">
+    <aside class="cut-library">
+      <nav class="cut-tools" aria-label="Editing tools">
+        <button class="cut-tool active" type="button" data-cut-tool="media">MEDIA</button>
+        <button class="cut-tool" type="button" data-cut-tool="text">TEXT</button>
+        <button class="cut-tool" type="button" data-cut-tool="audio">AUDIO</button>
+        <button class="cut-tool" type="button" data-cut-tool="effects">EFFECTS</button>
+        <button class="cut-tool" type="button" data-cut-tool="transitions">TRANSITIONS</button>
+        <button class="cut-tool" type="button" data-cut-tool="filters">FILTERS</button>
+      </nav>
+
+      <div class="cut-tool-pane active" data-cut-pane="media">
+        <button id="cutImport" class="cut-btn wide accent" type="button">IMPORT MEDIA</button>
+        <p class="cut-hint">Video, images and audio. Files stay on this PC.</p>
+        <div id="cutMediaList" class="cut-media-list"><p class="cut-empty">Your media bin is empty.</p></div>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="text">
+        <p class="cut-kicker">ADD TEXT</p>
+        <div class="cut-preset-grid">
+          <button class="cut-preset" type="button" data-text-preset="title">TITLE</button>
+          <button class="cut-preset" type="button" data-text-preset="caption">CAPTION</button>
+          <button class="cut-preset" type="button" data-text-preset="lower">LOWER THIRD</button>
+          <button class="cut-preset" type="button" data-text-preset="badge">BADGE</button>
+        </div>
+        <p class="cut-kicker">FONT STYLE</p>
+        <select id="cutQuickFont" class="cut-field" aria-label="Quick font">
+          <option>Arial Black</option><option>Arial</option><option>Bahnschrift</option><option>Calibri</option><option>Cambria</option><option>Cascadia Code</option><option>Comic Sans MS</option><option>Consolas</option><option>Georgia</option><option>Impact</option><option>Segoe Print</option><option>Segoe UI</option><option>Tahoma</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option>
+        </select>
+        <div class="cut-preset-grid three">
+          <button class="cut-preset" type="button" data-text-style="bold">BOLD</button>
+          <button class="cut-preset" type="button" data-text-style="italic">ITALIC</button>
+          <button class="cut-preset" type="button" data-text-style="shadow">SHADOW</button>
+        </div>
+        <p class="cut-hint">Select text on the timeline to change wording, timing, colour and animation.</p>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="audio">
+        <button id="cutImportAudio" class="cut-btn wide accent" type="button">ADD MUSIC / AUDIO</button>
+        <p class="cut-kicker">AUDIO TOOLS</p>
+        <div class="cut-preset-grid">
+          <button class="cut-preset" type="button" data-audio-tool="fade">FADE IN / OUT</button>
+          <button class="cut-preset" type="button" data-audio-tool="voice">VOICE BALANCE</button>
+          <button class="cut-preset" type="button" data-audio-tool="mute">MUTE CLIP</button>
+          <button class="cut-preset" type="button" data-audio-tool="restore">RESTORE VOLUME</button>
+        </div>
+        <p class="cut-hint">Volume and fades are available in the inspector. MP3 export extracts the finished mix.</p>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="effects">
+        <p class="cut-kicker">ORIGINAL LOOKS</p>
+        <div class="cut-preset-grid effects">
+          <button class="cut-preset" type="button" data-effect="cinematic">CINEMATIC</button>
+          <button class="cut-preset" type="button" data-effect="warm">WARM</button>
+          <button class="cut-preset" type="button" data-effect="cool">COOL</button>
+          <button class="cut-preset" type="button" data-effect="film">FILM</button>
+          <button class="cut-preset" type="button" data-effect="mono">MONO</button>
+          <button class="cut-preset" type="button" data-effect="dream">DREAM</button>
+          <button class="cut-preset" type="button" data-effect="sharp">SHARP</button>
+          <button class="cut-preset" type="button" data-effect="glitch">GLITCH</button>
+          <button class="cut-preset" type="button" data-effect="none">CLEAN</button>
+        </div>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="transitions">
+        <p class="cut-kicker">BETWEEN CLIPS</p>
+        <div class="cut-preset-grid effects">
+          <button class="cut-preset" type="button" data-transition="cut">CUT</button>
+          <button class="cut-preset" type="button" data-transition="crossfade">CROSSFADE</button>
+          <button class="cut-preset" type="button" data-transition="dissolve">DISSOLVE</button>
+          <button class="cut-preset" type="button" data-transition="wipeleft">WIPE LEFT</button>
+          <button class="cut-preset" type="button" data-transition="wipeup">WIPE UP</button>
+          <button class="cut-preset" type="button" data-transition="slideleft">SLIDE LEFT</button>
+          <button class="cut-preset" type="button" data-transition="slideup">SLIDE UP</button>
+          <button class="cut-preset" type="button" data-transition="circleopen">CIRCLE</button>
+          <button class="cut-preset" type="button" data-transition="zoomin">ZOOM</button>
+        </div>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="filters">
+        <p class="cut-kicker">COLOUR PRESETS</p>
+        <div class="cut-preset-grid effects">
+          <button class="cut-preset" type="button" data-filter="none">ORIGINAL</button>
+          <button class="cut-preset" type="button" data-filter="cinematic">CINEMA</button>
+          <button class="cut-preset" type="button" data-filter="warm">GOLDEN</button>
+          <button class="cut-preset" type="button" data-filter="cool">ICE</button>
+          <button class="cut-preset" type="button" data-filter="film">VINTAGE</button>
+          <button class="cut-preset" type="button" data-filter="mono">NOIR</button>
+          <button class="cut-preset" type="button" data-filter="dream">SOFT</button>
+          <button class="cut-preset" type="button" data-filter="sharp">CRISP</button>
+        </div>
+        <p class="cut-hint">Fine-tune brightness, contrast and saturation in the inspector.</p>
+      </div>
+    </aside>
+
+    <main class="cut-center">
+      <div class="cut-preview-shell">
+        <video id="cutPreview" class="cut-preview" playsinline preload="metadata"></video>
+        <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
+        <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
+      </div>
+      <div class="cut-playbar">
+        <button id="cutPlay" class="cut-icon-btn" type="button" aria-label="Play">PLAY</button>
+        <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
+        <input id="cutSeek" class="cut-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek video" />
+        <span id="cutRatioLabel" class="cut-ratio-label">16:9</span>
+      </div>
+      <section class="cut-coach" aria-label="AI editing suggestions">
+        <div class="cut-coach-head"><div><span class="cut-live-dot"></span><b>CAPRI'S EDIT READ</b></div><button id="cutAnalyse" class="cut-mini" type="button">ANALYZE VIDEO</button></div>
+        <p id="cutAnalysisText" class="cut-analysis">Import a video and I'll read the picture, pacing and sound, then suggest effects, transitions, fonts and audio finishing.</p>
+        <div id="cutSuggestions" class="cut-suggestions"></div>
+      </section>
+    </main>
+
+    <aside class="cut-inspector">
+      <div class="cut-inspector-head"><b id="cutInspectorTitle">PROJECT</b><span id="cutInspectorKind">CANVAS</span></div>
+      <div id="cutInspectorBody" class="cut-inspector-body"></div>
+    </aside>
+  </div>
+
+  <section class="cut-timeline" aria-label="Timeline">
+    <div class="cut-timeline-tools">
+      <button id="cutSplit" class="cut-mini" type="button">SPLIT</button>
+      <button id="cutDuplicate" class="cut-mini" type="button">DUPLICATE</button>
+      <button id="cutDelete" class="cut-mini quiet" type="button">DELETE</button>
+      <span class="cut-timeline-status" id="cutTimelineStatus">0 CLIPS</span>
+    </div>
+    <div class="cut-timeline-scroll">
+      <div id="cutTimelineInner" class="cut-timeline-inner">
+        <div id="cutRuler" class="cut-ruler"></div>
+        <div class="cut-track-label">VIDEO</div><div id="cutVideoTrack" class="cut-track video-track"></div>
+        <div class="cut-track-label">TEXT</div><div id="cutTextTrack" class="cut-track text-track"></div>
+        <div class="cut-track-label">AUDIO</div><div id="cutAudioTrack" class="cut-track audio-track"></div>
+        <div id="cutPlayhead" class="cut-playhead"></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="cutExportSheet" class="cut-modal hidden" role="dialog" aria-modal="true" aria-label="Export video">
+    <div class="cut-modal-card">
+      <p class="cut-kicker">FINISH YOUR EDIT</p>
+      <h2>EXPORT</h2>
+      <label class="cut-field-label">FORMAT</label>
+      <div class="cut-export-formats">
+        <button class="cut-format active" type="button" data-export-format="mp4"><b>MP4</b><span>H.264 VIDEO + AAC AUDIO</span></button>
+        <button class="cut-format" type="button" data-export-format="mp3"><b>MP3</b><span>AUDIO ONLY</span></button>
+      </div>
+      <label class="cut-field-label" for="cutExportRatio">ASPECT RATIO</label>
+      <select id="cutExportRatio" class="cut-field">
+        <option value="16:9">16:9 — Landscape</option><option value="9:16">9:16 — Vertical</option><option value="1:1">1:1 — Square</option><option value="4:5">4:5 — Social portrait</option><option value="3:4">3:4 — Classic portrait</option><option value="21:9">21:9 — Cinematic</option>
+      </select>
+      <p id="cutExportNote" class="cut-hint">Exports are saved to your Capri Cut output folder.</p>
+      <div class="cut-modal-actions"><button id="cutExportCancel" class="cut-btn quiet" type="button">CANCEL</button><button id="cutExportRun" class="cut-btn accent" type="button">EXPORT MP4</button></div>
+      <div id="cutExportProgress" class="cut-export-progress hidden"><span></span><b>RENDERING LOCALLY</b></div>
+      <div id="cutExportResult" class="cut-export-result hidden"><p id="cutExportResultText"></p><button id="cutExportOpenFile" class="cut-mini" type="button">OPEN FILE</button><button id="cutExportRevealFile" class="cut-mini" type="button">SHOW IN FOLDER</button></div>
+    </div>
+  </div>
+</section>
+
 <section id="osApps" class="sheet hidden" aria-label="Capri apps">
   <div class="sheet-head">
     <h2>APPS</h2>
@@ -1004,11 +1174,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=5.8.2"></script>
-<script src="stt-cache.js?v=5.8.2"></script>
-<script src="toon.js?v=5.8.2"></script>
-<script src="zdf.js?v=5.8.2"></script>
-<script src="dev.js?v=5.8.2"></script>
-<script src="app.js?v=5.8.2"></script>
+<script src="clip-math.js?v=5.9.0"></script>
+<script src="stt-cache.js?v=5.9.0"></script>
+<script src="toon.js?v=5.9.0"></script>
+<script src="zdf.js?v=5.9.0"></script>
+<script src="dev.js?v=5.9.0"></script>
+<script src="cut.js?v=5.9.0"></script>
+<script src="app.js?v=5.9.0"></script>
 </body>
 </html>

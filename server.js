@@ -1598,6 +1598,128 @@ Return ONLY JSON:
   });
 }
 
+/* ---------------------------------------------------------- capri cut */
+
+const CUT_EFFECTS = new Set(["none", "cinematic", "warm", "cool", "film", "mono", "dream", "sharp", "glitch"]);
+const CUT_TRANSITIONS = new Set(["cut", "crossfade", "dissolve", "wipeleft", "wiperight", "wipeup", "slideleft", "slideright", "slideup", "circleopen", "zoomin"]);
+const CUT_FONTS = new Set(["Arial", "Arial Black", "Bahnschrift", "Calibri", "Cambria", "Cascadia Code", "Comic Sans MS", "Consolas", "Georgia", "Impact", "Segoe Print", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"]);
+const CUT_TEXT_ANIMATIONS = new Set(["none", "fade", "rise", "pop", "slide", "typewriter"]);
+
+function cutFallbackSuggestions(body) {
+  const clips = Array.isArray(body.clips) ? body.clips : [];
+  const scenes = Math.max(0, Number(body.sceneCount) || 0);
+  const duration = Math.max(0, Number(body.duration) || 0);
+  const width = Math.max(1, Number(body.width) || 1920);
+  const height = Math.max(1, Number(body.height) || 1080);
+  const ratio = width / height;
+  const out = [];
+  if (clips.length > 1) out.push({
+    id: "local-pacing", type: "transition", title: "Use mostly clean hard cuts",
+    reason: `${clips.length} clips and ${scenes || "several"} detected scene changes: hard cuts preserve pace, with a short crossfade only at chapter breaks.`,
+    clipId: clips[0]?.id || "", value: "cut",
+  });
+  if (ratio > 1.4) out.push({
+    id: "local-look", type: "effect", title: "Try a subtle cinematic grade",
+    reason: "The landscape frame has room for controlled contrast and a gentle vignette without crowding the subject.",
+    clipId: clips[0]?.id || "", value: "cinematic",
+  });
+  if (ratio < 0.8) out.push({
+    id: "local-vertical", type: "text", title: "Add a readable opening title",
+    reason: "Vertical video benefits from a short, high-contrast title in the upper safe area.",
+    clipId: "", value: { text: "YOUR TITLE", start: 0.4, duration: 2.8, animation: "rise", position: "top", font: "Arial Black", size: 54 },
+  });
+  if (duration > 20 && out.length < 4) out.push({
+    id: "local-audio", type: "audio", title: "Soften the opening and ending audio",
+    reason: "Short fades prevent abrupt starts and endings on a longer edit.",
+    clipId: clips.find((c) => c.hasAudio)?.id || clips[0]?.id || "", value: { fadeIn: 0.25, fadeOut: 0.4 },
+  });
+  return {
+    summary: scenes
+      ? `I sampled the picture and found ${scenes} scene changes across ${duration.toFixed(1)} seconds. The strongest starting point is clean pacing with one consistent look.`
+      : `I sampled ${clips.length || 1} media item${clips.length === 1 ? "" : "s"} across ${duration.toFixed(1)} seconds. Start with clean pacing and one consistent look.`,
+    suggestions: out.slice(0, 4),
+    provider: "local",
+  };
+}
+
+async function handleCutSuggest(req, res) {
+  let body;
+  try { body = await readBody(req, 24_000_000); } catch (err) { return devToolError(res, 400, err.message); }
+  const frames = (Array.isArray(body.frames) ? body.frames : [])
+    .filter((f) => typeof f === "string" && /^data:image\/(?:jpeg|png|webp);base64,/i.test(f))
+    .slice(0, 4);
+  const clips = (Array.isArray(body.clips) ? body.clips : []).slice(0, 80).map((c) => ({
+    id: String(c.id || ""), name: String(c.name || "").slice(0, 160), kind: String(c.kind || "video"),
+    duration: Math.max(0, Number(c.duration) || 0), width: Math.max(0, Number(c.width) || 0),
+    height: Math.max(0, Number(c.height) || 0), hasAudio: Boolean(c.hasAudio),
+  }));
+  const meta = {
+    duration: Math.max(0, Number(body.duration) || 0),
+    width: Math.max(0, Number(body.width) || 0),
+    height: Math.max(0, Number(body.height) || 0),
+    ratio: String(body.ratio || ""), sceneCount: Math.max(0, Number(body.sceneCount) || 0),
+    audioEvents: Array.isArray(body.audioEvents) ? body.audioEvents.slice(0, 80) : [], clips,
+  };
+  const system = [
+    "You are Capri Cut's editorial assistant. Analyze the supplied video frames and edit metadata.",
+    "Recommend practical, original edits. Do not mention or imitate a specific commercial editor or its proprietary assets.",
+    "Return JSON only with this shape:",
+    '{"summary":"short analysis","suggestions":[{"id":"unique","type":"effect|transition|text|font|audio|ratio","title":"short title","reason":"why it fits this video","clipId":"existing clip id or empty","value":"allowed value or small object"}]}',
+    "Allowed effect values: none, cinematic, warm, cool, film, mono, dream, sharp, glitch.",
+    "Allowed transition values: cut, crossfade, dissolve, wipeleft, wiperight, wipeup, slideleft, slideright, slideup, circleopen, zoomin.",
+    "Allowed fonts: Arial, Arial Black, Bahnschrift, Calibri, Cambria, Cascadia Code, Comic Sans MS, Consolas, Georgia, Impact, Segoe Print, Segoe UI, Tahoma, Times New Roman, Trebuchet MS, Verdana.",
+    "Allowed text animations: none, fade, rise, pop, slide, typewriter.",
+    "For text use value {text,start,duration,animation,position,font,size}. For audio use value {fadeIn,fadeOut}. For ratio use value one of 16:9, 9:16, 1:1, 4:5, 3:4, 21:9.",
+    "Give 2-4 suggestions, grounded in what is visible. Prefer clean cuts and restrained styling.",
+  ].join("\n");
+  const parts = [{ type: "text", text: `Edit metadata:\n${JSON.stringify(meta).slice(0, 12000)}` }];
+  for (const frame of frames) parts.push(devImagePart(frame));
+  try {
+    const answer = await collectDevCompletion({
+      messages: [{ role: "system", content: system }, { role: "user", content: parts }],
+      temperature: 0.25,
+      queueMs: 12_000,
+    });
+    const parsed = parseJsonLoose(answer.content);
+    const suggestions = (Array.isArray(parsed.suggestions) ? parsed.suggestions : []).slice(0, 4).map((s, index) => {
+      const type = ["effect", "transition", "text", "font", "audio", "ratio"].includes(s.type) ? s.type : "effect";
+      let value = s.value;
+      if (type === "effect" && !CUT_EFFECTS.has(value)) value = "cinematic";
+      if (type === "transition" && !CUT_TRANSITIONS.has(value)) value = "crossfade";
+      if (type === "font" && !CUT_FONTS.has(value)) value = "Arial Black";
+      if (type === "ratio" && !["16:9", "9:16", "1:1", "4:5", "3:4", "21:9"].includes(value)) value = "16:9";
+      if (type === "text") {
+        value = {
+          text: String(value?.text || "YOUR TITLE").slice(0, 240),
+          start: clampNum(value?.start, 0, Math.max(0, meta.duration - 0.5), 0.4),
+          duration: clampNum(value?.duration, 0.5, 12, 3),
+          animation: CUT_TEXT_ANIMATIONS.has(value?.animation) ? value.animation : "rise",
+          position: ["top", "middle", "bottom"].includes(value?.position) ? value.position : "bottom",
+          font: CUT_FONTS.has(value?.font) ? value.font : "Arial Black",
+          size: clampNum(value?.size, 16, 120, 48),
+        };
+      }
+      if (type === "audio") value = { fadeIn: clampNum(value?.fadeIn, 0, 3, 0.25), fadeOut: clampNum(value?.fadeOut, 0, 3, 0.4) };
+      return {
+        id: String(s.id || `cut-${Date.now()}-${index}`).replace(/[^a-z0-9_-]/gi, "").slice(0, 80) || `cut-${index}`,
+        type,
+        title: String(s.title || "Editorial suggestion").slice(0, 120),
+        reason: String(s.reason || "It suits the sampled frames and edit structure.").slice(0, 500),
+        clipId: clips.some((c) => c.id === String(s.clipId || "")) ? String(s.clipId) : (clips[0]?.id || ""),
+        value,
+      };
+    }).filter((s) => s.type !== "font" || s.clipId);
+    if (!suggestions.length) return json(res, 200, cutFallbackSuggestions(body));
+    return json(res, 200, {
+      summary: String(parsed.summary || "I analyzed the sampled frames and timeline.").slice(0, 700),
+      suggestions,
+      provider: answer.provider,
+    });
+  } catch {
+    return json(res, 200, cutFallbackSuggestions(body));
+  }
+}
+
 /* ---------------------------------------------------------- clipping 2.0 */
 
 /**
@@ -4897,6 +5019,10 @@ const handler = async (req, res) => {
     if (req.method === "POST" && pathname === "/api/dev/shorts") {
       if (who.scope !== "local") return json(res, 403, { error: "forbidden" });
       return handleDevShorts(req, res);
+    }
+    if (req.method === "POST" && pathname === "/api/dev/cut/suggest") {
+      if (who.scope !== "local") return json(res, 403, { error: "forbidden" });
+      return handleCutSuggest(req, res);
     }
     // Clipping 2.0: propose moments per window, then review each one.
     if (req.method === "POST" && pathname === "/api/dev/clip/plan") {

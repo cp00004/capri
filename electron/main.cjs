@@ -2844,6 +2844,7 @@ try { sttCache.prune(sttCacheDir()); } catch { /* pruning is housekeeping */ }
 // Developer mode workspace tools. Windows-only overlay feature, so the tool
 // surface simply is not registered anywhere else.
 require("../lib/dev-tools.cjs").register(ipcMain);
+require("../lib/capri-cut.cjs").register(ipcMain);
 
 ipcMain.on("capri-eye-config", (_event, cfg) => {
   const wasEnabled = eyeEnabled;

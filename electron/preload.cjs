@@ -68,6 +68,19 @@ contextBridge.exposeInMainWorld("capriNative", {
 // Developer mode talks to the workspace tools in the main process. Every call
 // stays inside the folder the user opened; destructive and shell actions are
 // confirmed by the dev screen before they reach this bridge.
+contextBridge.exposeInMainWorld("capriCut", {
+  isElectron: true,
+  pickMedia: () => ipcRenderer.invoke("capri-cut-pick-media"),
+  probe: (p) => ipcRenderer.invoke("capri-cut-probe", String(p || "")),
+  thumbnail: (p) => ipcRenderer.invoke("capri-cut-thumbnail", String(p || "")),
+  outputRoot: () => ipcRenderer.invoke("capri-cut-output-root"),
+  pickOutputRoot: () => ipcRenderer.invoke("capri-cut-pick-output-root"),
+  preview: (project) => ipcRenderer.invoke("capri-cut-preview", project || {}),
+  export: (project, format) => ipcRenderer.invoke("capri-cut-export", project || {}, String(format || "mp4")),
+  reveal: (p) => ipcRenderer.invoke("capri-cut-reveal", String(p || "")),
+  open: (p) => ipcRenderer.invoke("capri-cut-open", String(p || "")),
+});
+
 contextBridge.exposeInMainWorld("capriDev", {
   isElectron: true,
   root: () => ipcRenderer.invoke("capri-dev-root"),

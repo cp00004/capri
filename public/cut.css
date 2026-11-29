@@ -1,0 +1,157 @@
+:root {
+  --cut-bg: #080a0d;
+  --cut-panel: #0e1218;
+  --cut-panel-2: #121922;
+  --cut-line: #24303c;
+  --cut-line-soft: #19232d;
+  --cut-text: #edf5f7;
+  --cut-dim: #8a9ba8;
+  --cut-faint: #526370;
+  --cut-mint: #70f5c1;
+  --cut-pink: #ff4d87;
+  --cut-cyan: #63d9ff;
+  --cut-amber: #ffc56e;
+}
+
+body.cut-open { overflow: hidden; }
+.cut-screen { position: fixed; inset: 0; z-index: 1400; display: grid; grid-template-rows: 54px minmax(0, 1fr) 228px; background: var(--cut-bg); color: var(--cut-text); font-family: "Rajdhani", "Segoe UI", system-ui, sans-serif; }
+.cut-screen.hidden { display: none; }
+.cut-top { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 0 14px; border-bottom: 1px solid var(--cut-line); background: #0b0f14; }
+.cut-brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; letter-spacing: .12em; font-size: 14px; }
+.cut-brand b { font-weight: 800; }
+.cut-brand-mark { width: 9px; height: 22px; background: linear-gradient(180deg, var(--cut-pink), var(--cut-mint)); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.cut-version { color: var(--cut-faint); font: 9px "Share Tech Mono", monospace; letter-spacing: .14em; }
+.cut-project-name { width: min(260px, 24vw); border: 1px solid transparent; border-bottom-color: var(--cut-line); background: transparent; color: var(--cut-text); padding: 7px 4px; font: 600 13px "Rajdhani", sans-serif; outline: none; }
+.cut-project-name:focus { border-bottom-color: var(--cut-mint); }
+.cut-top-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+.cut-top-sep { width: 1px; height: 22px; background: var(--cut-line); margin: 0 4px; }
+.cut-btn, .cut-mini, .cut-icon-btn, .cut-tool, .cut-preset, .cut-format { appearance: none; border: 1px solid var(--cut-line); background: #111821; color: var(--cut-text); font: 700 10px "Rajdhani", sans-serif; letter-spacing: .09em; cursor: pointer; transition: border-color .15s, background .15s, color .15s, transform .15s; }
+.cut-btn { min-height: 32px; padding: 0 13px; }
+.cut-btn:hover, .cut-mini:hover, .cut-tool:hover, .cut-preset:hover, .cut-format:hover { border-color: #4d6475; background: #17212b; }
+.cut-btn:active, .cut-mini:active, .cut-preset:active { transform: translateY(1px); }
+.cut-btn:disabled, .cut-mini:disabled { opacity: .35; cursor: not-allowed; }
+.cut-btn.accent { background: var(--cut-mint); border-color: var(--cut-mint); color: #06120d; }
+.cut-btn.accent:hover { background: #a2ffda; border-color: #a2ffda; }
+.cut-btn.quiet, .cut-mini.quiet { color: var(--cut-dim); background: transparent; }
+.cut-btn.wide { width: 100%; }
+.cut-mini { min-height: 27px; padding: 0 10px; font-size: 9px; }
+.cut-icon-btn { min-width: 54px; height: 30px; color: var(--cut-mint); }
+.cut-workspace { display: grid; grid-template-columns: 218px minmax(360px, 1fr) 262px; min-height: 0; }
+.cut-library { min-height: 0; border-right: 1px solid var(--cut-line); background: var(--cut-panel); display: flex; flex-direction: column; }
+.cut-tools { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--cut-line); }
+.cut-tool { height: 40px; border: 0; border-right: 1px solid var(--cut-line-soft); border-bottom: 2px solid transparent; background: #0c1117; color: var(--cut-dim); font-size: 9px; }
+.cut-tool.active { color: var(--cut-mint); border-bottom-color: var(--cut-mint); background: #111a20; }
+.cut-tool-pane { display: none; min-height: 0; overflow: auto; padding: 15px 13px; }
+.cut-tool-pane.active { display: block; }
+.cut-kicker, .cut-field-label { color: var(--cut-faint); font: 700 9px "Share Tech Mono", monospace; letter-spacing: .15em; margin: 4px 0 9px; }
+.cut-hint { color: var(--cut-dim); font-size: 11px; line-height: 1.45; margin: 10px 0; }
+.cut-empty { color: var(--cut-faint); font-size: 12px; line-height: 1.5; text-align: center; padding: 24px 4px; }
+.cut-media-list { display: grid; gap: 8px; margin-top: 13px; }
+.cut-media-item { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) 28px; gap: 9px; align-items: center; min-height: 52px; padding: 6px; border: 1px solid var(--cut-line-soft); background: #0b1016; cursor: pointer; }
+.cut-media-item:hover { border-color: #3a5061; }
+.cut-media-thumb { width: 48px; height: 36px; display: flex; align-items: center; justify-content: center; object-fit: cover; background: #05070a; border: 1px solid var(--cut-line); color: var(--cut-cyan); font: 9px "Share Tech Mono", monospace; }
+.cut-media-info { min-width: 0; }
+.cut-media-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; }
+.cut-media-meta { color: var(--cut-faint); font: 9px "Share Tech Mono", monospace; }
+.cut-media-add { width: 26px; height: 26px; padding: 0; color: var(--cut-mint); }
+.cut-preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 16px; }
+.cut-preset-grid.three { grid-template-columns: repeat(3, 1fr); }
+.cut-preset-grid.effects { grid-template-columns: 1fr 1fr; }
+.cut-preset { min-height: 42px; padding: 7px 5px; color: #c5d2d9; background: linear-gradient(145deg, #151e27, #0c1218); font-size: 9px; }
+.cut-preset.active { border-color: var(--cut-mint); color: var(--cut-mint); box-shadow: inset 0 0 0 1px rgba(112,245,193,.14); }
+.cut-field { width: 100%; min-height: 34px; border: 1px solid var(--cut-line); border-radius: 0; background: #0a1016; color: var(--cut-text); padding: 6px 8px; font: 12px "Segoe UI", sans-serif; outline: none; }
+.cut-field:focus { border-color: var(--cut-mint); }
+textarea.cut-field { min-height: 68px; resize: vertical; line-height: 1.4; }
+input[type="color"].cut-field { padding: 3px; height: 36px; }
+.cut-center { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(180px, 1fr) 42px 150px; background: radial-gradient(circle at 50% 30%, #111b24 0, #080b10 68%); }
+.cut-preview-shell { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 14px 24px; }
+.cut-preview { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #000; box-shadow: 0 12px 50px rgba(0,0,0,.5); }
+.cut-preview-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--cut-faint); pointer-events: none; }
+.cut-preview-empty b { color: #718491; font: 700 16px "Share Tech Mono", monospace; letter-spacing: .18em; }
+.cut-preview-empty span { font-size: 12px; }
+.cut-render-state { position: absolute; right: 18px; top: 16px; padding: 5px 8px; border: 1px solid rgba(112,245,193,.35); background: rgba(5,15,12,.82); color: var(--cut-mint); font: 9px "Share Tech Mono", monospace; letter-spacing: .1em; }
+.cut-playbar { display: flex; align-items: center; gap: 11px; padding: 0 16px; border-top: 1px solid var(--cut-line-soft); border-bottom: 1px solid var(--cut-line-soft); background: rgba(10,15,20,.9); }
+.cut-time { min-width: 112px; color: var(--cut-dim); font: 10px "Share Tech Mono", monospace; }
+.cut-seek { flex: 1; accent-color: var(--cut-mint); height: 3px; }
+.cut-ratio-label { color: var(--cut-cyan); font: 10px "Share Tech Mono", monospace; }
+.cut-coach { min-height: 0; overflow: auto; padding: 11px 16px 13px; border-top: 1px solid var(--cut-line); background: #0c1218; }
+.cut-coach-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cut-mint); font-size: 10px; letter-spacing: .12em; }
+.cut-coach-head > div { display: flex; align-items: center; gap: 8px; }
+.cut-live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cut-mint); box-shadow: 0 0 12px var(--cut-mint); }
+.cut-analysis { margin: 8px 0 9px; color: #aab9c2; font-size: 12px; line-height: 1.4; }
+.cut-suggestions { display: grid; gap: 7px; }
+.cut-suggestion { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--cut-line); background: #101820; }
+.cut-suggestion-title { color: var(--cut-text); font-size: 11px; font-weight: 800; letter-spacing: .03em; }
+.cut-suggestion-reason { color: var(--cut-dim); font-size: 10px; line-height: 1.3; margin-top: 2px; }
+.cut-suggestion-actions { display: flex; gap: 5px; }
+.cut-yes { border-color: rgba(112,245,193,.5); color: var(--cut-mint); background: rgba(112,245,193,.08); }
+.cut-no { color: var(--cut-dim); }
+.cut-inspector { min-height: 0; border-left: 1px solid var(--cut-line); background: var(--cut-panel); display: flex; flex-direction: column; }
+.cut-inspector-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 13px; border-bottom: 1px solid var(--cut-line); font-size: 10px; letter-spacing: .12em; }
+.cut-inspector-head span { color: var(--cut-faint); font: 8px "Share Tech Mono", monospace; }
+.cut-inspector-body { min-height: 0; overflow: auto; padding: 13px; }
+.cut-inspector-section { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--cut-line-soft); }
+.cut-inspector-section:last-child { border-bottom: 0; }
+.cut-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 9px; }
+.cut-form-row.one { grid-template-columns: 1fr; }
+.cut-form-row label { display: grid; gap: 5px; color: var(--cut-dim); font-size: 9px; letter-spacing: .08em; }
+.cut-range-row { display: grid; grid-template-columns: 66px 1fr 38px; gap: 8px; align-items: center; margin: 8px 0; color: var(--cut-dim); font-size: 10px; }
+.cut-range-row input[type="range"] { width: 100%; accent-color: var(--cut-mint); }
+.cut-range-row output { color: var(--cut-text); text-align: right; font: 9px "Share Tech Mono", monospace; }
+.cut-ratio-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.cut-ratio-btn { min-height: 38px; padding: 4px; color: var(--cut-dim); background: #0b1117; border: 1px solid var(--cut-line); font: 700 10px "Share Tech Mono", monospace; cursor: pointer; }
+.cut-ratio-btn.active { color: var(--cut-mint); border-color: var(--cut-mint); background: rgba(112,245,193,.06); }
+.cut-inspector-note { color: var(--cut-faint); font-size: 10px; line-height: 1.4; }
+.cut-timeline { min-height: 0; border-top: 1px solid var(--cut-line); background: #0a0f14; display: grid; grid-template-rows: 38px minmax(0, 1fr); }
+.cut-timeline-tools { display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--cut-line-soft); }
+.cut-timeline-status { margin-left: auto; color: var(--cut-faint); font: 9px "Share Tech Mono", monospace; letter-spacing: .08em; }
+.cut-timeline-scroll { overflow: auto; }
+.cut-timeline-inner { position: relative; min-width: 100%; min-height: 184px; padding-left: 62px; }
+.cut-ruler { position: relative; height: 26px; border-bottom: 1px solid var(--cut-line-soft); cursor: crosshair; overflow: hidden; }
+.cut-ruler-tick { position: absolute; bottom: 0; width: 1px; height: 7px; background: #354552; }
+.cut-ruler-tick.major { height: 12px; background: #536977; }
+.cut-ruler-tick span { position: absolute; bottom: 12px; left: 4px; color: var(--cut-faint); font: 8px "Share Tech Mono", monospace; white-space: nowrap; }
+.cut-track { position: relative; height: 48px; border-bottom: 1px solid var(--cut-line-soft); background-image: linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px); background-size: 44px 100%; }
+.cut-track-label { position: absolute; left: 0; width: 62px; height: 48px; display: flex; align-items: center; padding-left: 12px; color: var(--cut-faint); font: 9px "Share Tech Mono", monospace; border-right: 1px solid var(--cut-line); border-bottom: 1px solid var(--cut-line-soft); background: #0b1117; z-index: 2; }
+.cut-track-label:nth-of-type(2) { top: 26px; }
+.cut-track-label:nth-of-type(3) { top: 74px; }
+.cut-track-label:nth-of-type(4) { top: 122px; }
+.cut-clip { position: absolute; top: 5px; height: 37px; min-width: 12px; overflow: hidden; border: 1px solid #35546a; border-radius: 2px; background: linear-gradient(180deg, #183348, #102331); color: #c9e9ff; padding: 5px 7px; cursor: pointer; user-select: none; }
+.cut-clip.text-clip { border-color: #6b4569; background: linear-gradient(180deg, #3d2444, #261a31); color: #ffd9ef; }
+.cut-clip.audio-clip { border-color: #365f52; background: linear-gradient(180deg, #173e33, #102820); color: #baffdf; }
+.cut-clip.selected { outline: 2px solid var(--cut-mint); outline-offset: -2px; }
+.cut-clip-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 800; }
+.cut-clip-duration { display: block; color: rgba(255,255,255,.52); font: 8px "Share Tech Mono", monospace; margin-top: 3px; }
+.cut-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--cut-pink); box-shadow: 0 0 8px rgba(255,77,135,.65); pointer-events: none; z-index: 5; }
+.cut-playhead::before { content: ""; position: absolute; top: 0; left: -5px; width: 11px; height: 9px; background: var(--cut-pink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.cut-modal { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2,5,8,.78); backdrop-filter: blur(8px); }
+.cut-modal.hidden { display: none; }
+.cut-modal-card { width: min(460px, 100%); border: 1px solid #344653; background: #0e151c; padding: 25px; box-shadow: 0 25px 100px #000; }
+.cut-modal-card h2 { margin: 0 0 20px; font: 800 30px "Share Tech Mono", monospace; letter-spacing: .14em; }
+.cut-export-formats { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 18px; }
+.cut-format { min-height: 78px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; padding: 12px; }
+.cut-format b { font: 800 22px "Share Tech Mono", monospace; }
+.cut-format span { color: var(--cut-faint); font-size: 8px; letter-spacing: .08em; }
+.cut-format.active { border-color: var(--cut-mint); color: var(--cut-mint); background: rgba(112,245,193,.07); }
+.cut-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.cut-export-progress { position: relative; overflow: hidden; margin-top: 18px; border: 1px solid var(--cut-line); padding: 14px; color: var(--cut-mint); font: 9px "Share Tech Mono", monospace; letter-spacing: .12em; }
+.cut-export-progress span { position: absolute; inset: 0; width: 35%; background: linear-gradient(90deg, transparent, rgba(112,245,193,.13), transparent); animation: cutSweep 1.2s linear infinite; }
+.cut-export-progress b { position: relative; }
+.cut-export-result { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--cut-line); display: flex; flex-wrap: wrap; gap: 7px; }
+.cut-export-result p { width: 100%; margin: 0 0 4px; color: var(--cut-mint); font-size: 12px; overflow-wrap: anywhere; }
+@keyframes cutSweep { from { transform: translateX(-120%); } to { transform: translateX(360%); } }
+
+@media (max-width: 1120px) {
+  .cut-workspace { grid-template-columns: 190px minmax(320px, 1fr) 230px; }
+  .cut-version, .cutOutput { display: none; }
+  .cut-center { grid-template-rows: minmax(160px, 1fr) 40px 136px; }
+}
+@media (max-width: 900px) {
+  .cut-screen { grid-template-rows: 50px minmax(0, 1fr) 210px; }
+  .cut-workspace { grid-template-columns: 170px minmax(280px, 1fr); }
+  .cut-inspector { display: none; }
+  .cut-brand { font-size: 12px; }
+  .cut-project-name { width: 150px; }
+  .cut-top-actions { gap: 4px; }
+  .cut-btn { padding: 0 9px; font-size: 9px; }
+}
