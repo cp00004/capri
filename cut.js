@@ -638,7 +638,7 @@
       const analysisTimer = setTimeout(() => controller.abort(), 45_000);
       let response;
       try {
-        response = await bridge.api("/api/dev/cut/suggest", {
+        const http = await bridge.api("/api/dev/cut/suggest", {
           method: "POST",
           signal: controller.signal,
           body: JSON.stringify({
@@ -648,6 +648,9 @@
             clips: state.project.clips.map((c) => ({ id: c.id, name: c.name, kind: c.kind, duration: clipDuration(c), width: c.width, height: c.height, hasAudio: c.hasAudio })),
           }),
         });
+        const payload = await http.json();
+        if (!http.ok) throw new Error(payload?.error || `Analysis request failed (${http.status}).`);
+        response = payload;
       } finally {
         clearTimeout(analysisTimer);
       }
