@@ -493,8 +493,7 @@
 
   function select(kind, id) {
     state.selected = findItem(id, kind) ? { kind, id } : null;
-    renderTimeline();
-    renderInspector();
+    renderAll();
   }
 
   function setRatio(ratio) {
