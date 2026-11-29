@@ -1033,6 +1033,8 @@ const rec = {
   active: false,
   starting: false,
   cancelStart: false,
+  cancelled: false,
+  stopResolve: null,
   listenQueued: false,
   stream: null,
   recorder: null,
@@ -1079,6 +1081,7 @@ function pickMime() {
 }
 
 function resumeWakeWord() {
+  if (document.body.classList.contains("cut-open")) return;
   if (wakeWord.enabled && !document.hidden) setTimeout(startWakeWord, 250);
 }
 
@@ -1123,6 +1126,7 @@ function playListeningChime() {
 }
 
 async function startListening(force = false) {
+  if (document.body.classList.contains("cut-open")) return;
   if (rec.active || rec.starting) return;
   if (!force && (state.phase === "thinking" || state.streaming)) return;
   if ((wakeWord.active || wakeWord.starting) && !wakeWord.micEngine) {
@@ -1167,6 +1171,7 @@ async function startListening(force = false) {
 
   rec.starting = true;
   rec.cancelStart = false;
+  rec.cancelled = false;
   speech.stop();
   setPhase("listening");
   clearHeard();
@@ -1189,7 +1194,7 @@ async function startListening(force = false) {
     rec.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
-    if (rec.cancelStart) {
+    if (rec.cancelStart || document.body.classList.contains("cut-open")) {
       rec.stream.getTracks().forEach((track) => track.stop());
       rec.stream = null;
       rec.starting = false;
@@ -1458,6 +1463,7 @@ function stopCommandRec() {
 }
 
 function listenForCommand() {
+  if (document.body.classList.contains("cut-open")) return;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition || wakeWord.micEngine) return startListening();
   if (rec.active || rec.starting || cmdRec.active || state.streaming || state.phase === "thinking") return;
@@ -1536,6 +1542,8 @@ const micWake = {
   recorder: null,
   on: false,
   busy: false,
+  generation: 0,
+  retryTimer: null,
   speaking: false,
   startedAt: 0,
   quietAt: 0,
@@ -1554,18 +1562,23 @@ function micWakeSupported() {
 }
 
 async function startMicWake() {
+  if (document.body.classList.contains("cut-open")) return;
   if (!wakeWord.enabled || document.hidden || !micWakeSupported()) return;
   wakeWord.micEngine = true;
   if (micWake.on || micWake.busy) {
     paintWakeWord();
     return;
   }
+  const generation = ++micWake.generation;
+  clearTimeout(micWake.retryTimer);
+  micWake.retryTimer = null;
   micWake.busy = true;
   try {
     micWake.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
   } catch (err) {
+    if (generation !== micWake.generation) return;
     micWake.busy = false;
     if (err?.name === "NotAllowedError") {
       // On the phone the grant usually lands a moment after the prompt; asking
@@ -1583,6 +1596,12 @@ async function startMicWake() {
       setWakeWordEnabled(false);
       showNotice("Microphone blocked, so I cannot listen for the wake word. Allow it and turn the ear back on.", null, null, 9000);
     }
+    return;
+  }
+  if (generation !== micWake.generation || document.body.classList.contains("cut-open")) {
+    micWake.stream.getTracks().forEach((track) => track.stop());
+    micWake.stream = null;
+    micWake.busy = false;
     return;
   }
   micWake.busy = false;
@@ -1643,11 +1662,19 @@ async function startMicWake() {
 }
 
 function stopMicWake() {
+  micWake.generation += 1;
+  clearTimeout(micWake.retryTimer);
+  micWake.retryTimer = null;
   micWake.on = false;
+  micWake.busy = false;
   micWake.speaking = false;
   cancelAnimationFrame(micWake.raf);
   micWake.raf = null;
-  try { micWake.recorder?.stop(); } catch { /* already stopped */ }
+  if (micWake.recorder) {
+    micWake.recorder.onstop = null;
+    micWake.recorder.ondataavailable = null;
+    try { if (micWake.recorder.state !== "inactive") micWake.recorder.stop(); } catch { /* already stopped */ }
+  }
   micWake.recorder = null;
   if (micWake.stream) micWake.stream.getTracks().forEach((track) => track.stop());
   micWake.stream = null;
@@ -1815,6 +1842,7 @@ function nativeChime() {
 }
 
 function startNativeWake() {
+  if (document.body.classList.contains("cut-open")) return;
   if (!wakeWord.enabled || document.hidden || eyeLive || rec.active || rec.starting
       || state.streaming || state.phase === "thinking" || speech.busy) return;
   if (!nativeVoice()) {
@@ -1869,6 +1897,7 @@ function armNativeOrderWatchdog(ms) {
 }
 
 function startNativeOrder(force = false) {
+  if (document.body.classList.contains("cut-open")) return;
   if (!nativeVoice()) { startListening(force); return; }
   clearTimeout(nativeOrderTimer);
   nativeOrder = true;
@@ -1999,6 +2028,7 @@ window.addEventListener("focus", () => {
 });
 
 function startWakeWord() {
+  if (document.body.classList.contains("cut-open")) return;
   if (Date.now() < (wakeWord.suppressedUntil || 0)) {
     // A tap is being served right now; re-arm after it.
     setTimeout(startWakeWord, (wakeWord.suppressedUntil - Date.now()) + 50);
@@ -2140,9 +2170,19 @@ document.addEventListener("visibilitychange", () => {
 function stopRecording() {
   return new Promise((resolve) => {
     const recorder = rec.recorder;
-    if (!recorder || recorder.state === "inactive") return resolve(null);
-    recorder.onstop = () => resolve(new Blob(rec.chunks, { type: recorder.mimeType || "audio/webm" }));
-    try { recorder.stop(); } catch { resolve(null); }
+    if (!recorder || recorder.state === "inactive") {
+      rec.stopResolve = null;
+      return resolve(null);
+    }
+    rec.stopResolve = resolve;
+    recorder.onstop = () => {
+      rec.stopResolve = null;
+      resolve(new Blob(rec.chunks, { type: recorder.mimeType || "audio/webm" }));
+    };
+    try { recorder.stop(); } catch {
+      rec.stopResolve = null;
+      resolve(null);
+    }
   });
 }
 
@@ -2151,9 +2191,17 @@ function teardownRecorder() {
   rec.raf = null;
   rec.active = false;
   rec.analyser = null;
+  const recorder = rec.recorder;
+  rec.recorder = null;
+  if (recorder) {
+    recorder.onstop = null;
+    recorder.ondataavailable = null;
+    try { if (recorder.state !== "inactive") recorder.stop(); } catch { /* already stopped */ }
+  }
   if (rec.stream) rec.stream.getTracks().forEach((t) => t.stop());
   rec.stream = null;
   rec.audioCtx = null;
+  rec.finishing = false;
   el.body.style.removeProperty("--lvl");
 }
 
@@ -2164,6 +2212,7 @@ async function stopListening() {
   const blob = await stopRecording();
   teardownRecorder();
 
+  if (rec.cancelled || document.body.classList.contains("cut-open")) return;
   if (!blob || blob.size < 2500) {
     setPhase("idle");
     showNotice("The mic picked up nothing. Tap once more and talk right away.", null, null, 6000);
@@ -2474,7 +2523,82 @@ function firstSpeechBoundary(text, from = 0) {
 }
 
 let activeAbort = null;
+let activeTurn = null;
+let turnSerial = 0;
 let actTimer = null;
+
+function cancelTurnReader(turn) {
+  const reader = turn.reader;
+  if (!reader) return;
+  turn.reader = null;
+  const release = () => { try { reader.releaseLock(); } catch { /* already released */ } };
+  try {
+    Promise.resolve(reader.cancel()).catch(() => {}).finally(release);
+  } catch {
+    release();
+  }
+}
+
+function releaseTurnReader(turn) {
+  const reader = turn.reader;
+  if (!reader) return;
+  turn.reader = null;
+  try { reader.releaseLock(); } catch { /* already released */ }
+}
+
+function stopActiveTurn() {
+  const turn = activeTurn;
+  if (turn) {
+    turn.stopped = true;
+    clearTimeout(turn.watchdog);
+    try { turn.controller.abort(); } catch { /* already aborted */ }
+    cancelTurnReader(turn);
+    if (turn.bubble) chatEnd(turn.bubble);
+  }
+  activeTurn = null;
+  activeAbort = null;
+  state.streaming = false;
+  speech.stop();
+  typer.reset("");
+  if (state.phase !== "listening") setPhase("idle");
+}
+
+function haltMicrophone() {
+  rec.listenQueued = false;
+  rec.cancelStart = true;
+  rec.cancelled = true;
+  const pendingStop = rec.stopResolve;
+  rec.stopResolve = null;
+  pendingStop?.(null);
+  const recorder = rec.recorder;
+  rec.recorder = null;
+  if (recorder) {
+    recorder.onstop = null;
+    recorder.ondataavailable = null;
+    try { if (recorder.state !== "inactive") recorder.stop(); } catch { /* already stopped */ }
+  }
+  teardownRecorder();
+  stopCommandRec();
+  clearTimeout(wakeWord.decideTimer);
+  clearTimeout(wakeWord.armTimer);
+  wakeWord.decideTimer = null;
+  wakeWord.armTimer = null;
+  wakeWord.pendingStart = false;
+  wakeWord.chimePending = false;
+  wakeWord.capture = "";
+  const recognition = wakeWord.recognition;
+  wakeWord.recognition = null;
+  wakeWord.active = false;
+  wakeWord.starting = false;
+  try { recognition?.stop(); } catch { /* already stopped */ }
+  stopMicWake();
+  nativeOrder = false;
+  nativeOrderRetried = false;
+  clearTimeout(nativeOrderTimer);
+  nativeOrderTimer = null;
+  try { window.CapriVoice?.stop?.(); } catch { /* older build */ }
+  paintWakeWord();
+}
 
 function showAction(label) {
   clearTimeout(actTimer);
@@ -2872,6 +2996,7 @@ async function sayLocally(text, userText) {
   // A local answer must hand the mic back the same way a relayed one does, or
   // the ear stays shut after the first "open youtube".
   speech.onDrain = () => {
+    if (document.body.classList.contains("cut-open")) return;
     if (!state.streaming && !rec.active && !rec.starting && !cmdRec.active) {
       if (state.phase !== "listening") setPhase("idle");
       if (rec.listenQueued) startListening();
@@ -3155,6 +3280,7 @@ async function respond(userText) {
 
   speech.stopped = false;
   speech.onDrain = () => {
+    if (document.body.classList.contains("cut-open")) return;
     if (!state.streaming && !rec.active && !rec.starting && !cmdRec.active) {
       if (state.phase !== "listening") setPhase("idle");
       if (rec.listenQueued) startListening();
