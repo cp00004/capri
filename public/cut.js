@@ -149,6 +149,18 @@
     schedulePreview();
   }
 
+  function commitInspectorEdit(rerender = false) {
+    if (!state.editBefore) return false;
+    const before = state.editBefore;
+    state.editBefore = null;
+    if (JSON.stringify(before) === JSON.stringify(state.project)) return false;
+    pushHistory(before);
+    persist();
+    schedulePreview();
+    if (rerender) renderAll();
+    return true;
+  }
+
   function renderAll() {
     $("cutProjectName").value = state.project.name || "Untitled edit";
     $("cutUndo").disabled = !state.history.length;
@@ -592,14 +604,33 @@
     $("cutSuggestions").innerHTML = "";
     try {
       const duration = Math.max(0.5, projectDuration());
-      const times = [...new Set([0.15, duration * 0.33, duration * 0.66, Math.max(0.2, duration - 0.3)])].map((t) => clamp(t, 0, Math.max(0, duration - 0.05)));
-      const [framesResult, scenesResult, audioResult] = await Promise.allSettled([
-        window.capriDev?.frames?.({ video: first.path, times, width: 720, quality: 5 }),
-        window.capriDev?.scenes?.({ video: first.path, threshold: 0.28 }),
-        window.capriDev?.audioAnalyse?.({ video: first.path, maxSeconds: Math.min(180, Math.max(10, duration)) }),
+      const videoSources = visualClips().filter((c) => c.kind === "video").slice(0, 4);
+      const frameSources = videoSources.length ? videoSources : visualClips().slice(0, 4);
+      const perClip = frameSources.length === 1 ? 4 : frameSources.length === 2 ? 2 : 1;
+      const frameJobs = frameSources.map((clip) => {
+        const timelineDuration = clipDuration(clip);
+        const sourceStart = num(clip.sourceStart);
+        const sourceEnd = Math.max(sourceStart, sourceStart + num(clip.duration) - 0.05);
+        const times = Array.from({ length: perClip }, (_, index) => clamp(
+          sourceStart + timelineDuration * (index + 0.5) / perClip * clamp(clip.speed, 0.25, 4, 1),
+          sourceStart, sourceEnd, sourceStart
+        ));
+        return window.capriDev?.frames?.({ video: clip.path, times, width: 720, quality: 5 });
+      });
+      const sceneJobs = videoSources.map((clip) => window.capriDev?.scenes?.({
+        video: clip.path, threshold: 0.28, start: num(clip.sourceStart), duration: num(clip.duration),
+      }));
+      const audioSource = visualClips().find((c) => c.hasAudio) || audioClips()[0] || first;
+      const [frameResults, sceneResults, audioResult] = await Promise.allSettled([
+        Promise.allSettled(frameJobs), Promise.allSettled(sceneJobs),
+        window.capriDev?.audioAnalyse?.({ video: audioSource.path, maxSeconds: Math.min(180, Math.max(10, num(audioSource.duration))) }),
       ]);
-      const frames = framesResult.status === "fulfilled" ? framesResult.value?.frames || [] : [];
-      const sceneCount = scenesResult.status === "fulfilled" ? scenesResult.value?.scenes?.length || scenesResult.value?.count || 0 : 0;
+      const frames = frameResults.status === "fulfilled"
+        ? frameResults.value.flatMap((result) => result.status === "fulfilled" ? result.value?.frames || [] : []).slice(0, 4)
+        : [];
+      const sceneCount = sceneResults.status === "fulfilled"
+        ? sceneResults.value.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value?.times?.length || result.value?.scenes?.length || result.value?.count || 0 : 0), 0)
+        : 0;
       const audioEvents = audioResult.status === "fulfilled" ? audioResult.value?.events || [] : [];
       const bridge = window.capriDevBridge;
       if (!bridge?.api) throw new Error("The local AI bridge is unavailable.");
@@ -682,12 +713,19 @@
     card.querySelector(".cut-suggestion-actions").innerHTML = '<span class="cut-media-meta">ADDED · UNDO ANYTIME</span>';
   }
 
+  function toggleInspector(force) {
+    const open = typeof force === "boolean" ? force : !screen.classList.contains("inspector-open");
+    screen.classList.toggle("inspector-open", open);
+    $("cutInspectorToggle").setAttribute("aria-expanded", String(open));
+  }
+
   function open() {
     if (!window.capriCut?.isElectron) return;
-    document.getElementById("devScreen")?.classList.add("hidden");
+    window.CapriDev?.close?.();
     document.body.classList.remove("dev-open");
     document.body.classList.add("cut-open");
     document.body.style.overflow = "hidden";
+    toggleInspector(false);
     screen.classList.remove("hidden");
     restore();
     state.selected = null;
@@ -699,6 +737,7 @@
 
   function close() {
     persist();
+    toggleInspector(false);
     screen.classList.add("hidden");
     $("cutExportSheet").classList.add("hidden");
     document.body.classList.remove("cut-open");
@@ -768,13 +807,9 @@
   });
   $("cutInspectorBody").addEventListener("change", (event) => {
     if (!event.target.matches("[data-prop]")) return;
-    if (state.editBefore) pushHistory(state.editBefore);
-    state.editBefore = null;
-    persist();
-    renderAll();
-    schedulePreview();
+    commitInspectorEdit(true);
   });
-  $("cutInspectorBody").addEventListener("focusout", () => { state.editBefore = null; });
+  $("cutInspectorBody").addEventListener("focusout", () => { commitInspectorEdit(false); });
 
   $("cutTimelineInner").addEventListener("click", (event) => {
     if (event.target.closest(".cut-clip")) return;
@@ -823,6 +858,7 @@
   $("cutImportAudio").addEventListener("click", importMedia);
   $("cutUndo").addEventListener("click", undo);
   $("cutRedo").addEventListener("click", redo);
+  $("cutInspectorToggle").addEventListener("click", () => toggleInspector());
   $("cutPlay").addEventListener("click", togglePlay);
   $("cutSplit").addEventListener("click", splitSelected);
   $("cutDuplicate").addEventListener("click", duplicateSelected);
@@ -848,8 +884,20 @@
   document.addEventListener("keydown", (event) => {
     if (screen.classList.contains("hidden") || $("cutExportSheet").classList.contains("hidden") === false) return;
     const typing = event.target.matches("input, textarea, select, [contenteditable]");
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); event.shiftKey ? redo() : undo(); return; }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      if (typing && !state.editBefore) return;
+      event.preventDefault();
+      if (state.editBefore) commitInspectorEdit(false);
+      event.shiftKey ? redo() : undo();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+      if (typing && !state.editBefore) return;
+      event.preventDefault();
+      if (state.editBefore) commitInspectorEdit(false);
+      redo();
+      return;
+    }
     if (typing) return;
     if (event.code === "Space") { event.preventDefault(); togglePlay(); }
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); deleteSelected(); }
