@@ -103,6 +103,8 @@
   ];
   const PX_PER_SECOND = 26;
   const STORAGE_KEY = "capri-cut-project-v1";
+  const LAYOUT_STORAGE_KEY = "capri-cut-panel-layout-v1";
+  const EFFECT_DRAG_TYPE = "application/x-capri-effect";
 
   const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -287,7 +289,10 @@
   }
 
   function renderPresetLibraries() {
-    const card = (item, attribute) => `<button class="cut-preset cut-look" type="button" data-${attribute}="${esc(item.id)}" data-preset-card data-search="${esc(item.label)}"><i style="--swatch:${item.swatch}"></i><span>${esc(item.label)}</span></button>`;
+    const card = (item, attribute) => {
+      const draggable = attribute === "effect" || attribute === "filter";
+      return `<button class="cut-preset cut-look" type="button" data-${attribute}="${esc(item.id)}" data-preset-card data-search="${esc(item.label)}"${draggable ? ' draggable="true" title="Drag onto the preview or a timeline clip"' : ""}><i style="--swatch:${item.swatch}"></i><span>${esc(item.label)}</span></button>`;
+    };
     $("cutEffectsGrid").innerHTML = EFFECTS.map((item) => card(item, "effect")).join("");
     $("cutFiltersGrid").innerHTML = FILTERS.map((item) => card(item, "filter")).join("");
     $("cutTransitionsGrid").innerHTML = TRANSITIONS.map((item) => card(item, "transition")).join("");
@@ -407,15 +412,17 @@
     $("cutPlayhead").style.left = `${62 + state.playhead * PX_PER_SECOND}px`;
     $("cutSeek").value = String(state.playhead);
     $("cutTime").textContent = `${formatTime(state.playhead)} / ${formatTime(duration)}`;
-    const progress = duration > 0 ? state.playhead / duration : 0;
-    const circumference = 119.38;
-    $("cutDialRing").style.strokeDashoffset = String(circumference * (1 - progress));
-    $("cutDialTime").textContent = formatTime(state.playhead).slice(0, 5);
-    $("cutDialTotal").textContent = `/ ${formatTime(duration).slice(0, 5)}`;
-    $("cutDial").setAttribute("aria-valuemax", String(Math.max(0.1, duration)));
-    $("cutDial").setAttribute("aria-valuenow", state.playhead.toFixed(2));
-    $("cutDial").setAttribute("aria-valuetext", `${formatTime(state.playhead)} of ${formatTime(duration)}`);
-    $("cutDial").classList.toggle("playing", !$("cutPreview").paused);
+    $("cutSeek").style.setProperty("--seek-progress", `${duration > 0 ? state.playhead / duration * 100 : 0}%`);
+    $("cutPlayhead").setAttribute("aria-valuemax", String(Math.max(0.1, duration)));
+    $("cutPlayhead").setAttribute("aria-valuenow", state.playhead.toFixed(2));
+    $("cutPlayhead").setAttribute("aria-valuetext", `${formatTime(state.playhead)} of ${formatTime(duration)}`);
+    const hasPreview = Boolean($("cutPreview").src);
+    const playing = hasPreview && !$("cutPreview").paused && !$("cutPreview").ended;
+    document.querySelectorAll("[data-playback]").forEach((button) => {
+      const active = button.dataset.playback === "play" ? hasPreview && !playing : playing;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
   }
 
   function seekTo(value) {
@@ -486,8 +493,7 @@
 
   function select(kind, id) {
     state.selected = findItem(id, kind) ? { kind, id } : null;
-    renderTimeline();
-    renderInspector();
+    renderAll();
   }
 
   function setRatio(ratio) {
@@ -656,14 +662,16 @@
     });
   }
 
-  function applyEffect(effect) {
-    const item = selectedItem();
-    if (!item || state.selected.kind !== "clip" || item.kind === "audio") {
+  function applyEffect(effect, clipId = null) {
+    if (!EFFECT_IDS.has(effect)) return false;
+    let item = clipId ? findItem(clipId, "clip") : selectedItem();
+    if (!item || (!clipId && state.selected?.kind !== "clip") || item.kind === "audio") {
       $("cutAnalysisText").textContent = "Select a video or image clip on the timeline first.";
-      return;
+      return false;
     }
-    if (!EFFECT_IDS.has(effect)) return;
+    if (clipId) select("clip", clipId);
     commit(() => { item.effect = effect; });
+    return true;
   }
 
   function applyTransition(style) {
@@ -921,6 +929,77 @@
     $("cutInspectorToggle").setAttribute("aria-expanded", String(open));
   }
 
+  const defaultPanelWidths = () => window.innerWidth <= 680 ? { library: 128, inspector: 262 } : window.innerWidth <= 900 ? { library: 150, inspector: 262 } : window.innerWidth <= 1120 ? { library: 190, inspector: 230 } : { library: 218, inspector: 262 };
+  let panelLayout = defaultPanelWidths();
+
+  function normalizePanelLayout() {
+    const compact = window.innerWidth <= 900;
+    const otherMinimum = compact ? 0 : 220;
+    const centerMinimum = compact ? 240 : 320;
+    const maxLibrary = Math.max(112, window.innerWidth - otherMinimum - (compact ? 7 : 14) - centerMinimum);
+    panelLayout.library = clamp(panelLayout.library, 112, Math.min(480, maxLibrary));
+    if (!compact) {
+      const maxInspector = Math.max(220, window.innerWidth - panelLayout.library - 14 - centerMinimum);
+      panelLayout.inspector = clamp(panelLayout.inspector, 220, Math.min(480, maxInspector));
+    }
+  }
+
+  function applyPanelLayout() {
+    normalizePanelLayout();
+    const workspace = document.querySelector(".cut-workspace");
+    workspace.style.setProperty("--cut-library-width", `${panelLayout.library}px`);
+    workspace.style.setProperty("--cut-inspector-width", `${panelLayout.inspector}px`);
+    document.querySelectorAll("[data-resize]").forEach((resizer) => {
+      resizer.setAttribute("aria-valuenow", String(Math.round(panelLayout[resizer.dataset.resize])));
+    });
+  }
+
+  function savePanelLayout() {
+    try { localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(panelLayout)); } catch { /* private mode or quota */ }
+  }
+
+  function setupPanelLayout() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAYOUT_STORAGE_KEY) || "null");
+      if (Number.isFinite(saved?.library) && Number.isFinite(saved?.inspector)) panelLayout = saved;
+    } catch { /* defaults are enough */ }
+    applyPanelLayout();
+    let resizing = null;
+    document.querySelectorAll("[data-resize]").forEach((resizer) => {
+      resizer.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || getComputedStyle(resizer).display === "none") return;
+        event.preventDefault();
+        resizing = { kind: resizer.dataset.resize, x: event.clientX, width: panelLayout[resizer.dataset.resize] };
+        resizer.setPointerCapture(event.pointerId);
+        resizer.classList.add("dragging");
+      });
+      resizer.addEventListener("pointermove", (event) => {
+        if (!resizing || resizing.kind !== resizer.dataset.resize) return;
+        const delta = resizing.kind === "library" ? event.clientX - resizing.x : resizing.x - event.clientX;
+        panelLayout[resizing.kind] = resizing.width + delta;
+        applyPanelLayout();
+      });
+      const finish = (event) => {
+        if (!resizing || resizing.kind !== resizer.dataset.resize) return;
+        resizing = null;
+        resizer.classList.remove("dragging");
+        try { resizer.releasePointerCapture(event.pointerId); } catch { /* already released */ }
+        savePanelLayout();
+      };
+      resizer.addEventListener("pointerup", finish);
+      resizer.addEventListener("pointercancel", finish);
+      resizer.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === "Home") panelLayout = defaultPanelWidths();
+        else panelLayout[resizer.dataset.resize] += (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 48 : 16);
+        applyPanelLayout();
+        savePanelLayout();
+      });
+    });
+    window.addEventListener("resize", applyPanelLayout);
+  }
+
   function open() {
     if (!window.capriCut?.isElectron) return;
     window.CapriDev?.close?.();
@@ -1023,6 +1102,7 @@
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
     if (event.target.closest(".cut-clip")) return;
     timelineScrubbing = true;
+    $("cutPlayhead").classList.toggle("dragging", Boolean(event.target.closest(".cut-playhead")));
     $("cutTimelineInner").setPointerCapture(event.pointerId);
     seekFromTimeline(event);
   });
@@ -1032,21 +1112,109 @@
   $("cutTimelineInner").addEventListener("pointerup", (event) => {
     if (!timelineScrubbing) return;
     timelineScrubbing = false;
+    $("cutPlayhead").classList.remove("dragging");
     try { $("cutTimelineInner").releasePointerCapture(event.pointerId); } catch { /* already released */ }
   });
-  $("cutTimelineInner").addEventListener("pointercancel", () => { timelineScrubbing = false; });
+  $("cutTimelineInner").addEventListener("pointercancel", () => {
+    timelineScrubbing = false;
+    $("cutPlayhead").classList.remove("dragging");
+  });
 
   let draggedClip = "";
+  let draggedEffect = "";
+  const previewShell = document.querySelector(".cut-preview-shell");
+  const clearDropFeedback = () => {
+    $("cutEffectDrop").classList.add("hidden");
+    $("cutEffectDrop").setAttribute("aria-hidden", "true");
+    previewShell.classList.remove("effect-drop-target");
+    document.querySelectorAll(".cut-clip.effect-drop-target").forEach((clip) => clip.classList.remove("effect-drop-target"));
+  };
+  const showPreviewDrop = () => {
+    $("cutEffectDrop").classList.remove("hidden");
+    $("cutEffectDrop").setAttribute("aria-hidden", "false");
+    previewShell.classList.add("effect-drop-target");
+  };
+  const dropEffectOnPreview = (effect) => {
+    const selected = selectedItem();
+    const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualClips()[0];
+    if (!clip) {
+      $("cutAnalysisText").textContent = "Add a video or image clip, then drop an effect on the preview.";
+      return;
+    }
+    applyEffect(effect, clip.id);
+  };
+
+  screen.addEventListener("dragstart", (event) => {
+    const card = event.target.closest("[data-effect], [data-filter]");
+    if (!card) return;
+    draggedEffect = card.dataset.effect || card.dataset.filter;
+    draggedClip = "";
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData(EFFECT_DRAG_TYPE, draggedEffect);
+    event.dataTransfer.setData("text/plain", draggedEffect);
+    card.classList.add("dragging");
+  });
+  screen.addEventListener("dragend", () => {
+    draggedEffect = "";
+    draggedClip = "";
+    document.querySelectorAll(".cut-look.dragging").forEach((card) => card.classList.remove("dragging"));
+    clearDropFeedback();
+  });
+
+  previewShell.addEventListener("dragenter", (event) => {
+    if (!draggedEffect) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    showPreviewDrop();
+  });
+  previewShell.addEventListener("dragover", (event) => {
+    if (!draggedEffect) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    showPreviewDrop();
+  });
+  previewShell.addEventListener("dragleave", (event) => {
+    if (!draggedEffect || previewShell.contains(event.relatedTarget)) return;
+    clearDropFeedback();
+  });
+  previewShell.addEventListener("drop", (event) => {
+    if (!draggedEffect) return;
+    event.preventDefault();
+    const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+    clearDropFeedback();
+    dropEffectOnPreview(effect);
+    draggedEffect = "";
+  });
+
   $("cutVideoTrack").addEventListener("dragstart", (event) => {
     const clip = event.target.closest("[data-clip-id]");
     if (!clip) return;
     draggedClip = clip.dataset.clipId;
+    draggedEffect = "";
     event.dataTransfer.effectAllowed = "move";
   });
-  $("cutVideoTrack").addEventListener("dragover", (event) => { if (draggedClip) event.preventDefault(); });
+  $("cutVideoTrack").addEventListener("dragover", (event) => {
+    if (!draggedClip && !draggedEffect) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = draggedEffect ? "copy" : "move";
+    document.querySelectorAll(".cut-clip.effect-drop-target").forEach((clip) => clip.classList.remove("effect-drop-target"));
+    if (draggedEffect) event.target.closest("[data-clip-id]")?.classList.add("effect-drop-target");
+  });
+  $("cutVideoTrack").addEventListener("dragleave", (event) => {
+    if (!$("cutVideoTrack").contains(event.relatedTarget)) clearDropFeedback();
+  });
   $("cutVideoTrack").addEventListener("drop", (event) => {
+    if (!draggedClip && !draggedEffect) return;
     event.preventDefault();
     const target = event.target.closest("[data-clip-id]");
+    if (draggedEffect) {
+      const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+      if (target) applyEffect(effect, target.dataset.clipId);
+      else dropEffectOnPreview(effect);
+      draggedEffect = "";
+      clearDropFeedback();
+      return;
+    }
     if (!target || target.dataset.clipId === draggedClip) return;
     commit(() => {
       const from = state.project.clips.findIndex((c) => c.id === draggedClip);
@@ -1067,6 +1235,19 @@
   $("cutPreview").addEventListener("ended", renderPlayhead);
   $("cutPreview").addEventListener("click", togglePlay);
   $("cutSeek").addEventListener("input", (event) => seekTo(Number(event.target.value)));
+  document.querySelectorAll("[data-playback]").forEach((button) => button.addEventListener("click", () => {
+    const video = $("cutPreview");
+    if (!video.src) return;
+    if (button.dataset.playback === "play") video.play().catch(() => {});
+    else video.pause();
+  }));
+  $("cutPlayhead").addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 5 : 1;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); seekTo(state.playhead + step); }
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") { event.preventDefault(); seekTo(state.playhead - step); }
+    if (event.key === "Home") { event.preventDefault(); seekTo(0); }
+    if (event.key === "End") { event.preventDefault(); seekTo(projectDuration()); }
+  });
 
   $("cutImport").addEventListener("click", importMedia);
   $("cutImportAudio").addEventListener("click", importMedia);
@@ -1095,33 +1276,7 @@
     $("cutExportRevealFile").disabled = false;
   }));
 
-  let dialDrag = null;
-  $("cutDial").addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    dialDrag = { x: event.clientX, time: state.playhead };
-    $("cutDial").setPointerCapture(event.pointerId);
-  });
-  $("cutDial").addEventListener("pointermove", (event) => {
-    if (!dialDrag) return;
-    seekTo(dialDrag.time + (event.clientX - dialDrag.x) / 180 * projectDuration());
-  });
-  $("cutDial").addEventListener("pointerup", (event) => {
-    dialDrag = null;
-    try { $("cutDial").releasePointerCapture(event.pointerId); } catch { /* already released */ }
-  });
-  $("cutDial").addEventListener("pointercancel", () => { dialDrag = null; });
-  $("cutDial").addEventListener("wheel", (event) => {
-    event.preventDefault();
-    seekTo(state.playhead - Math.sign(event.deltaY) * Math.max(0.25, projectDuration() / 100));
-  }, { passive: false });
-  $("cutDial").addEventListener("keydown", (event) => {
-    const step = event.shiftKey ? 5 : 1;
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); seekTo(state.playhead + step); }
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") { event.preventDefault(); seekTo(state.playhead - step); }
-    if (event.key === "Home") { event.preventDefault(); seekTo(0); }
-    if (event.key === "End") { event.preventDefault(); seekTo(projectDuration()); }
-  });
-
+  setupPanelLayout();
   renderPresetLibraries();
 
   document.addEventListener("keydown", (event) => {

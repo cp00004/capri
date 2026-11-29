@@ -36,9 +36,12 @@ body.cut-open { overflow: hidden; }
 .cut-btn.wide { width: 100%; }
 .cut-inspector-toggle { display: none; }
 .cut-mini { min-height: 27px; padding: 0 10px; font-size: 9px; }
-.cut-btn:focus-visible, .cut-mini:focus-visible, .cut-tool:focus-visible, .cut-preset:focus-visible, .cut-format:focus-visible, .cut-reaction-btn:focus-visible, .cut-seek-dial:focus-visible { outline: 2px solid var(--cut-cyan); outline-offset: 2px; }
-.cut-workspace { display: grid; grid-template-columns: 218px minmax(360px, 1fr) 262px; min-height: 0; }
-.cut-library { min-height: 0; border-right: 1px solid var(--cut-line); background: var(--cut-panel); display: flex; flex-direction: column; }
+.cut-btn:focus-visible, .cut-mini:focus-visible, .cut-tool:focus-visible, .cut-preset:focus-visible, .cut-format:focus-visible, .cut-reaction-btn:focus-visible, .cut-playback-btn:focus-visible, .cut-resizer:focus-visible, .cut-playhead:focus-visible { outline: 2px solid var(--cut-cyan); outline-offset: 2px; }
+.cut-workspace { --cut-library-width: 218px; --cut-inspector-width: 262px; display: grid; grid-template-columns: var(--cut-library-width) 7px minmax(320px, 1fr) 7px var(--cut-inspector-width); min-height: 0; }
+.cut-resizer { position: relative; min-width: 0; background: var(--cut-line-soft); cursor: col-resize; touch-action: none; user-select: none; }
+.cut-resizer::after { content: ""; position: absolute; inset: 0 2px; background: transparent; transition: background .15s, box-shadow .15s; }
+.cut-resizer:hover::after, .cut-resizer.dragging::after, .cut-resizer:focus-visible::after { background: var(--cut-mint); box-shadow: 0 0 12px rgba(112,245,193,.3); }
+.cut-library { min-width: 0; min-height: 0; background: var(--cut-panel); display: flex; flex-direction: column; }
 .cut-tools { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--cut-line); }
 .cut-tool { height: 40px; border: 0; border-right: 1px solid var(--cut-line-soft); border-bottom: 2px solid transparent; background: #0c1117; color: var(--cut-dim); font-size: 9px; }
 .cut-tool.active { color: var(--cut-mint); border-bottom-color: var(--cut-mint); background: #111a20; }
@@ -66,6 +69,8 @@ body.cut-open { overflow: hidden; }
 .cut-preset:hover { box-shadow: 0 5px 16px rgba(0,0,0,.22); }
 .cut-preset.active { border-color: var(--cut-mint); color: var(--cut-mint); box-shadow: inset 0 0 0 1px rgba(112,245,193,.14), 0 0 12px rgba(112,245,193,.08); }
 .cut-look { display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 6px; text-align: left; }
+.cut-look[draggable="true"] { cursor: grab; }
+.cut-look[draggable="true"]:active { cursor: grabbing; }
 .cut-look[hidden] { display: none; }
 .cut-look i { width: 28px; height: 32px; flex: 0 0 28px; border: 1px solid rgba(255,255,255,.15); border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 12px rgba(255,255,255,.08); }
 .cut-look span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -82,7 +87,11 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-render-state { position: absolute; right: 18px; top: 16px; padding: 5px 8px; border: 1px solid rgba(112,245,193,.35); background: rgba(5,15,12,.82); color: var(--cut-mint); font: 9px "Share Tech Mono", monospace; letter-spacing: .1em; }
 .cut-playbar { display: flex; align-items: center; gap: 11px; padding: 0 16px; border-top: 1px solid var(--cut-line-soft); border-bottom: 1px solid var(--cut-line-soft); background: rgba(10,15,20,.9); }
 .cut-time { min-width: 112px; color: var(--cut-dim); font: 10px "Share Tech Mono", monospace; }
-.cut-seek { flex: 1; accent-color: var(--cut-mint); height: 3px; }
+.cut-seek { appearance: none; flex: 1; min-width: 60px; height: 22px; margin: 0; accent-color: var(--cut-mint); background: transparent; cursor: pointer; }
+.cut-seek::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--cut-mint) 0 var(--seek-progress, 0%), #33434f var(--seek-progress, 0%) 100%); }
+.cut-seek::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; margin-top: -4.5px; border: 2px solid #d9fff0; border-radius: 50%; background: var(--cut-mint); box-shadow: 0 0 10px rgba(112,245,193,.35); }
+.cut-seek::-moz-range-track { height: 6px; border-radius: 6px; background: #33434f; }
+.cut-seek::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid #d9fff0; border-radius: 50%; background: var(--cut-mint); }
 .cut-ratio-label { color: var(--cut-cyan); font: 10px "Share Tech Mono", monospace; }
 .cut-coach { min-height: 0; overflow: auto; padding: 11px 16px 13px; border-top: 1px solid var(--cut-line); background: #0c1218; }
 .cut-coach-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cut-mint); font-size: 10px; letter-spacing: .12em; }
@@ -96,7 +105,7 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-suggestion-actions { display: flex; gap: 5px; }
 .cut-yes { border-color: rgba(112,245,193,.5); color: var(--cut-mint); background: rgba(112,245,193,.08); }
 .cut-no { color: var(--cut-dim); }
-.cut-inspector { min-height: 0; border-left: 1px solid var(--cut-line); background: var(--cut-panel); display: flex; flex-direction: column; }
+.cut-inspector { min-width: 0; min-height: 0; background: var(--cut-panel); display: flex; flex-direction: column; }
 .cut-inspector-head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding: 0 13px; border-bottom: 1px solid var(--cut-line); font-size: 10px; letter-spacing: .12em; }
 .cut-inspector-head span { color: var(--cut-faint); font: 8px "Share Tech Mono", monospace; }
 .cut-inspector-body { min-height: 0; overflow: auto; padding: 13px; }
@@ -130,10 +139,12 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-clip.text-clip { border-color: #6b4569; background: linear-gradient(180deg, #3d2444, #261a31); color: #ffd9ef; }
 .cut-clip.audio-clip { border-color: #365f52; background: linear-gradient(180deg, #173e33, #102820); color: #baffdf; }
 .cut-clip.selected { outline: 2px solid var(--cut-mint); outline-offset: -2px; }
+.cut-clip.effect-drop-target { outline: 3px solid var(--cut-cyan); outline-offset: -3px; box-shadow: inset 0 0 0 2px rgba(99,217,255,.28), 0 0 18px rgba(99,217,255,.28); }
 .cut-clip-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 800; }
 .cut-clip-duration { display: block; color: rgba(255,255,255,.52); font: 8px "Share Tech Mono", monospace; margin-top: 3px; }
-.cut-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--cut-pink); box-shadow: 0 0 8px rgba(255,77,135,.65); pointer-events: none; z-index: 5; }
-.cut-playhead::before { content: ""; position: absolute; top: -2px; left: -6px; width: 13px; height: 13px; border: 2px solid #ffd7e5; border-radius: 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.12), 0 0 14px rgba(255,77,135,.7); pointer-events: auto; cursor: ew-resize; }
+.cut-playhead { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--cut-pink); box-shadow: 0 0 10px rgba(255,77,135,.8); pointer-events: none; z-index: 5; }
+.cut-playhead::before { content: ""; position: absolute; top: -3px; left: -7px; width: 18px; height: 18px; border: 3px solid #ffd7e5; border-radius: 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.14), 0 0 16px rgba(255,77,135,.75); pointer-events: auto; cursor: grab; touch-action: none; }
+.cut-playhead.dragging::before { cursor: grabbing; }
 .cut-modal { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2,5,8,.78); backdrop-filter: blur(8px); }
 .cut-modal.hidden { display: none; }
 .cut-modal-card { width: min(460px, 100%); border: 1px solid #344653; background: #0e151c; padding: 25px; box-shadow: 0 25px 100px #000; }
@@ -152,21 +163,20 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-render-state { z-index: 6; }
 .cut-preview-empty { z-index: 1; }
 .cut-reactions { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
-.cut-reaction { position: absolute; bottom: 54px; display: block; font-size: 30px; line-height: 1; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); transform: translateX(-50%); animation: cutReactionFloat var(--reaction-time, 1.8s) ease-out forwards; }
-.cut-reaction-bar { position: absolute; left: 14px; bottom: 13px; z-index: 5; display: flex; align-items: center; gap: 3px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.12); border-radius: 24px; background: rgba(7,12,17,.76); box-shadow: 0 8px 26px rgba(0,0,0,.3); backdrop-filter: blur(12px); }
+.cut-reaction { position: absolute; bottom: 108px; display: block; font-size: 30px; line-height: 1; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); transform: translateX(-50%); animation: cutReactionFloat var(--reaction-time, 1.8s) ease-out forwards; }
+.cut-preview-controls { position: absolute; left: 14px; bottom: 13px; z-index: 7; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cut-reaction-bar { display: flex; align-items: center; gap: 3px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.12); border-radius: 24px; background: rgba(7,12,17,.76); box-shadow: 0 8px 26px rgba(0,0,0,.3); backdrop-filter: blur(12px); }
 .cut-reaction-btn { width: 31px; height: 31px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; transition: transform .15s, background .15s; }
 .cut-reaction-btn:hover { transform: translateY(-2px) scale(1.14); background: rgba(255,255,255,.1); }
 .cut-reaction-btn:active { transform: scale(.94); }
-.cut-seek-dial { position: absolute; right: 14px; bottom: 12px; z-index: 5; width: 76px; height: 76px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.13); border-radius: 50%; background: rgba(7,12,17,.8); box-shadow: 0 10px 32px rgba(0,0,0,.38), inset 0 0 22px rgba(112,245,193,.04); backdrop-filter: blur(12px); cursor: ew-resize; touch-action: none; user-select: none; }
-.cut-seek-dial svg { position: absolute; inset: 7px; width: 60px; height: 60px; overflow: visible; }
-.cut-dial-track, .cut-dial-ring { fill: none; stroke-width: 3; }
-.cut-dial-track { stroke: rgba(255,255,255,.13); }
-.cut-dial-ring { stroke: var(--cut-mint); stroke-linecap: round; stroke-dasharray: 119.38; stroke-dashoffset: 119.38; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .08s linear, stroke .15s; }
-.cut-seek-dial.playing { border-color: rgba(255,77,135,.36); }
-.cut-seek-dial.playing .cut-dial-ring { stroke: var(--cut-pink); filter: drop-shadow(0 0 4px rgba(255,77,135,.5)); }
-.cut-dial-copy { position: relative; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
-.cut-dial-copy b { color: var(--cut-text); font: 700 12px "Share Tech Mono", monospace; }
-.cut-dial-copy span { color: var(--cut-faint); font: 8px "Share Tech Mono", monospace; }
+.cut-playback-controls { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border: 1px solid rgba(255,255,255,.12); border-radius: 22px; background: rgba(7,12,17,.76); box-shadow: 0 8px 26px rgba(0,0,0,.3); backdrop-filter: blur(12px); }
+.cut-playback-btn { width: 34px; height: 34px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: transparent; font-size: 19px; line-height: 1; cursor: pointer; transition: transform .15s, background .15s, border-color .15s; }
+.cut-playback-btn:hover { transform: scale(1.1); background: rgba(255,255,255,.1); }
+.cut-playback-btn:active { transform: scale(.94); }
+.cut-playback-btn.active { border-color: rgba(112,245,193,.5); background: rgba(112,245,193,.12); box-shadow: 0 0 12px rgba(112,245,193,.14); }
+.cut-effect-drop { position: absolute; inset: 16px; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 2px dashed var(--cut-cyan); border-radius: 8px; background: rgba(5,20,28,.78); box-shadow: inset 0 0 50px rgba(99,217,255,.1); pointer-events: none; }
+.cut-effect-drop b { color: var(--cut-cyan); font: 800 18px "Share Tech Mono", monospace; letter-spacing: .12em; }
+.cut-effect-drop span { color: #c9e9f4; font-size: 12px; }
 .cut-mini.active { border-color: var(--cut-pink); color: #ffd7e5; background: rgba(255,77,135,.1); }
 @keyframes cutSweep { from { transform: translateX(-120%); } to { transform: translateX(360%); } }
 @keyframes cutReactionFloat {
@@ -177,13 +187,14 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 }
 
 @media (max-width: 1120px) {
-  .cut-workspace { grid-template-columns: 190px minmax(320px, 1fr) 230px; }
+  .cut-workspace { --cut-library-width: 190px; --cut-inspector-width: 230px; }
   .cut-version, .cutOutput { display: none; }
   .cut-center { grid-template-rows: minmax(160px, 1fr) 40px 136px; }
 }
 @media (max-width: 900px) {
   .cut-screen { grid-template-rows: 50px minmax(0, 1fr) 210px; }
-  .cut-workspace { grid-template-columns: 150px minmax(0, 1fr); }
+  .cut-workspace { --cut-library-width: 150px; grid-template-columns: var(--cut-library-width) 7px minmax(0, 1fr); }
+  .cut-resizer[data-resize="inspector"] { display: none; }
   .cut-inspector { position: fixed; top: 50px; right: 0; bottom: 210px; z-index: 30; width: 280px; max-width: calc(100vw - 150px); border-left: 1px solid var(--cut-line); box-shadow: -18px 0 50px rgba(0,0,0,.55); transform: translateX(102%); transition: transform .18s ease; }
   .cut-screen.inspector-open .cut-inspector { transform: translateX(0); }
   .cut-inspector-toggle { display: inline-flex; align-items: center; }
@@ -197,19 +208,22 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
   .cut-brand, .cut-top-sep { display: none; }
   .cut-project-name { width: 112px; min-width: 112px; }
   .cut-top-actions { margin-left: 0; }
-  .cut-workspace { grid-template-columns: 128px minmax(0, 1fr); }
+  .cut-workspace { --cut-library-width: 128px; }
   .cut-inspector { max-width: calc(100vw - 128px); }
   .cut-center { grid-template-rows: minmax(150px, 1fr) 40px 132px; }
   .cut-preview-shell { padding: 10px; }
   .cut-coach { padding: 9px 10px; }
   .cut-time { min-width: 92px; font-size: 9px; }
   .cut-playbar { gap: 7px; padding: 0 10px; }
-  .cut-reaction-bar { left: 8px; bottom: 8px; gap: 0; padding: 3px 5px; }
+  .cut-preview-controls { left: 8px; bottom: 8px; gap: 4px; }
+  .cut-reaction-bar { gap: 0; padding: 3px 5px; }
   .cut-reaction-btn { width: 26px; height: 26px; font-size: 15px; }
-  .cut-seek-dial { right: 8px; bottom: 8px; width: 64px; height: 64px; }
-  .cut-seek-dial svg { inset: 6px; width: 50px; height: 50px; }
-  .cut-dial-copy b { font-size: 10px; }
-  .cut-dial-copy span { font-size: 7px; }
+  .cut-playback-controls { padding: 3px 5px; }
+  .cut-playback-btn { width: 29px; height: 29px; font-size: 16px; }
+  .cut-reaction { bottom: 92px; }
+  .cut-effect-drop { inset: 8px; }
+  .cut-effect-drop b { font-size: 13px; }
+  .cut-effect-drop span { font-size: 10px; text-align: center; padding: 0 10px; }
   .cut-look { min-height: 44px; gap: 5px; }
   .cut-look i { width: 23px; height: 28px; flex-basis: 23px; }
 }
