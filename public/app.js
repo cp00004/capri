@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "5.9.3";
+const APP_VERSION = "5.9.4";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -961,7 +961,7 @@ function wireEyeVoice() {
   bridge.onEyeAsk?.((text) => {
     const line = String(text || "").replace(/\s+/g, " ").trim();
     if (!line) return;
-    try { activeAbort?.abort(); } catch { /* nothing running */ }
+    haltMicrophone();
     showHeard(line);
     respond(line);
   });
@@ -5411,15 +5411,11 @@ function pollAccess() {
 
 el.stopBtn.addEventListener("click", () => {
   rec.listenQueued = false;
-  speech.stop();
-  activeAbort?.abort();
-  typer.reset("");
-  setPhase("idle");
+  stopActiveTurn();
 });
 
 el.resetBtn.addEventListener("click", () => {
-  speech.stop();
-  activeAbort?.abort();
+  stopActiveTurn();
   state.history = [];
   typer.reset("");
   clearHeard();
@@ -5476,6 +5472,7 @@ el.accessDeny.addEventListener("click", () => answerAccess(false));
 /* ---------------------------------------------------------------- keyboard + mic */
 
 el.micBtn.addEventListener("click", () => {
+  if (document.body.classList.contains("cut-open")) return;
   unlockAudio();
   if (rec.starting) {
     rec.cancelStart = true;
@@ -5487,10 +5484,7 @@ el.micBtn.addEventListener("click", () => {
   }
   if (cmdRec.active) stopCommandRec();
   if (state.streaming || state.phase === "thinking" || speech.busy) {
-    activeAbort?.abort();
-    activeAbort = null;
-    state.streaming = false;
-    speech.stop();
+    stopActiveTurn();
   }
   rec.listenQueued = false;
   startListening(true);
@@ -5523,13 +5517,13 @@ function isTypingTarget(target) {
 }
 
 document.addEventListener("keydown", (e) => {
+  if (document.body.classList.contains("cut-open")) return;
   if (e.code === "Escape") {
     if (!el.settings.classList.contains("hidden")) return closeSheet(el.settings);
     if (!el.accessPrompt.classList.contains("hidden")) return;
     if (!el.kbForm.classList.contains("hidden")) return el.kbForm.classList.add("hidden");
     speech.stop();
-    activeAbort?.abort();
-    setPhase("idle");
+    stopActiveTurn();
     return;
   }
   if (e.code === "Space" && !e.repeat && !isTypingTarget(e.target)) {
@@ -5540,6 +5534,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.addEventListener("keyup", (e) => {
+  if (document.body.classList.contains("cut-open")) return;
   if (e.code === "Space" && !isTypingTarget(e.target) && rec.active) {
     e.preventDefault();
     stopListening();
@@ -5826,13 +5821,14 @@ window.capriDevBridge = {
 // have left on the body.
 window.capriAppResume = () => {
   try {
-    document.body.classList.remove("dev-open");
+    document.body.classList.remove("dev-open", "cut-open");
     document.body.style.removeProperty("overflow");
     const dev = document.getElementById("devScreen");
     if (dev) dev.classList.add("hidden");
     // The greeting row is a live region; re-announcing is what makes the return
     // obvious instead of silent.
     showNotice("Back in Capri.", null, null, 2600);
+    resumeWakeWord();
   } catch { /* the normal app keeps running even if this tidies nothing */ }
 };
 
