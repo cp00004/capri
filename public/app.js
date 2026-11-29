@@ -2551,6 +2551,7 @@ function stopActiveTurn() {
   if (turn) {
     turn.stopped = true;
     clearTimeout(turn.watchdog);
+    if (turn.userEntry && state.history[state.history.length - 1] === turn.userEntry) state.history.pop();
     try { turn.controller.abort(); } catch { /* already aborted */ }
     cancelTurnReader(turn);
     if (turn.bubble) chatEnd(turn.bubble);
