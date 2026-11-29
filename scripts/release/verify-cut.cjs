@@ -63,6 +63,14 @@ ok("projects have isolated persistent identities", hasAll(js, [
   "function projectStorageKey", "function normalizeProject", "function restore",
   "normalizeProject(readStored(STORAGE_KEY))", "function createProject", "function openProject",
 ]));
+const openBody = js.match(/function open\(\) \{([\s\S]*?)\n  \}/)?.[1] || "";
+ok("Capri Cut launches at the project menu", openBody.includes("restore();")
+  && openBody.includes("openProjectMenu();") && !openBody.includes("closeProjectMenu();"));
+ok("menu launch does not save an empty draft", hasAll(js, [
+  "projectPersisted: false", "const persisted = Boolean(project);",
+  "if (!state.project || !state.projectId || !state.projectPersisted) return;",
+  "state.projectPersisted && project.id === state.projectId",
+]));
 ok("legacy clips receive normalized look strength", js.includes("clip.effectAmount = clamp(clip.effectAmount, 0, 1, 1)"));
 ok("playhead uses an animation-frame ticker", hasAll(js, [
   "let playheadFrame = 0", "const syncPlayheadTicker", "playheadFrame = requestAnimationFrame(tick)",

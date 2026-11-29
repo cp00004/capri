@@ -125,6 +125,7 @@
   const state = {
     project: null,
     projectId: "",
+    projectPersisted: false,
     assets: [],
     selected: null,
     history: [],
@@ -260,16 +261,20 @@
         try { localStorage.setItem(projectStorageKey(project.id), JSON.stringify(project)); } catch { /* private mode or quota */ }
       }
     }
+    const persisted = Boolean(project);
     if (!project) project = freshProject();
     state.project = project;
     state.projectId = project.id;
+    state.projectPersisted = persisted;
     state.assets = assetsFromProject(project);
-    rememberProject();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); } catch { /* private mode or quota */ }
+    if (persisted) {
+      rememberProject();
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); } catch { /* private mode or quota */ }
+    }
   }
 
   function persist() {
-    if (!state.project) return;
+    if (!state.project || !state.projectId || !state.projectPersisted) return;
     state.project.updatedAt = new Date().toISOString();
     try {
       localStorage.setItem(projectStorageKey(state.projectId), JSON.stringify(state.project));
@@ -289,10 +294,11 @@
     $("cutRenderState").classList.add("hidden");
   }
 
-  function resetEditor(project) {
+  function resetEditor(project, persisted = true) {
     clearPreview();
     state.project = project;
     state.projectId = project.id;
+    state.projectPersisted = persisted;
     state.assets = assetsFromProject(project);
     state.selected = null;
     state.history = [];
@@ -315,7 +321,7 @@
   }
 
   function openProject(id) {
-    if (!id || id === state.projectId) { closeProjectMenu(); return; }
+    if (!id || (id === state.projectId && state.projectPersisted)) { closeProjectMenu(); return; }
     persist();
     const project = loadProject(id);
     if (!project) {
@@ -1173,7 +1179,7 @@
     const projects = [...index.projects].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
     $("cutProjectCount").textContent = `${projects.length} SAVED`;
     $("cutProjectList").innerHTML = projects.length ? projects.map((project, order) => {
-      const current = project.id === state.projectId;
+      const current = state.projectPersisted && project.id === state.projectId;
       const updated = new Date(project.updatedAt || Date.now());
       const when = Number.isNaN(updated.getTime()) ? "RECENT" : updated.toLocaleDateString(undefined, { month: "short", day: "numeric" });
       const accent = LOOK_COLORS[order % LOOK_COLORS.length];
@@ -1193,7 +1199,11 @@
     $("cutNewProject").focus({ preventScroll: true });
   }
 
-  function closeProjectMenu() {
+  function closeProjectMenu(returnToEditor = true) {
+    if (returnToEditor && state.project && !state.projectPersisted) {
+      state.projectPersisted = true;
+      persist();
+    }
     $("cutProjectMenu").classList.add("hidden");
     $("cutMenuOpen").setAttribute("aria-expanded", "false");
   }
@@ -1205,20 +1215,20 @@
     document.body.classList.add("cut-open");
     document.body.style.overflow = "hidden";
     toggleInspector(false);
-    closeProjectMenu();
     screen.classList.remove("hidden");
     restore();
     state.selected = null;
     state.playhead = 0;
     renderAll();
     loadOutput();
+    openProjectMenu();
     schedulePreview();
   }
 
   function close() {
     persist();
     toggleInspector(false);
-    closeProjectMenu();
+    closeProjectMenu(false);
     clearPreview();
     screen.classList.add("hidden");
     $("cutExportSheet").classList.add("hidden");
