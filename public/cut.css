@@ -175,6 +175,32 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-playhead::before { content: ""; position: absolute; top: -3px; left: -8px; width: 20px; height: 20px; border: 3px solid #ffd7e5; border-radius: 5px 5px 50% 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.14), 0 0 18px rgba(255,77,135,.8); pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .cut-playhead.dragging::before { cursor: grabbing; transform: scale(1.08); }
 .cut-timeline-inner.scrubbing, .cut-timeline-inner.scrubbing * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+.cut-project-menu { position: fixed; inset: 54px 0 0; z-index: 45; overflow: auto; padding: clamp(24px, 5vw, 64px); background: radial-gradient(circle at 15% 0%, rgba(32,87,72,.28), transparent 34%), radial-gradient(circle at 90% 20%, rgba(91,32,73,.24), transparent 32%), #090e14; animation: cutMenuIn .25s ease-out; }
+.cut-project-menu.hidden { display: none; }
+.cut-project-menu-glow { position: fixed; width: 420px; height: 420px; right: -140px; top: -160px; border-radius: 50%; background: rgba(112,245,193,.08); filter: blur(70px); pointer-events: none; }
+.cut-project-menu-head { position: relative; display: flex; align-items: flex-start; justify-content: space-between; max-width: 1120px; margin: 0 auto 26px; }
+.cut-project-menu-head h2 { margin: 0; color: var(--cut-text); font: 800 clamp(32px, 5vw, 58px) "Share Tech Mono", monospace; letter-spacing: .08em; }
+.cut-new-project { position: relative; display: grid; grid-template-columns: 54px 1fr; grid-template-rows: auto auto; align-items: center; gap: 2px 16px; width: min(1120px, 100%); min-height: 104px; margin: 0 auto 28px; padding: 20px 24px; overflow: hidden; border: 1px solid rgba(112,245,193,.42); border-radius: 10px; background: linear-gradient(110deg, rgba(25,73,55,.82), rgba(15,34,42,.9)); color: var(--cut-text); text-align: left; cursor: pointer; box-shadow: 0 16px 50px rgba(0,0,0,.26), inset 0 1px rgba(255,255,255,.08); transition: transform .2s, border-color .2s, box-shadow .2s; }
+.cut-new-project::after { content: ""; position: absolute; width: 240px; height: 240px; right: -70px; top: -120px; border: 1px solid rgba(112,245,193,.18); border-radius: 50%; box-shadow: 0 0 0 28px rgba(112,245,193,.035), 0 0 0 58px rgba(112,245,193,.025); }
+.cut-new-project:hover { transform: translateY(-2px); border-color: var(--cut-mint); box-shadow: 0 20px 60px rgba(0,0,0,.34), 0 0 26px rgba(112,245,193,.1); }
+.cut-new-project > span { grid-row: 1 / 3; color: var(--cut-mint); font-size: 46px; font-weight: 300; line-height: 1; }
+.cut-new-project b { font: 800 16px "Share Tech Mono", monospace; letter-spacing: .08em; }
+.cut-new-project small { color: var(--cut-dim); font-size: 12px; }
+.cut-project-list-head { display: flex; justify-content: space-between; width: min(1120px, 100%); margin: 0 auto 12px; color: var(--cut-dim); font: 9px "Share Tech Mono", monospace; letter-spacing: .12em; }
+.cut-project-list-head span { color: var(--cut-faint); }
+.cut-project-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; width: min(1120px, 100%); margin: 0 auto; }
+.cut-project-card { position: relative; overflow: hidden; padding: 0; border: 1px solid var(--cut-line); border-radius: 9px; background: #101820; color: var(--cut-text); text-align: left; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.2); transition: transform .2s, border-color .2s, box-shadow .2s; animation: cutLookIn .3s both; }
+.cut-project-card:hover { transform: translateY(-3px); border-color: #4d6878; box-shadow: 0 18px 44px rgba(0,0,0,.32); }
+.cut-project-card.current { border-color: rgba(112,245,193,.6); }
+.cut-project-art { position: relative; height: 118px; overflow: hidden; background: radial-gradient(circle at 72% 28%, var(--card-accent, #70f5c1), transparent 32%), linear-gradient(135deg, #142c35, #171725 60%, #2b1830); }
+.cut-project-art::before { content: ""; position: absolute; left: 12%; right: 12%; bottom: 22px; height: 42px; border: 1px solid rgba(255,255,255,.18); border-radius: 4px; background: linear-gradient(90deg, #1c5060 0 28%, #412347 28% 34%, #245441 34% 68%, #52371f 68%); box-shadow: 0 8px 20px rgba(0,0,0,.32); transform: perspective(180px) rotateX(8deg); }
+.cut-project-art::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--card-playhead, 38%); width: 2px; background: var(--cut-pink); box-shadow: 0 0 9px var(--cut-pink); }
+.cut-project-info { display: grid; gap: 5px; padding: 13px 14px 14px; }
+.cut-project-info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cut-project-info span { color: var(--cut-faint); font: 9px "Share Tech Mono", monospace; }
+.cut-project-current { position: absolute; top: 9px; right: 9px; padding: 4px 7px; border: 1px solid rgba(112,245,193,.4); border-radius: 20px; background: rgba(5,18,13,.76); color: var(--cut-mint); font: 8px "Share Tech Mono", monospace; letter-spacing: .08em; }
+.cut-project-empty { grid-column: 1 / -1; padding: 34px; border: 1px dashed var(--cut-line); color: var(--cut-faint); text-align: center; }
+.cut-project-menu-actions { display: flex; justify-content: space-between; gap: 10px; width: min(1120px, 100%); margin: 30px auto 0; padding-top: 20px; border-top: 1px solid var(--cut-line-soft); }
 .cut-modal { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2,5,8,.78); backdrop-filter: blur(8px); }
 .cut-modal.hidden { display: none; }
 .cut-modal-card { width: min(460px, 100%); border: 1px solid #344653; background: #0e151c; padding: 25px; box-shadow: 0 25px 100px #000; }
@@ -209,6 +235,10 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-effect-drop span { color: #c9e9f4; font-size: 12px; }
 .cut-mini.active { border-color: var(--cut-pink); color: #ffd7e5; background: rgba(255,77,135,.1); }
 @keyframes cutSweep { from { transform: translateX(-120%); } to { transform: translateX(360%); } }
+@keyframes cutScreenIn { from { opacity: 0; transform: scale(.992); } to { opacity: 1; transform: scale(1); } }
+@keyframes cutPreviewIn { from { opacity: 0; transform: translateY(7px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes cutLookIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cutMenuIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes cutReactionFloat {
   0% { opacity: 0; transform: translate(-50%, 8px) scale(.55); }
   14% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
@@ -218,14 +248,17 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 
 @media (max-width: 1120px) {
   .cut-workspace { --cut-library-width: 190px; --cut-inspector-width: 230px; }
-  .cut-version, .cutOutput { display: none; }
+  .cut-version, #cutOutput { display: none; }
   .cut-center { grid-template-rows: minmax(160px, 1fr) 40px 136px; }
 }
 @media (max-width: 900px) {
-  .cut-screen { grid-template-rows: 50px minmax(0, 1fr) 210px; }
+  .cut-screen { grid-template-rows: 50px minmax(0, 1fr) 226px; }
   .cut-workspace { --cut-library-width: 150px; grid-template-columns: var(--cut-library-width) 7px minmax(0, 1fr); }
   .cut-resizer[data-resize="inspector"] { display: none; }
-  .cut-inspector { position: fixed; top: 50px; right: 0; bottom: 210px; z-index: 30; width: 280px; max-width: calc(100vw - 150px); border-left: 1px solid var(--cut-line); box-shadow: -18px 0 50px rgba(0,0,0,.55); transform: translateX(102%); transition: transform .18s ease; }
+  .cut-inspector { position: fixed; top: 50px; right: 0; bottom: 226px; z-index: 30; width: 280px; max-width: calc(100vw - 150px); border-left: 1px solid var(--cut-line); box-shadow: -18px 0 50px rgba(0,0,0,.55); transform: translateX(102%); transition: transform .18s ease; }
+  .cut-project-menu { inset: 50px 0 0; padding: 24px; }
+  .cut-menu-trigger { font-size: 0; width: 34px; padding: 0; }
+  .cut-menu-trigger span { margin: 0; font-size: 17px; }
   .cut-screen.inspector-open .cut-inspector { transform: translateX(0); }
   .cut-inspector-toggle { display: inline-flex; align-items: center; }
   .cut-brand { font-size: 12px; }
@@ -242,6 +275,16 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
   .cut-inspector { max-width: calc(100vw - 128px); }
   .cut-center { grid-template-rows: minmax(150px, 1fr) 40px 132px; }
   .cut-preview-shell { padding: 10px; }
+  .cut-active-look { min-height: 30px; gap: 5px; margin-bottom: 5px; padding: 4px 5px 4px 7px; }
+  .cut-active-look b { min-width: 44px; font-size: 8px; }
+  .cut-look-strength { gap: 4px; }
+  .cut-look-strength input { width: 58px; }
+  .cut-project-menu { padding: 18px; }
+  .cut-new-project { grid-template-columns: 40px 1fr; min-height: 88px; padding: 16px; }
+  .cut-new-project > span { font-size: 36px; }
+  .cut-new-project b { font-size: 12px; }
+  .cut-project-list { grid-template-columns: 1fr; }
+  .cut-project-menu-actions { flex-direction: column-reverse; }
   .cut-coach { padding: 9px 10px; }
   .cut-time { min-width: 92px; font-size: 9px; }
   .cut-playbar { gap: 7px; padding: 0 10px; }
@@ -256,4 +299,9 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
   .cut-effect-drop span { font-size: 10px; text-align: center; padding: 0 10px; }
   .cut-look { min-height: 44px; gap: 5px; }
   .cut-look i { width: 23px; height: 28px; flex-basis: 23px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cut-screen, .cut-preview-stack, .cut-active-look, .cut-project-menu, .cut-project-card { animation: none; }
+  .cut-preset::after { transition: none; }
 }

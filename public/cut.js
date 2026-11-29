@@ -103,8 +103,11 @@
   ];
   const PX_PER_SECOND = 26;
   const STORAGE_KEY = "capri-cut-project-v1";
+  const PROJECT_INDEX_KEY = "capri-cut-projects-v1";
   const LAYOUT_STORAGE_KEY = "capri-cut-panel-layout-v1";
   const EFFECT_DRAG_TYPE = "application/x-capri-effect";
+  const TRANSITION_DRAG_TYPE = "application/x-capri-transition";
+  const LOOK_COLORS = ["#70f5c1", "#63d9ff", "#ff4d87", "#ffc56e", "#c5b7ff", "#ff985c"];
 
   const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -121,6 +124,7 @@
 
   const state = {
     project: null,
+    projectId: "",
     assets: [],
     selected: null,
     history: [],
@@ -135,10 +139,12 @@
     outputDir: "",
     suggestions: [],
     analysing: false,
+    lookClipId: "",
   };
 
   function freshProject() {
-    return { version: 1, name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [] };
+    const now = new Date().toISOString();
+    return { version: 1, id: uid("project"), name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [], createdAt: now, updatedAt: now };
   }
 
   function snapshot() { return clone(state.project); }
