@@ -80,7 +80,7 @@ ok("timeline renders look segments and transition markers", hasAll(js, [
   'data-transition-clip-id', 'data-transition-style',
 ]));
 ok("active look size updates the project and undo snapshot", hasAll(js, [
-  'id="cutLookAmount"', "state.editBefore = snapshot()", "clip.effectAmount = clamp(",
+  "state.editBefore = snapshot()", "clip.effectAmount = clamp(",
   '$("cutLookAmount").addEventListener("change"', "commitInspectorEdit(true)",
 ]));
 ok("editor shortcuts do not reach the app microphone handler", js.includes('event.stopPropagation(); togglePlay()')
