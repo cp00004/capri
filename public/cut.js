@@ -1307,125 +1307,200 @@
 
   let draggedClip = "";
   let draggedEffect = "";
+  let draggedTransition = "";
   const previewShell = document.querySelector(".cut-preview-shell");
   const clearDropFeedback = () => {
     $("cutEffectDrop").classList.add("hidden");
     $("cutEffectDrop").setAttribute("aria-hidden", "true");
     previewShell.classList.remove("effect-drop-target");
-    document.querySelectorAll(".cut-clip.effect-drop-target").forEach((clip) => clip.classList.remove("effect-drop-target"));
+    document.querySelectorAll(".effect-drop-target").forEach((item) => item.classList.remove("effect-drop-target"));
   };
   const showPreviewDrop = () => {
+    const transition = Boolean(draggedTransition);
+    $("cutEffectDrop").querySelector("b").textContent = transition ? "DROP TRANSITION HERE" : "DROP LOOK HERE";
+    $("cutEffectDrop").querySelector("span").textContent = transition ? "Joins the current clip to the next one" : "Applies to the selected video or image clip";
     $("cutEffectDrop").classList.remove("hidden");
     $("cutEffectDrop").setAttribute("aria-hidden", "false");
     previewShell.classList.add("effect-drop-target");
   };
   const dropEffectOnPreview = (effect) => {
     const selected = selectedItem();
-    const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualClips()[0];
+    const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualAt(state.playhead) || visualClips()[0];
     if (!clip) {
       $("cutAnalysisText").textContent = "Add a video or image clip, then drop an effect on the preview.";
       return;
     }
     applyEffect(effect, clip.id);
   };
+  const dropTransitionOnPreview = (style) => {
+    const visuals = visualClips();
+    if (visuals.length < 2) {
+      $("cutAnalysisText").textContent = "Add at least two video or image clips before dropping a transition.";
+      return;
+    }
+    const selected = selectedItem();
+    const current = visualAt(state.playhead);
+    let clip = selected && selected.kind !== "audio" && visuals.includes(selected) ? selected : current;
+    if (!clip || visuals.indexOf(clip) === visuals.length - 1) clip = visuals[visuals.length - 2];
+    applyTransition(style, clip.id);
+  };
 
   screen.addEventListener("dragstart", (event) => {
-    const card = event.target.closest("[data-effect], [data-filter]");
+    const card = event.target.closest("[data-effect], [data-filter], [data-transition]");
     if (!card) return;
-    draggedEffect = card.dataset.effect || card.dataset.filter;
     draggedClip = "";
+    draggedEffect = "";
+    draggedTransition = "";
+    if (card.dataset.transition) {
+      draggedTransition = card.dataset.transition;
+      event.dataTransfer.setData(TRANSITION_DRAG_TYPE, draggedTransition);
+    } else {
+      draggedEffect = card.dataset.effect || card.dataset.filter;
+      event.dataTransfer.setData(EFFECT_DRAG_TYPE, draggedEffect);
+    }
+    const payload = draggedTransition || draggedEffect;
     event.dataTransfer.effectAllowed = "copy";
-    event.dataTransfer.setData(EFFECT_DRAG_TYPE, draggedEffect);
-    event.dataTransfer.setData("text/plain", draggedEffect);
+    event.dataTransfer.setData("text/plain", payload);
     card.classList.add("dragging");
   });
   screen.addEventListener("dragend", () => {
     draggedEffect = "";
+    draggedTransition = "";
     draggedClip = "";
     document.querySelectorAll(".cut-look.dragging").forEach((card) => card.classList.remove("dragging"));
     clearDropFeedback();
   });
 
+  const acceptsLookDrag = () => Boolean(draggedEffect || draggedTransition);
   previewShell.addEventListener("dragenter", (event) => {
-    if (!draggedEffect) return;
+    if (!acceptsLookDrag()) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     showPreviewDrop();
   });
   previewShell.addEventListener("dragover", (event) => {
-    if (!draggedEffect) return;
+    if (!acceptsLookDrag()) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     showPreviewDrop();
   });
   previewShell.addEventListener("dragleave", (event) => {
-    if (!draggedEffect || previewShell.contains(event.relatedTarget)) return;
+    if (!acceptsLookDrag() || previewShell.contains(event.relatedTarget)) return;
     clearDropFeedback();
   });
   previewShell.addEventListener("drop", (event) => {
-    if (!draggedEffect) return;
+    if (!acceptsLookDrag()) return;
     event.preventDefault();
     const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+    const transition = draggedTransition || event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
     clearDropFeedback();
-    dropEffectOnPreview(effect);
+    if (transition) dropTransitionOnPreview(transition);
+    else if (effect) dropEffectOnPreview(effect);
     draggedEffect = "";
+    draggedTransition = "";
   });
 
   $("cutVideoTrack").addEventListener("dragstart", (event) => {
-    const clip = event.target.closest("[data-clip-id]");
+    const clip = event.target.closest(".cut-clip[data-clip-id]");
     if (!clip) return;
     draggedClip = clip.dataset.clipId;
     draggedEffect = "";
+    draggedTransition = "";
     event.dataTransfer.effectAllowed = "move";
-  });
-  $("cutVideoTrack").addEventListener("dragover", (event) => {
-    if (!draggedClip && !draggedEffect) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = draggedEffect ? "copy" : "move";
-    document.querySelectorAll(".cut-clip.effect-drop-target").forEach((clip) => clip.classList.remove("effect-drop-target"));
-    if (draggedEffect) event.target.closest("[data-clip-id]")?.classList.add("effect-drop-target");
-  });
-  $("cutVideoTrack").addEventListener("dragleave", (event) => {
-    if (!$("cutVideoTrack").contains(event.relatedTarget)) clearDropFeedback();
-  });
-  $("cutVideoTrack").addEventListener("drop", (event) => {
-    if (!draggedClip && !draggedEffect) return;
-    event.preventDefault();
-    const target = event.target.closest("[data-clip-id]");
-    if (draggedEffect) {
-      const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
-      if (target) applyEffect(effect, target.dataset.clipId);
-      else dropEffectOnPreview(effect);
-      draggedEffect = "";
-      clearDropFeedback();
-      return;
-    }
-    if (!target || target.dataset.clipId === draggedClip) return;
-    commit(() => {
-      const from = state.project.clips.findIndex((c) => c.id === draggedClip);
-      const to = state.project.clips.findIndex((c) => c.id === target.dataset.clipId);
-      if (from < 0 || to < 0) return;
-      const [moved] = state.project.clips.splice(from, 1);
-      state.project.clips.splice(to, 0, moved);
-    });
-    draggedClip = "";
+    event.dataTransfer.setData("text/plain", draggedClip);
   });
 
+  for (const track of [$("cutVideoTrack"), $("cutLookTrack")]) {
+    track.addEventListener("dragover", (event) => {
+      if (!draggedClip && !acceptsLookDrag()) return;
+      if (draggedClip && track !== $("cutVideoTrack")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = draggedClip ? "move" : "copy";
+      document.querySelectorAll(".effect-drop-target").forEach((item) => item.classList.remove("effect-drop-target"));
+      if (acceptsLookDrag()) {
+        const target = event.target.closest("[data-transition-clip-id], [data-clip-id]");
+        target?.classList.add("effect-drop-target");
+      }
+    });
+    track.addEventListener("dragleave", (event) => {
+      if (!track.contains(event.relatedTarget)) clearDropFeedback();
+    });
+    track.addEventListener("drop", (event) => {
+      if (!draggedClip && !acceptsLookDrag()) return;
+      event.preventDefault();
+      const target = event.target.closest("[data-transition-clip-id], [data-clip-id]");
+      const targetId = target?.dataset.transitionClipId || target?.dataset.clipId || "";
+      if (draggedEffect || draggedTransition) {
+        const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+        const transition = draggedTransition || event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
+        if (transition) {
+          if (targetId) applyTransition(transition, targetId);
+          else dropTransitionOnPreview(transition);
+        } else if (effect) {
+          if (targetId) applyEffect(effect, targetId);
+          else dropEffectOnPreview(effect);
+        }
+        draggedEffect = "";
+        draggedTransition = "";
+        clearDropFeedback();
+        return;
+      }
+      if (!targetId || targetId === draggedClip) return;
+      commit(() => {
+        const from = state.project.clips.findIndex((c) => c.id === draggedClip);
+        const to = state.project.clips.findIndex((c) => c.id === targetId);
+        if (from < 0 || to < 0) return;
+        const [moved] = state.project.clips.splice(from, 1);
+        state.project.clips.splice(to, 0, moved);
+      });
+      draggedClip = "";
+      clearDropFeedback();
+    });
+  }
+
+  let playheadFrame = 0;
+  const syncPlayheadTicker = () => {
+    cancelAnimationFrame(playheadFrame);
+    playheadFrame = 0;
+    const video = $("cutPreview");
+    if (!video.src || video.paused || video.ended) { renderPlayhead(); return; }
+    const tick = () => {
+      if (video.paused || video.ended) { playheadFrame = 0; renderPlayhead(); return; }
+      state.playhead = num(video.currentTime);
+      renderPlayhead();
+      renderActiveLook();
+      playheadFrame = requestAnimationFrame(tick);
+    };
+    playheadFrame = requestAnimationFrame(tick);
+  };
   $("cutPreview").addEventListener("timeupdate", () => {
     state.playhead = num($("cutPreview").currentTime);
     renderPlayhead();
+    renderActiveLook();
   });
-  $("cutPreview").addEventListener("play", renderPlayhead);
-  $("cutPreview").addEventListener("pause", renderPlayhead);
-  $("cutPreview").addEventListener("ended", renderPlayhead);
+  $("cutPreview").addEventListener("play", syncPlayheadTicker);
+  $("cutPreview").addEventListener("pause", syncPlayheadTicker);
+  $("cutPreview").addEventListener("ended", syncPlayheadTicker);
   $("cutPreview").addEventListener("click", togglePlay);
   $("cutSeek").addEventListener("input", (event) => seekTo(Number(event.target.value)));
-  document.querySelectorAll("[data-playback]").forEach((button) => button.addEventListener("click", () => {
-    const video = $("cutPreview");
-    if (!video.src) return;
-    if (button.dataset.playback === "play") video.play().catch(() => {});
-    else video.pause();
-  }));
+  document.querySelectorAll("[data-playback]").forEach((button) => button.addEventListener("click", togglePlay));
+  $("cutLookAmount").addEventListener("pointerdown", () => { if (!state.editBefore) state.editBefore = snapshot(); });
+  $("cutLookAmount").addEventListener("focus", () => { if (!state.editBefore) state.editBefore = snapshot(); });
+  $("cutLookAmount").addEventListener("input", (event) => {
+    const clip = findItem(state.lookClipId, "clip");
+    if (!clip) return;
+    clip.effectAmount = clamp(Number(event.target.value) / 100, 0, 1, 1);
+    renderTimeline();
+    renderActiveLook();
+    schedulePreview();
+  });
+  $("cutLookAmount").addEventListener("change", () => commitInspectorEdit(true));
+  $("cutLookAmount").addEventListener("focusout", () => commitInspectorEdit(false));
+  $("cutLookRemove").addEventListener("click", () => {
+    const clip = findItem(state.lookClipId, "clip");
+    if (!clip) return;
+    commit(() => { clip.effect = "none"; });
+  });
   $("cutPlayhead").addEventListener("keydown", (event) => {
     const step = event.shiftKey ? 5 : 1;
     if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); seekTo(state.playhead + step); }
