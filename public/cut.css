@@ -87,7 +87,7 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-render-state { position: absolute; right: 18px; top: 16px; padding: 5px 8px; border: 1px solid rgba(112,245,193,.35); background: rgba(5,15,12,.82); color: var(--cut-mint); font: 9px "Share Tech Mono", monospace; letter-spacing: .1em; }
 .cut-playbar { display: flex; align-items: center; gap: 11px; padding: 0 16px; border-top: 1px solid var(--cut-line-soft); border-bottom: 1px solid var(--cut-line-soft); background: rgba(10,15,20,.9); }
 .cut-time { min-width: 112px; color: var(--cut-dim); font: 10px "Share Tech Mono", monospace; }
-.cut-seek { flex: 1; min-width: 60px; height: 22px; margin: 0; accent-color: var(--cut-mint); background: transparent; cursor: pointer; }
+.cut-seek { appearance: none; flex: 1; min-width: 60px; height: 22px; margin: 0; accent-color: var(--cut-mint); background: transparent; cursor: pointer; }
 .cut-seek::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--cut-mint) 0 var(--seek-progress, 0%), #33434f var(--seek-progress, 0%) 100%); }
 .cut-seek::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; margin-top: -4.5px; border: 2px solid #d9fff0; border-radius: 50%; background: var(--cut-mint); box-shadow: 0 0 10px rgba(112,245,193,.35); }
 .cut-seek::-moz-range-track { height: 6px; border-radius: 6px; background: #33434f; }
