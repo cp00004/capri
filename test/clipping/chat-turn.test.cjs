@@ -279,6 +279,7 @@ test("an old streaming finally cannot clear a newer active turn", async () => {
   const newReader = scriptedReader([frame({ type: "delta", text: "new" }), frame({ type: "done" })]);
   const h = harness({
     api: async (_url, _init, call) => response(call === 1 ? oldReader : newReader),
+    onDelta: deltaSeen,
   });
   const oldTurn = h.respond("old question");
   await sawDelta;
