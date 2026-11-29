@@ -171,9 +171,10 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-clip.effect-drop-target { outline: 3px solid var(--cut-cyan); outline-offset: -3px; box-shadow: inset 0 0 0 2px rgba(99,217,255,.28), 0 0 18px rgba(99,217,255,.28); }
 .cut-clip-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 800; }
 .cut-clip-duration { display: block; color: rgba(255,255,255,.52); font: 8px "Share Tech Mono", monospace; margin-top: 3px; }
-.cut-playhead { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--cut-pink); box-shadow: 0 0 10px rgba(255,77,135,.8); pointer-events: none; z-index: 5; }
-.cut-playhead::before { content: ""; position: absolute; top: -3px; left: -7px; width: 18px; height: 18px; border: 3px solid #ffd7e5; border-radius: 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.14), 0 0 16px rgba(255,77,135,.75); pointer-events: auto; cursor: grab; touch-action: none; }
-.cut-playhead.dragging::before { cursor: grabbing; }
+.cut-playhead { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: var(--cut-pink); box-shadow: 0 0 12px rgba(255,77,135,.9); pointer-events: none; z-index: 8; will-change: left; }
+.cut-playhead::before { content: ""; position: absolute; top: -3px; left: -8px; width: 20px; height: 20px; border: 3px solid #ffd7e5; border-radius: 5px 5px 50% 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.14), 0 0 18px rgba(255,77,135,.8); pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cut-playhead.dragging::before { cursor: grabbing; transform: scale(1.08); }
+.cut-timeline-inner.scrubbing, .cut-timeline-inner.scrubbing * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 .cut-modal { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2,5,8,.78); backdrop-filter: blur(8px); }
 .cut-modal.hidden { display: none; }
 .cut-modal-card { width: min(460px, 100%); border: 1px solid #344653; background: #0e151c; padding: 25px; box-shadow: 0 25px 100px #000; }
