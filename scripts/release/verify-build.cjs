@@ -3,6 +3,7 @@
 process.chdir(require("path").join(__dirname, "..", ".."));
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 const AdmZip = (() => { try { return require("adm-zip"); } catch { return null; } })();
 
@@ -183,6 +184,12 @@ for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "cut.js", "
       try { parsed = JSON.parse(text); } catch { /* handled below */ }
       ok("packaged version.json parses (updater can read it)", Boolean(parsed));
       ok(`packaged feed version is ${pkgVersion}`, parsed?.version === pkgVersion, `got ${parsed?.version}`);
+      const apkPath = apk && fs.existsSync(apk) ? apk : "android/app/build/outputs/apk/release/app-release.apk";
+      if (parsed?.apkSha256 && fs.existsSync(apkPath)) {
+        const apkHash = crypto.createHash("sha256").update(fs.readFileSync(apkPath)).digest("hex");
+        ok("packaged feed APK hash matches the release APK", parsed.apkSha256 === apkHash,
+          `feed ${parsed.apkSha256.slice(0, 12)} actual ${apkHash.slice(0, 12)}`);
+      }
     }
     if (f === "index.html") {
       const refs = [...text.matchAll(/src="([^"]+)"/g)].map((m) => m[1]);
@@ -216,10 +223,17 @@ for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "cut.js", "
 // ---- android synced assets ----
 const androidPub = path.join(process.cwd(), "android", "app", "src", "main", "assets", "public");
 if (fs.existsSync(androidPub)) {
-  for (const f of ["index.html", "version.json"]) {
+  for (const f of ["index.html", "version.json", "app.js", "cut.css"]) {
     const p = path.join(androidPub, f);
     if (!fs.existsSync(p)) { ok(`android assets ${f} present`, false); continue; }
-    checkText(`android assets ${f}`, fs.readFileSync(p, "utf8"));
+    const text = checkText(`android assets ${f}`, fs.readFileSync(p, "utf8"));
+    if (f === "version.json") {
+      const feed = JSON.parse(text);
+      ok(`android feed version is ${pkgVersion}`, feed.version === pkgVersion, `got ${feed.version}`);
+    }
+    if (f === "app.js") ok(`android app.js APP_VERSION is ${pkgVersion}`, text.includes(`APP_VERSION = "${pkgVersion}"`));
+    if (f === "cut.css") ok("android playhead line accepts pointer dragging",
+      /\.cut-playhead\s*\{[^}]*pointer-events:\s*auto;[^}]*cursor:\s*grab/s.test(text));
   }
 }
 
