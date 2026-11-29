@@ -3229,210 +3229,251 @@ async function respond(userText) {
   // Hidden trigger: developer mode exists only behind this phrase. It is not a
   // setting, it is not on the phone, and closing the workspace leaves no trace.
   const devPhrase = String(userText || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-  if (IS_DESKTOP_APP && !IS_PHONE && devPhrase === "enable developer mode") {
-    window.CapriDev?.open?.();
-    await sayLocally("Developer mode. Open a folder and tell me what to build.", userText);
-    return;
-  }
-  if (IS_DESKTOP_APP && !IS_PHONE && /^(exit|close|disable) developer mode$/.test(devPhrase)) {
-    window.CapriDev?.close?.();
-    await sayLocally("Developer mode closed.", userText);
-    return;
-  }
-  if (IS_DESKTOP_APP && !IS_PHONE && devPhrase === "capri cut") {
-    window.CapriCut?.open?.();
-    await sayLocally("Capri Cut is open.", userText);
-    return;
-  }
-  if (await handleNoNut(userText)) return;
-  if (await quickOpenTurn(userText)) return;
-  chatAppend("me", userText);
-  state.history.push({ role: "user", content: userText });
-  state.history = state.history.slice(-16);
 
-  typer.reset("");
-  typer.held = true; // hold text until audio starts
-  setPhase("thinking");
-  const bubble = chatBegin();
-
-  let speechBuf = "";
-  let spokenUpTo = 0;
-  let firstChunk = true;
-  let failed = false;
-  let answered = false;
-  let timedOut = false;
+  stopActiveTurn();
+  const turn = {
+    id: ++turnSerial,
+    controller: new AbortController(),
+    watchdog: null,
+    reader: null,
+    stopped: false,
+    timedOut: false,
+    bubble: null,
+    userEntry: null,
+  };
+  activeTurn = turn;
+  activeAbort = turn.controller;
   state.streaming = true;
 
-  activeAbort = new AbortController();
-  // Backstop: if nothing at all came back, stop pretending to think and ask
-  // for the line again instead of leaving the UI stuck on "thinking". A long
-  // list can stream for minutes, so this is an inactivity clock that every
-  // server event re-arms, not a total time limit.
-  let watchdog = null;
-  const armWatchdog = () => {
-    clearTimeout(watchdog);
-    watchdog = setTimeout(() => {
-      if (answered) return;
-      timedOut = true;
-      try { activeAbort?.abort(); } catch { /* already done */ }
-    }, 100_000);
-  };
-  armWatchdog();
-
-  speech.stopped = false;
-  speech.onDrain = () => {
-    if (document.body.classList.contains("cut-open")) return;
-    if (!state.streaming && !rec.active && !rec.starting && !cmdRec.active) {
-      if (state.phase !== "listening") setPhase("idle");
-      if (rec.listenQueued) startListening();
-      else if (wakeWord.enabled) startWakeWord();
-    }
-  };
-
   try {
-    const res = await api("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: state.history,
-        activity: {
-          lastOpen: activity.lastOpen,
-          openedAgo: activity.lastOpenAt ? Math.round((Date.now() - activity.lastOpenAt) / 1000) : undefined,
-          tabFocused: !document.hidden,
-          banter: localStorage.getItem("capri.appBanter") !== "0",
-        },
-      }),
-      signal: activeAbort.signal,
-    });
+    if (IS_DESKTOP_APP && !IS_PHONE && devPhrase === "enable developer mode") {
+      window.CapriDev?.open?.();
+      await sayLocally("Developer mode. Open a folder and tell me what to build.", userText);
+      return;
+    }
+    if (IS_DESKTOP_APP && !IS_PHONE && /^(exit|close|disable) developer mode$/.test(devPhrase)) {
+      window.CapriDev?.close?.();
+      await sayLocally("Developer mode closed.", userText);
+      return;
+    }
+    if (IS_DESKTOP_APP && !IS_PHONE && devPhrase === "capri cut") {
+      stopActiveTurn();
+      haltMicrophone();
+      window.CapriCut?.open?.();
+      await sayLocally("Capri Cut is open.", userText);
+      return;
+    }
+    if (await handleNoNut(userText)) return;
+    if (turn.stopped || activeTurn !== turn) return;
+    if (await quickOpenTurn(userText)) return;
+    if (turn.stopped || activeTurn !== turn) return;
 
-    if (!res.ok || !res.body) throw new Error(`relay refused (${res.status})`);
+    chatAppend("me", userText);
+    const userEntry = { role: "user", content: userText };
+    turn.userEntry = userEntry;
+    state.history.push(userEntry);
+    state.history = state.history.slice(-16);
 
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let first = true;
+    typer.reset("");
+    typer.held = true; // hold text until audio starts
+    setPhase("thinking");
+    const bubble = chatBegin();
+    turn.bubble = bubble;
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+    let speechBuf = "";
+    let spokenUpTo = 0;
+    let firstChunk = true;
+    let failed = false;
 
-      let idx;
-      while ((idx = buffer.indexOf("\n\n")) !== -1) {
-        const frame = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
+    // A long list may stream for minutes. Every server event re-arms this
+    // inactivity clock, including the first token, so a dead stream always ends.
+    const armWatchdog = () => {
+      clearTimeout(turn.watchdog);
+      turn.watchdog = setTimeout(() => {
+        if (turn.stopped || activeTurn !== turn) return;
+        turn.timedOut = true;
+        try { turn.controller.abort(); } catch { /* already aborted */ }
+        cancelTurnReader(turn);
+      }, 100_000);
+    };
+    armWatchdog();
 
-        for (const line of frame.split("\n")) {
-          if (!line.startsWith("data:")) continue;
-          const raw = line.slice(5).trim();
-          if (!raw) continue;
+    speech.stopped = false;
+    speech.onDrain = () => {
+      if (document.body.classList.contains("cut-open")) return;
+      if (!state.streaming && !rec.active && !rec.starting && !cmdRec.active) {
+        if (state.phase !== "listening") setPhase("idle");
+        if (rec.listenQueued) startListening();
+        else if (wakeWord.enabled) startWakeWord();
+      }
+    };
 
-          let evt;
-          try { evt = JSON.parse(raw); } catch { continue; }
-          armWatchdog();
+    try {
+      const res = await api("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: state.history,
+          activity: {
+            lastOpen: activity.lastOpen,
+            openedAgo: activity.lastOpenAt ? Math.round((Date.now() - activity.lastOpenAt) / 1000) : undefined,
+            tabFocused: !document.hidden,
+            banter: localStorage.getItem("capri.appBanter") !== "0",
+          },
+        }),
+        signal: turn.controller.signal,
+      });
 
-          if (evt.type === "delta" && evt.text) {
-            answered = true;
-            clearTimeout(watchdog);
-            if (first) {
-              first = false;
-              if (state.phase !== "speaking") setPhase("speaking");
+      if (turn.stopped || activeTurn !== turn) return;
+      if (!res.ok || !res.body) throw new Error(`relay refused (${res.status})`);
+
+      const reader = res.body.getReader();
+      turn.reader = reader;
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let first = true;
+      let terminal = false;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (turn.stopped || activeTurn !== turn) break;
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) !== -1) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+
+          for (const line of frame.split("\n")) {
+            if (!line.startsWith("data:")) continue;
+            const raw = line.slice(5).trim();
+            if (!raw) continue;
+
+            let evt;
+            try { evt = JSON.parse(raw); } catch { continue; }
+            armWatchdog();
+
+            if (evt.type === "delta" && evt.text) {
+              if (first) {
+                first = false;
+                if (state.phase !== "speaking") setPhase("speaking");
+              }
+              typer.push(evt.text);
+              chatPush(bubble, evt.text);
+              speechBuf += evt.text;
+
+              const boundary = firstChunk
+                ? firstSpeechBoundary(speechBuf, spokenUpTo)
+                : lastSentenceEnd(speechBuf);
+              if (boundary > spokenUpTo) {
+                speech.enqueue(speechBuf.slice(spokenUpTo, boundary).trim());
+                spokenUpTo = boundary;
+                firstChunk = false;
+              }
+            } else if (evt.type === "device_call" && (evt.name === "open_on_phone" || evt.name === "open_on_device")) {
+              openOnDevice(evt.args || {});
+            } else if (evt.type === "device_call" && evt.name === "set_reminder") {
+              scheduleReminder(evt.args || {});
+            } else if (evt.type === "status") {
+              showAction(evt.label || "switching link");
+            } else if (evt.type === "action") {
+              showAction(evt.label || evt.name);
+            } else if (evt.type === "tool") {
+              if (!evt.ok) showAction(`${evt.name} failed`);
+            } else if (evt.type === "memory") {
+              if (evt.ok) {
+                showAction(evt.message || "remembered");
+                burstGlitch(1.2);
+              }
+            } else if (evt.type === "profile" && evt.profile) {
+              applyProfile(evt.profile);
+            } else if (evt.type === "error") {
+              failed = true;
+              terminal = true;
+              burstGlitch(1.3);
+              showNotice(evt.message || "relay error", null, null, 9000);
+              break;
+            } else if (evt.type === "done" || evt.type === "empty") {
+              terminal = true;
+              break;
             }
-            typer.push(evt.text);
-            chatPush(bubble, evt.text);
-            speechBuf += evt.text;
-
-            const boundary = firstChunk
-              ? firstSpeechBoundary(speechBuf, spokenUpTo)
-              : lastSentenceEnd(speechBuf);
-            if (boundary > spokenUpTo) {
-              speech.enqueue(speechBuf.slice(spokenUpTo, boundary).trim());
-              spokenUpTo = boundary;
-              firstChunk = false;
-            }
-          } else if (evt.type === "device_call" && (evt.name === "open_on_phone" || evt.name === "open_on_device")) {
-            openOnDevice(evt.args || {});
-          } else if (evt.type === "device_call" && evt.name === "set_reminder") {
-            scheduleReminder(evt.args || {});
-          } else if (evt.type === "status") {
-            showAction(evt.label || "switching link");
-          } else if (evt.type === "action") {
-            showAction(evt.label || evt.name);
-          } else if (evt.type === "tool") {
-            if (!evt.ok) showAction(`${evt.name} failed`);
-          } else if (evt.type === "memory") {
-            if (evt.ok) {
-              showAction(evt.message || "remembered");
-              burstGlitch(1.2);
-            }
-          } else if (evt.type === "profile" && evt.profile) {
-            applyProfile(evt.profile);
-          } else if (evt.type === "error") {
-            failed = true;
-            burstGlitch(1.3);
-            showNotice(evt.message || "relay error", null, null, 9000);
           }
+          if (terminal) break;
         }
+        if (terminal) break;
+      }
+
+      releaseTurnReader(turn);
+      if (turn.stopped || activeTurn !== turn) return;
+      if (turn.timedOut) {
+        const err = new Error("chat stream timed out");
+        err.name = "AbortError";
+        throw err;
+      }
+
+      typer.finish();
+      clearAction();
+
+      if (speechBuf.length > spokenUpTo) {
+        speech.enqueue(speechBuf.slice(spokenUpTo).trim());
+      }
+      if (!state.voiceOn) typer.release(); // voice off — show text immediately
+
+      const finalText = typer.text.trim();
+      if (finalText && !failed) {
+        state.history.push({ role: "assistant", content: finalText });
+        state.history = state.history.slice(-16);
+        if (document.hidden) notifyUser("Capri", finalText.slice(0, 180));
+        try { window.capriNative?.eyeReply?.(finalText); } catch { /* older shell */ }
+      }
+
+      if (!finalText) {
+        // Silence is the one answer she must never give. A relay that dies before
+        // its first token used to leave the room quiet with only a small notice.
+        const line = failed
+          ? "…the relays are fried. Say it again and I'll catch it."
+          : "…signal dropped. Say that again?";
+        typer.reset(line);
+        if (state.voiceOn) speech.enqueue(line);
+        else typer.release();
+        chatSet(bubble, line);
+      }
+      if (failed && state.history[state.history.length - 1] === userEntry) state.history.pop();
+    } catch (err) {
+      if (turn.stopped || activeTurn !== turn) return;
+      if (state.history[state.history.length - 1] === userEntry) state.history.pop();
+      if (err?.name !== "AbortError" && err.message !== "unauthorized") {
+        showNotice(`No link: ${err.message}`, null, null, 9000);
+        try { window.capriNative?.log?.(`chat failed: ${err.message}`); } catch { /* browser build */ }
+        const line = "…I can't reach my relay. Say that again.";
+        typer.reset(line);
+        if (state.voiceOn) speech.enqueue(line);
+        else typer.release();
+        chatSet(bubble, line);
+      } else if (turn.timedOut) {
+        const line = "…the line went quiet. Say that again?";
+        typer.reset(line);
+        if (state.voiceOn) speech.enqueue(line);
+        else typer.release();
+        chatSet(bubble, line);
+        showNotice("She went quiet mid-thought. Say that again.", null, null, 9000);
       }
     }
-
-    typer.finish();
-    clearAction();
-
-    if (speechBuf.length > spokenUpTo) {
-      speech.enqueue(speechBuf.slice(spokenUpTo).trim());
-    }
-    if (!state.voiceOn) typer.release(); // voice off — show text immediately
-
-    const finalText = typer.text.trim();
-    if (finalText && !failed) {
-      state.history.push({ role: "assistant", content: finalText });
-      state.history = state.history.slice(-16);
-      if (document.hidden) notifyUser("Capri", finalText.slice(0, 180));
-      try { window.capriNative?.eyeReply?.(finalText); } catch { /* older shell */ }
-    }
-
-    if (!finalText) {
-      // Silence is the one answer she must never give. A relay that dies before
-      // its first token used to leave the room quiet with only a small notice.
-      const line = failed
-        ? "…the relays are fried. Say it again and I'll catch it."
-        : "…signal dropped. Say that again?";
-      typer.reset(line);
-      if (state.voiceOn) speech.enqueue(line);
-      else typer.release();
-      chatSet(bubble, line);
-    }
-    chatEnd(bubble);
-  } catch (err) {
-    if (err?.name !== "AbortError" && err.message !== "unauthorized") {
-      showNotice(`No link: ${err.message}`, null, null, 9000);
-      try { window.capriNative?.log?.(`chat failed: ${err.message}`); } catch { /* browser build */ }
-      state.history.pop();
-      const line = "…I can't reach my relay. Say that again.";
-      typer.reset(line);
-      if (state.voiceOn) speech.enqueue(line);
-      else typer.release();
-      chatSet(bubble, line);
-    } else if (timedOut) {
-      state.history.pop();
-      const line = "…the line went quiet. Say that again?";
-      typer.reset(line);
-      if (state.voiceOn) speech.enqueue(line);
-      else typer.release();
-      chatSet(bubble, line);
-      showNotice("She went quiet mid-thought. Say that again.", null, null, 9000);
-    }
   } finally {
-    chatEnd(bubble);
-    clearTimeout(watchdog);
-    state.streaming = false;
-    activeAbort = null;
-    // A barge-in tap may already be recording; never stomp on it.
-    if (!speech.busy && !rec.active && !rec.starting && !cmdRec.active) {
-      if (state.phase !== "listening") setPhase("idle");
-      if (rec.listenQueued) startListening();
-      else if (wakeWord.enabled) startWakeWord();
+    clearTimeout(turn.watchdog);
+    releaseTurnReader(turn);
+    if (turn.bubble) chatEnd(turn.bubble);
+    if (activeTurn === turn) {
+      activeTurn = null;
+      activeAbort = null;
+      state.streaming = false;
+      // A barge-in tap may already be recording; never stomp on it.
+      if (!document.body.classList.contains("cut-open") && !speech.busy && !rec.active && !rec.starting && !cmdRec.active) {
+        if (state.phase !== "listening") setPhase("idle");
+        if (rec.listenQueued) startListening();
+        else if (wakeWord.enabled) startWakeWord();
+      }
     }
   }
 }
