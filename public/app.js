@@ -3257,7 +3257,6 @@ async function respond(userText) {
       return;
     }
     if (IS_DESKTOP_APP && !IS_PHONE && devPhrase === "capri cut") {
-      stopActiveTurn();
       haltMicrophone();
       window.CapriCut?.open?.();
       await sayLocally("Capri Cut is open.", userText);
