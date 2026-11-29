@@ -248,14 +248,20 @@ async function api(url, opts = {}) {
   const ownKey = localStorage.getItem(OWN_KEY);
   if (ownKey && url.startsWith("/api/chat")) headers.set("X-Capri-Key", ownKey);
   if (state.apiBase.includes(".loca.lt")) headers.set("Bypass-Tunnel-Reminder", "1");
-  const controller = opts.signal ? null : new AbortController();
+  const controller = new AbortController();
+  const relayAbort = () => controller.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) relayAbort();
+    else opts.signal.addEventListener("abort", relayAbort, { once: true });
+  }
   // A fallback transcriber can take its time on a cold clip; cutting it at
   // eight seconds used to surface as "Failed to fetch" and looked like a dead
   // link even though the server was still working.
-  const timeoutId = controller ? setTimeout(() => controller.abort(), url.startsWith("/api/stt") ? 45000 : 8000) : null;
+  const timeoutId = setTimeout(() => controller.abort(), url.startsWith("/api/stt") ? 45000 : 8000);
   let res;
   try {
-    res = await fetch(apiUrl(withDevice(url)), { ...opts, headers, signal: opts.signal || controller.signal });
+    // The caller's signal must stay relayed after headers arrive so it can still abort the body.
+    res = await fetch(apiUrl(withDevice(url)), { ...opts, headers, signal: controller.signal });
   } finally {
     clearTimeout(timeoutId);
   }
