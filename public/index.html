@@ -1001,6 +1001,7 @@
         <p class="cut-hint">Fine-tune brightness, contrast and saturation in the inspector.</p>
       </div>
     </aside>
+    <div class="cut-resizer" data-resize="library" role="separator" tabindex="0" aria-label="Resize media and effects panel" aria-orientation="vertical" aria-valuemin="112" aria-valuemax="480" aria-valuenow="218"></div>
 
     <main class="cut-center">
       <div class="cut-preview-shell">
@@ -1008,20 +1009,23 @@
         <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
         <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
         <div id="cutReactions" class="cut-reactions" aria-hidden="true"></div>
-        <div class="cut-reaction-bar" aria-label="Video reactions">
-          <button class="cut-reaction-btn" type="button" data-reaction="❤️" aria-label="Heart reaction">❤️</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="👍" aria-label="Thumbs up reaction">👍</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="😂" aria-label="Laugh reaction">😂</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="😮" aria-label="Wow reaction">😮</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="😢" aria-label="Sad reaction">😢</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="🔥" aria-label="Fire reaction">🔥</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="👏" aria-label="Applause reaction">👏</button>
-          <button class="cut-reaction-btn" type="button" data-reaction="🎉" aria-label="Celebration reaction">🎉</button>
+        <div class="cut-preview-controls">
+          <div class="cut-reaction-bar" aria-label="Video reactions">
+            <button class="cut-reaction-btn" type="button" data-reaction="❤️" aria-label="Heart reaction">❤️</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="👍" aria-label="Thumbs up reaction">👍</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="😂" aria-label="Laugh reaction">😂</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="😮" aria-label="Wow reaction">😮</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="😢" aria-label="Sad reaction">😢</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="🔥" aria-label="Fire reaction">🔥</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="👏" aria-label="Applause reaction">👏</button>
+            <button class="cut-reaction-btn" type="button" data-reaction="🎉" aria-label="Celebration reaction">🎉</button>
+          </div>
+          <div class="cut-playback-controls" aria-label="Playback controls">
+            <button class="cut-playback-btn" type="button" data-playback="play" aria-label="Play video" aria-pressed="false">▶️</button>
+            <button class="cut-playback-btn" type="button" data-playback="pause" aria-label="Pause video" aria-pressed="false">⏸️</button>
+          </div>
         </div>
-        <div id="cutDial" class="cut-seek-dial" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="cut-dial-track" cx="24" cy="24" r="19"></circle><circle id="cutDialRing" class="cut-dial-ring" cx="24" cy="24" r="19"></circle></svg>
-          <div class="cut-dial-copy"><b id="cutDialTime">0:00</b><span id="cutDialTotal">/ 0:00</span></div>
-        </div>
+        <div id="cutEffectDrop" class="cut-effect-drop hidden" aria-hidden="true"><b>DROP EFFECT HERE</b><span>Applies to the selected video or image clip</span></div>
       </div>
       <div class="cut-playbar">
         <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
@@ -1034,6 +1038,7 @@
         <div id="cutSuggestions" class="cut-suggestions"></div>
       </section>
     </main>
+    <div class="cut-resizer" data-resize="inspector" role="separator" tabindex="0" aria-label="Resize inspector panel" aria-orientation="vertical" aria-valuemin="220" aria-valuemax="480" aria-valuenow="262"></div>
 
     <aside class="cut-inspector">
       <div class="cut-inspector-head"><b id="cutInspectorTitle">PROJECT</b><span id="cutInspectorKind">CANVAS</span></div>
@@ -1055,7 +1060,7 @@
         <div class="cut-track-label">VIDEO</div><div id="cutVideoTrack" class="cut-track video-track"></div>
         <div class="cut-track-label">TEXT</div><div id="cutTextTrack" class="cut-track text-track"></div>
         <div class="cut-track-label">AUDIO</div><div id="cutAudioTrack" class="cut-track audio-track"></div>
-        <div id="cutPlayhead" class="cut-playhead"></div>
+        <div id="cutPlayhead" class="cut-playhead" role="slider" tabindex="0" aria-label="Timeline position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"></div>
       </div>
     </div>
   </section>
