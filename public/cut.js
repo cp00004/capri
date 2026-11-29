@@ -225,7 +225,8 @@
 
   function rememberProject() {
     if (!state.project || !state.projectId) return;
-    state.project.updatedAt = new Date().toISOString();
+    const updatedAt = state.project.updatedAt || new Date().toISOString();
+    state.project.updatedAt = updatedAt;
     const index = projectIndex();
     const meta = {
       id: state.projectId,
@@ -233,7 +234,7 @@
       ratio: state.project.ratio || "CUSTOM",
       duration: projectDuration(),
       clips: state.project.clips.length,
-      updatedAt: state.project.updatedAt,
+      updatedAt,
     };
     const at = index.projects.findIndex((item) => item.id === state.projectId);
     if (at >= 0) index.projects[at] = meta;
@@ -269,6 +270,7 @@
 
   function persist() {
     if (!state.project) return;
+    state.project.updatedAt = new Date().toISOString();
     try {
       localStorage.setItem(projectStorageKey(state.projectId), JSON.stringify(state.project));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.project));
@@ -1166,6 +1168,36 @@
     window.addEventListener("resize", applyPanelLayout);
   }
 
+  function renderProjectMenu() {
+    const index = projectIndex();
+    const projects = [...index.projects].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+    $("cutProjectCount").textContent = `${projects.length} SAVED`;
+    $("cutProjectList").innerHTML = projects.length ? projects.map((project, order) => {
+      const current = project.id === state.projectId;
+      const updated = new Date(project.updatedAt || Date.now());
+      const when = Number.isNaN(updated.getTime()) ? "RECENT" : updated.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const accent = LOOK_COLORS[order % LOOK_COLORS.length];
+      const playhead = 18 + (project.id.charCodeAt(0) || 0) % 58;
+      return `<button class="cut-project-card${current ? " current" : ""}" type="button" data-project-id="${esc(project.id)}" style="--card-accent:${accent};--card-playhead:${playhead}%;animation-delay:${Math.min(order * 35, 280)}ms"><div class="cut-project-art" aria-hidden="true"></div>${current ? '<span class="cut-project-current">OPEN NOW</span>' : ""}<div class="cut-project-info"><b>${esc(project.name || "Untitled edit")}</b><span>${esc(project.ratio || "CUSTOM")} · ${esc(project.clips || 0)} CLIPS · ${esc(when)}</span></div></button>`;
+    }).join("") : '<div class="cut-project-empty">Your saved projects will appear here.</div>';
+  }
+
+  function openProjectMenu() {
+    persist();
+    $("cutPreview").pause();
+    cancelAnimationFrame(playheadFrame);
+    playheadFrame = 0;
+    renderProjectMenu();
+    $("cutProjectMenu").classList.remove("hidden");
+    $("cutMenuOpen").setAttribute("aria-expanded", "true");
+    $("cutNewProject").focus({ preventScroll: true });
+  }
+
+  function closeProjectMenu() {
+    $("cutProjectMenu").classList.add("hidden");
+    $("cutMenuOpen").setAttribute("aria-expanded", "false");
+  }
+
   function open() {
     if (!window.capriCut?.isElectron) return;
     window.CapriDev?.close?.();
@@ -1173,6 +1205,7 @@
     document.body.classList.add("cut-open");
     document.body.style.overflow = "hidden";
     toggleInspector(false);
+    closeProjectMenu();
     screen.classList.remove("hidden");
     restore();
     state.selected = null;
@@ -1185,11 +1218,12 @@
   function close() {
     persist();
     toggleInspector(false);
+    closeProjectMenu();
+    clearPreview();
     screen.classList.add("hidden");
     $("cutExportSheet").classList.add("hidden");
     document.body.classList.remove("cut-open");
     document.body.style.removeProperty("overflow");
-    $("cutPreview").pause();
     window.capriAppResume?.();
   }
 
@@ -1511,6 +1545,15 @@
 
   $("cutImport").addEventListener("click", importMedia);
   $("cutImportAudio").addEventListener("click", importMedia);
+  $("cutMenuOpen").addEventListener("click", openProjectMenu);
+  $("cutMenuClose").addEventListener("click", closeProjectMenu);
+  $("cutNewProject").addEventListener("click", createProject);
+  $("cutProjectList").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-project-id]");
+    if (card) openProject(card.dataset.projectId);
+  });
+  $("cutMenuReturn").addEventListener("click", openProjectMenu);
+  $("cutMenuCapri").addEventListener("click", close);
   $("cutUndo").addEventListener("click", undo);
   $("cutRedo").addEventListener("click", redo);
   $("cutInspectorToggle").addEventListener("click", () => toggleInspector());
@@ -1540,7 +1583,14 @@
   renderPresetLibraries();
 
   document.addEventListener("keydown", (event) => {
-    if (screen.classList.contains("hidden") || $("cutExportSheet").classList.contains("hidden") === false) return;
+    if (screen.classList.contains("hidden")) return;
+    if (event.key === "Escape" && !$("cutProjectMenu").classList.contains("hidden")) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeProjectMenu();
+      return;
+    }
+    if (!$("cutProjectMenu").classList.contains("hidden") || !$("cutExportSheet").classList.contains("hidden")) return;
     const typing = event.target.matches("input, textarea, select, [contenteditable]");
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       if (typing && !state.editBefore) return;
@@ -1557,8 +1607,8 @@
       return;
     }
     if (typing) return;
-    if (event.code === "Space") { event.preventDefault(); togglePlay(); }
-    if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); deleteSelected(); }
+    if (event.code === "Space") { event.preventDefault(); event.stopPropagation(); togglePlay(); }
+    if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); event.stopPropagation(); deleteSelected(); }
   });
 
   window.CapriCut = { open, close };
