@@ -172,7 +172,7 @@ if (fs.existsSync(exeDir)) {
   }
 }
 
-for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "index.html", "version.json"]) {
+for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "cut.js", "cut.css", "index.html", "version.json"]) {
     const p = path.join(appRoot, "public", f);
     const exists = fs.existsSync(p);
     ok(`packaged public/${f} present`, exists);
@@ -205,6 +205,11 @@ for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "index.html
     if (f === "app.js") {
       ok(`packaged app.js APP_VERSION is ${pkgVersion}`, text.includes(`APP_VERSION = "${pkgVersion}"`));
     }
+  }
+  try {
+    execFileSync(process.execPath, [path.join(__dirname, "verify-cut.cjs"), appRoot], { stdio: "inherit" });
+  } catch {
+    ok("packaged Capri Cut passes focused checks", false);
   }
 }
 

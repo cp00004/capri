@@ -81,7 +81,7 @@ ok("timeline renders look segments and transition markers", hasAll(js, [
 ]));
 ok("active look size updates the project and undo snapshot", hasAll(js, [
   'id="cutLookAmount"', "state.editBefore = snapshot()", "clip.effectAmount = clamp(",
-  'addEventListener("change", () => commitInspectorEdit(true))',
+  '$("cutLookAmount").addEventListener("change"', "commitInspectorEdit(true)",
 ]));
 ok("editor shortcuts do not reach the app microphone handler", js.includes('event.stopPropagation(); togglePlay()')
   && js.includes('event.stopPropagation(); deleteSelected()'));
@@ -90,14 +90,13 @@ ok("renderer blends partial-strength looks", hasAll(renderer, [
   "split=2[lookbase", "blend=all_expr=", "pushLook(filters,",
 ]));
 
-const catalog = (name, transitionMap = false) => {
-  const match = js.match(new RegExp(`const ${name} = ([\\s\\S]*?);${transitionMap ? "\\n  \\]\\\\]\\.map" : ""}`));
+const catalog = (name) => {
+  const match = js.match(new RegExp(`const ${name} = ([\\s\\S]*?);\\n`));
   if (!match) return null;
-  const literal = transitionMap ? `${match[1]}]` : match[1];
-  return vm.runInNewContext(`(${literal})`);
+  return vm.runInNewContext(`(${match[1]})`, { TRANSITION_TONES: {} });
 };
 const effects = catalog("EFFECTS");
-const transitions = catalog("TRANSITIONS", true);
+const transitions = catalog("TRANSITIONS");
 const audioEffects = catalog("AUDIO_EFFECTS");
 let backend = null;
 try { backend = require(rendererPath); } catch (err) { ok("Capri Cut renderer loads", false, err.message); }
