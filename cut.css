@@ -175,6 +175,7 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-playhead::before { content: ""; position: absolute; top: -3px; left: -8px; width: 20px; height: 20px; border: 3px solid #ffd7e5; border-radius: 5px 5px 50% 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.14), 0 0 18px rgba(255,77,135,.8); pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .cut-playhead.dragging, .cut-playhead.dragging::before { cursor: grabbing; }
 .cut-playhead.dragging::before { transform: scale(1.08); }
+body.cut-look-dragging .cut-playhead, body.cut-look-dragging .cut-playhead::before { pointer-events: none; }
 .cut-timeline-inner.scrubbing, .cut-timeline-inner.scrubbing * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 .cut-project-menu { position: fixed; inset: 54px 0 0; z-index: 45; overflow: auto; padding: clamp(24px, 5vw, 64px); background: radial-gradient(circle at 15% 0%, rgba(32,87,72,.28), transparent 34%), radial-gradient(circle at 90% 20%, rgba(91,32,73,.24), transparent 32%), #090e14; animation: cutMenuIn .25s ease-out; }
 .cut-project-menu.hidden { display: none; }

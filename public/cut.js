@@ -1396,11 +1396,13 @@
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData("text/plain", payload);
     card.classList.add("dragging");
+    document.body.classList.add("cut-look-dragging");
   });
   screen.addEventListener("dragend", () => {
     draggedEffect = "";
     draggedTransition = "";
     draggedClip = "";
+    document.body.classList.remove("cut-look-dragging");
     document.querySelectorAll(".cut-look.dragging").forEach((card) => card.classList.remove("dragging"));
     clearDropFeedback();
   });

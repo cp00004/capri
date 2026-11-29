@@ -80,6 +80,12 @@ ok("scrubbing styles prevent text selection", hasAll(css, [
 ]));
 ok("full playhead line accepts pointer dragging",
   /\.cut-playhead\s*\{[^}]*pointer-events:\s*auto;[^}]*cursor:\s*grab/s.test(css));
+ok("card drags let timeline drops pass through the playhead", hasAll(css, [
+  "body.cut-look-dragging .cut-playhead", "body.cut-look-dragging .cut-playhead::before", "pointer-events: none",
+]) && hasAll(js, [
+  'document.body.classList.add("cut-look-dragging")',
+  'document.body.classList.remove("cut-look-dragging")',
+]));
 ok("looks and transitions carry dedicated drag payloads", hasAll(js, [
   'const EFFECT_DRAG_TYPE = "application/x-capri-effect"',
   'const TRANSITION_DRAG_TYPE = "application/x-capri-transition"',

@@ -223,7 +223,7 @@ for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "cut.js", "
 // ---- android synced assets ----
 const androidPub = path.join(process.cwd(), "android", "app", "src", "main", "assets", "public");
 if (fs.existsSync(androidPub)) {
-  for (const f of ["index.html", "version.json", "app.js", "cut.css"]) {
+  for (const f of ["index.html", "version.json", "app.js", "cut.js", "cut.css"]) {
     const p = path.join(androidPub, f);
     if (!fs.existsSync(p)) { ok(`android assets ${f} present`, false); continue; }
     const text = checkText(`android assets ${f}`, fs.readFileSync(p, "utf8"));
@@ -232,8 +232,14 @@ if (fs.existsSync(androidPub)) {
       ok(`android feed version is ${pkgVersion}`, feed.version === pkgVersion, `got ${feed.version}`);
     }
     if (f === "app.js") ok(`android app.js APP_VERSION is ${pkgVersion}`, text.includes(`APP_VERSION = "${pkgVersion}"`));
-    if (f === "cut.css") ok("android playhead line accepts pointer dragging",
-      /\.cut-playhead\s*\{[^}]*pointer-events:\s*auto;[^}]*cursor:\s*grab/s.test(text));
+    if (f === "cut.js") ok("android card drags release the playhead hit area", text.includes('document.body.classList.add("cut-look-dragging")')
+      && text.includes('document.body.classList.remove("cut-look-dragging")'));
+    if (f === "cut.css") {
+      ok("android playhead line accepts pointer dragging",
+        /\.cut-playhead\s*\{[^}]*pointer-events:\s*auto;[^}]*cursor:\s*grab/s.test(text));
+      ok("android playhead lets card drops pass through", text.includes("body.cut-look-dragging .cut-playhead")
+        && text.includes("body.cut-look-dragging .cut-playhead::before"));
+    }
   }
 }
 
