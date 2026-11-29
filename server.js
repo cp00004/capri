@@ -140,7 +140,13 @@ const FISH_MOMMY_ID = process.env.CAPRI_FISH_MOMMY_VOICE || "5233336f5f44460ea09
 const GEMINI_KEY = GEMINI_KEYS[0] || "";
 const GEMINI_MODEL = process.env.CAPRI_GEMINI_MODEL || "gemini-3.5-flash";
 const GEMINI_TTS_MODEL = process.env.CAPRI_TTS_MODEL || "gemini-3.8-flash-tts";
-const CHAT_PROVIDER = (process.env.CAPRI_CHAT_PROVIDER || (GEMINI_KEY ? "gemini" : "groq")).toLowerCase();
+const CHAT_PROVIDER = (process.env.CAPRI_CHAT_PROVIDER || (
+  GROQ_KEYS.length ? "groq"
+    : FREETHEAI_KEYS.length ? "freetheai"
+      : MISTRAL_KEYS.length ? "mistral"
+        : GEMINI_KEYS.length ? "gemini"
+          : "groq"
+)).toLowerCase();
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 const HOST_USER = os.userInfo().username;
 // Frontends that are allowed to call this backend from another origin.
@@ -637,7 +643,10 @@ function providerCandidates() {
     for (const key of MISTRAL_KEYS) mistral.push({ name: "mistral", base: MISTRAL_BASE, key, model });
   }
   const openrouter = OPENROUTER_KEYS.map((key) => ({ name: "openrouter", base: OPENROUTER_BASE, key, model: OPENROUTER_MODEL }));
-  const primary = CHAT_PROVIDER === "groq" ? [...groq, ...freetheai] : [...freetheai, ...groq];
+  const gemini = GEMINI_KEYS.map((key) => ({ name: "gemini", base: GEMINI_BASE, key, model: GEMINI_MODEL }));
+  const primary = CHAT_PROVIDER === "gemini"
+    ? [...gemini, ...groq, ...freetheai]
+    : CHAT_PROVIDER === "groq" ? [...groq, ...freetheai] : [...freetheai, ...groq];
   return [...primary, ...mistral, ...openrouter];
 }
 
@@ -3456,8 +3465,8 @@ async function handleGoogleSignIn(req, res) {
 }
 
 async function handleChat(req, res, who) {
-  if (!GROQ_KEYS.length && !GEMINI_KEYS.length && !OPENROUTER_KEYS.length) {
-    return json(res, 500, { error: "No chat key set. Add GROQ_API_KEY or GEMINI_API_KEY to .env and restart." });
+  if (!GROQ_KEYS.length && !GEMINI_KEYS.length && !OPENROUTER_KEYS.length && !FREETHEAI_KEYS.length && !MISTRAL_KEYS.length) {
+    return json(res, 500, { error: "No chat key set. Add GROQ_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY or FREETHEAI_API_KEY to .env and restart." });
   }
 
   let body;
@@ -4768,7 +4777,7 @@ const handler = async (req, res) => {
       hasKey: GROQ_KEYS.length > 0,
       hasGemini: GEMINI_KEYS.length > 0,
       hasFish: Boolean(FISH_KEY),
-      relays: FREETHEAI_KEYS.length * FREETHEAI_MODEL_CHAIN.length + GROQ_KEYS.length * GROQ_MODEL_CHAIN.length + MISTRAL_KEYS.length * MISTRAL_MODEL_CHAIN.length + OPENROUTER_KEYS.length,
+      relays: providerCandidates().length,
       portrait: fs.existsSync(pngPortrait)
         ? "assets/capri-portrait.png"
         : fs.existsSync(jpgPortrait)
@@ -5130,6 +5139,7 @@ httpServer.on("error", (err) => {
 
 httpServer.listen(PORT, () => {
   const urls = lanUrls();
+  const relayCount = providerCandidates().length;
   setInterval(() => { void nnnSeasonTick(); }, 60_000);
   setTimeout(() => { void nnnSeasonTick(); }, 20_000);
   console.log("");
@@ -5144,7 +5154,7 @@ httpServer.listen(PORT, () => {
   console.log(`  publish:   ${publisher.state.enabled ? "auto-push on" : "auto-push off"}`);
   console.log(`  secure:    ${HTTPS_ON ? `https on :${HTTPS_PORT} (cert.pem)` : "http only - phone mic needs npm run cert"}`);
   console.log(`  keys:      ${FREETHEAI_KEYS.length ? "FreeTheAI ok" : "FreeTheAI missing"} / ${GROQ_KEYS.length ? `Groq ok (${GROQ_KEYS.length} key${GROQ_KEYS.length > 1 ? "s" : ""})` : "Groq missing"} / ${GEMINI_KEYS.length ? "Gemini voice ok" : "Gemini missing"}${MISTRAL_KEYS.length ? " / Mistral ok" : ""}${OPENROUTER_KEYS.length ? " / OpenRouter ok" : ""}`);
-  console.log(`  relays:    ${FREETHEAI_KEYS.length * FREETHEAI_MODEL_CHAIN.length + GROQ_KEYS.length * GROQ_MODEL_CHAIN.length + MISTRAL_KEYS.length * MISTRAL_MODEL_CHAIN.length + OPENROUTER_KEYS.length} fallback chain${FREETHEAI_KEYS.length * FREETHEAI_MODEL_CHAIN.length + GROQ_KEYS.length * GROQ_MODEL_CHAIN.length + MISTRAL_KEYS.length * MISTRAL_MODEL_CHAIN.length + OPENROUTER_KEYS.length === 1 ? "" : "s"}`);
+  console.log(`  relays:    ${relayCount} fallback chain${relayCount === 1 ? "" : "s"}`);
   console.log("");
 });
 
