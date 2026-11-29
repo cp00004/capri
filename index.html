@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=5.9.3" />
-<link rel="stylesheet" href="cut.css?v=5.9.3" />
+<link rel="stylesheet" href="styles.css?v=5.9.4" />
+<link rel="stylesheet" href="cut.css?v=5.9.4" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -935,13 +935,14 @@
     <div class="cut-brand"><span class="cut-brand-mark"></span><b>CAPRI CUT</b><span class="cut-version">LOCAL STUDIO</span></div>
     <input id="cutProjectName" class="cut-project-name" aria-label="Project name" value="Untitled edit" maxlength="80" />
     <div class="cut-top-actions">
-      <button id="cutUndo" class="cut-btn" type="button" title="Undo">UNDO</button>
-      <button id="cutRedo" class="cut-btn" type="button" title="Redo">REDO</button>
+      <button id="cutMenuOpen" class="cut-btn quiet cut-menu-trigger" type="button" aria-controls="cutProjectMenu" aria-expanded="false"><span aria-hidden="true">☰</span> PROJECTS</button>
+      <button id="cutUndo" class="cut-btn cut-icon-btn" type="button" title="Undo" aria-label="Undo"><span aria-hidden="true">↶</span></button>
+      <button id="cutRedo" class="cut-btn cut-icon-btn" type="button" title="Redo" aria-label="Redo"><span aria-hidden="true">↷</span></button>
       <button id="cutInspectorToggle" class="cut-btn quiet cut-inspector-toggle" type="button" aria-controls="cutInspectorBody" aria-expanded="false">INSPECTOR</button>
       <span class="cut-top-sep"></span>
       <button id="cutOutput" class="cut-btn quiet" type="button">OUTPUT FOLDER</button>
-      <button id="cutExportOpen" class="cut-btn accent" type="button">EXPORT</button>
-      <button id="cutClose" class="cut-btn quiet" type="button" aria-label="Close Capri Cut">&times;</button>
+      <button id="cutExportOpen" class="cut-btn accent" type="button"><span aria-hidden="true">↗</span> EXPORT</button>
+      <button id="cutClose" class="cut-btn quiet cut-icon-btn" type="button" aria-label="Return to Capri" title="Return to Capri">&times;</button>
     </div>
   </header>
 
@@ -1005,7 +1006,15 @@
 
     <main class="cut-center">
       <div class="cut-preview-shell">
-        <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
+        <div class="cut-preview-stack">
+          <div id="cutActiveLook" class="cut-active-look hidden" aria-label="Active video look">
+            <span class="cut-active-look-icon" aria-hidden="true">✦</span>
+            <b id="cutActiveLookName">CLEAN</b>
+            <label class="cut-look-strength"><span>SIZE</span><input id="cutLookAmount" type="range" min="0" max="100" step="1" value="100" aria-label="Look size" /></label>
+            <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
+          </div>
+          <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
+        </div>
         <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
         <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
         <div id="cutReactions" class="cut-reactions" aria-hidden="true"></div>
@@ -1021,8 +1030,7 @@
             <button class="cut-reaction-btn" type="button" data-reaction="🎉" aria-label="Celebration reaction">🎉</button>
           </div>
           <div class="cut-playback-controls" aria-label="Playback controls">
-            <button class="cut-playback-btn" type="button" data-playback="play" aria-label="Play video" aria-pressed="false">▶️</button>
-            <button class="cut-playback-btn" type="button" data-playback="pause" aria-label="Pause video" aria-pressed="false">⏸️</button>
+            <button id="cutPlayToggle" class="cut-playback-btn" type="button" data-playback="toggle" aria-label="Play video" aria-pressed="false">▶︎</button>
           </div>
         </div>
         <div id="cutEffectDrop" class="cut-effect-drop hidden" aria-hidden="true"><b>DROP EFFECT HERE</b><span>Applies to the selected video or image clip</span></div>
@@ -1048,20 +1056,36 @@
 
   <section class="cut-timeline" aria-label="Timeline">
     <div class="cut-timeline-tools">
-      <button id="cutSplit" class="cut-mini" type="button">SPLIT</button>
-      <button id="cutReverse" class="cut-mini" type="button" disabled>REVERSE</button>
-      <button id="cutDuplicate" class="cut-mini" type="button">DUPLICATE</button>
-      <button id="cutDelete" class="cut-mini quiet" type="button">DELETE</button>
+      <button id="cutSplit" class="cut-mini" type="button"><span aria-hidden="true">✂</span> SPLIT</button>
+      <button id="cutReverse" class="cut-mini" type="button" disabled><span aria-hidden="true">↺</span> REVERSE</button>
+      <button id="cutDuplicate" class="cut-mini" type="button"><span aria-hidden="true">⧉</span> DUPLICATE</button>
+      <button id="cutDelete" class="cut-mini quiet cut-delete-btn" type="button" aria-label="Delete selected item" title="Delete"><span aria-hidden="true">🗑️</span></button>
       <span class="cut-timeline-status" id="cutTimelineStatus">0 CLIPS</span>
     </div>
     <div class="cut-timeline-scroll">
       <div id="cutTimelineInner" class="cut-timeline-inner">
         <div id="cutRuler" class="cut-ruler"></div>
+        <div class="cut-track-label cut-look-label">LOOK</div><div id="cutLookTrack" class="cut-track look-track"></div>
         <div class="cut-track-label">VIDEO</div><div id="cutVideoTrack" class="cut-track video-track"></div>
         <div class="cut-track-label">TEXT</div><div id="cutTextTrack" class="cut-track text-track"></div>
         <div class="cut-track-label">AUDIO</div><div id="cutAudioTrack" class="cut-track audio-track"></div>
         <div id="cutPlayhead" class="cut-playhead" role="slider" tabindex="0" aria-label="Timeline position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"></div>
       </div>
+    </div>
+  </section>
+
+  <section id="cutProjectMenu" class="cut-project-menu hidden" role="dialog" aria-modal="true" aria-labelledby="cutProjectMenuTitle">
+    <div class="cut-project-menu-glow" aria-hidden="true"></div>
+    <div class="cut-project-menu-head">
+      <div><p class="cut-kicker">YOUR LOCAL WORKSPACE</p><h2 id="cutProjectMenuTitle">PROJECTS</h2></div>
+      <button id="cutMenuClose" class="cut-btn quiet cut-icon-btn" type="button" aria-label="Back to editor">&times;</button>
+    </div>
+    <button id="cutNewProject" class="cut-new-project" type="button"><span aria-hidden="true">＋</span><b>MAKE NEW PROJECT</b><small>Start with a clean canvas</small></button>
+    <div class="cut-project-list-head"><b>PREVIOUS PROJECTS</b><span id="cutProjectCount">0 SAVED</span></div>
+    <div id="cutProjectList" class="cut-project-list"></div>
+    <div class="cut-project-menu-actions">
+      <button id="cutMenuReturn" class="cut-btn quiet" type="button">RETURN TO MENU</button>
+      <button id="cutMenuCapri" class="cut-btn accent" type="button">RETURN BACK TO CAPRI</button>
     </div>
   </section>
 
@@ -1162,12 +1186,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=5.9.3"></script>
-<script src="stt-cache.js?v=5.9.3"></script>
-<script src="toon.js?v=5.9.3"></script>
-<script src="zdf.js?v=5.9.3"></script>
-<script src="dev.js?v=5.9.3"></script>
-<script src="cut.js?v=5.9.3"></script>
-<script src="app.js?v=5.9.3"></script>
+<script src="clip-math.js?v=5.9.4"></script>
+<script src="stt-cache.js?v=5.9.4"></script>
+<script src="toon.js?v=5.9.4"></script>
+<script src="zdf.js?v=5.9.4"></script>
+<script src="dev.js?v=5.9.4"></script>
+<script src="cut.js?v=5.9.4"></script>
+<script src="app.js?v=5.9.4"></script>
 </body>
 </html>

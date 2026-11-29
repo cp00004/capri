@@ -29,6 +29,15 @@ const js = read(path.join(publicRoot, "cut.js"));
 const css = read(path.join(publicRoot, "cut.css"));
 const renderer = read(rendererPath);
 
+try {
+  new vm.Script(js, { filename: "public/cut.js" });
+  new vm.Script(renderer, { filename: "lib/capri-cut.cjs" });
+  ok("editor and renderer parse", true);
+} catch (err) {
+  ok("editor and renderer parse", false, err.message);
+}
+if (failures) process.exit(1);
+
 ok("editor has one unified playback toggle",
   (html.match(/id="cutPlayToggle"/g) || []).length === 1
   && !/id="cut(Play|Pause)"/.test(html)

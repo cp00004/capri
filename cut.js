@@ -103,8 +103,11 @@
   ];
   const PX_PER_SECOND = 26;
   const STORAGE_KEY = "capri-cut-project-v1";
+  const PROJECT_INDEX_KEY = "capri-cut-projects-v1";
   const LAYOUT_STORAGE_KEY = "capri-cut-panel-layout-v1";
   const EFFECT_DRAG_TYPE = "application/x-capri-effect";
+  const TRANSITION_DRAG_TYPE = "application/x-capri-transition";
+  const LOOK_COLORS = ["#70f5c1", "#63d9ff", "#ff4d87", "#ffc56e", "#c5b7ff", "#ff985c"];
 
   const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -121,6 +124,7 @@
 
   const state = {
     project: null,
+    projectId: "",
     assets: [],
     selected: null,
     history: [],
@@ -135,10 +139,12 @@
     outputDir: "",
     suggestions: [],
     analysing: false,
+    lookClipId: "",
   };
 
   function freshProject() {
-    return { version: 1, name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [] };
+    const now = new Date().toISOString();
+    return { version: 1, id: uid("project"), name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [], createdAt: now, updatedAt: now };
   }
 
   function snapshot() { return clone(state.project); }
@@ -183,26 +189,144 @@
   }
   function selectedItem() { return state.selected ? findItem(state.selected.id, state.selected.kind) : null; }
 
+  function readStored(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; }
+  }
+
+  function projectStorageKey(id) { return `${STORAGE_KEY}:${id}`; }
+
+  function normalizeProject(saved, id = "") {
+    if (saved?.version !== 1 || !Array.isArray(saved.clips) || !Array.isArray(saved.texts)) return null;
+    const project = { ...saved, id: String(saved.id || id || uid("project")) };
+    project.name = String(project.name || "Untitled edit").slice(0, 80);
+    project.clips.forEach((clip) => {
+      clip.reverse = Boolean(clip.reverse);
+      clip.effect = EFFECT_IDS.has(clip.effect) ? clip.effect : "none";
+      clip.effectAmount = clamp(clip.effectAmount, 0, 1, 1);
+      clip.audioEffect = AUDIO_EFFECT_IDS.has(clip.audioEffect) ? clip.audioEffect : "none";
+      if (!TRANSITION_IDS.has(clip.transition?.style)) clip.transition = { style: "cut", duration: clip.transition?.duration || 0.45 };
+    });
+    return project;
+  }
+
+  function loadProject(id) {
+    return normalizeProject(readStored(projectStorageKey(id)), id);
+  }
+
+  function projectIndex() {
+    const saved = readStored(PROJECT_INDEX_KEY);
+    const projects = Array.isArray(saved?.projects) ? saved.projects.filter((item) => item && typeof item.id === "string") : [];
+    return { activeId: String(saved?.activeId || ""), projects };
+  }
+
+  function writeProjectIndex(index) {
+    try { localStorage.setItem(PROJECT_INDEX_KEY, JSON.stringify(index)); } catch { /* private mode or quota */ }
+  }
+
+  function rememberProject() {
+    if (!state.project || !state.projectId) return;
+    const updatedAt = state.project.updatedAt || new Date().toISOString();
+    state.project.updatedAt = updatedAt;
+    const index = projectIndex();
+    const meta = {
+      id: state.projectId,
+      name: state.project.name || "Untitled edit",
+      ratio: state.project.ratio || "CUSTOM",
+      duration: projectDuration(),
+      clips: state.project.clips.length,
+      updatedAt,
+    };
+    const at = index.projects.findIndex((item) => item.id === state.projectId);
+    if (at >= 0) index.projects[at] = meta;
+    else index.projects.push(meta);
+    index.activeId = state.projectId;
+    writeProjectIndex(index);
+  }
+
+  function assetsFromProject(project) {
+    return project.clips.map((c) => ({
+      id: c.assetId || uid("asset"), path: c.path, name: c.name, kind: c.kind, duration: c.duration,
+      width: c.width, height: c.height, hasAudio: c.hasAudio, thumbnail: c.thumbnail || "",
+    }));
+  }
+
   function restore() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (saved?.version === 1 && Array.isArray(saved.clips) && Array.isArray(saved.texts)) {
-        state.project = saved;
-        state.project.clips.forEach((clip) => {
-          clip.reverse = Boolean(clip.reverse);
-          clip.effect = EFFECT_IDS.has(clip.effect) ? clip.effect : "none";
-          clip.audioEffect = AUDIO_EFFECT_IDS.has(clip.audioEffect) ? clip.audioEffect : "none";
-          if (!TRANSITION_IDS.has(clip.transition?.style)) clip.transition = { style: "cut", duration: clip.transition?.duration || 0.45 };
-        });
-        state.assets = saved.clips.map((c) => ({ id: c.assetId || uid("asset"), path: c.path, name: c.name, kind: c.kind, duration: c.duration, width: c.width, height: c.height, hasAudio: c.hasAudio }));
-        return;
+    const index = projectIndex();
+    let project = index.activeId ? loadProject(index.activeId) : null;
+    if (!project) {
+      const legacy = normalizeProject(readStored(STORAGE_KEY));
+      if (legacy) {
+        project = legacy;
+        try { localStorage.setItem(projectStorageKey(project.id), JSON.stringify(project)); } catch { /* private mode or quota */ }
       }
-    } catch { /* a malformed local draft must not block the editor */ }
-    state.project = freshProject();
+    }
+    if (!project) project = freshProject();
+    state.project = project;
+    state.projectId = project.id;
+    state.assets = assetsFromProject(project);
+    rememberProject();
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); } catch { /* private mode or quota */ }
   }
 
   function persist() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.project)); } catch { /* private mode or quota */ }
+    if (!state.project) return;
+    state.project.updatedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(projectStorageKey(state.projectId), JSON.stringify(state.project));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.project));
+    } catch { /* private mode or quota */ }
+    rememberProject();
+  }
+
+  function clearPreview() {
+    clearTimeout(state.previewTimer);
+    state.previewTimer = 0;
+    state.previewToken += 1;
+    $("cutPreview").pause();
+    $("cutPreview").removeAttribute("src");
+    $("cutPreview").load();
+    state.previewUrl = "";
+    $("cutRenderState").classList.add("hidden");
+  }
+
+  function resetEditor(project) {
+    clearPreview();
+    state.project = project;
+    state.projectId = project.id;
+    state.assets = assetsFromProject(project);
+    state.selected = null;
+    state.history = [];
+    state.future = [];
+    state.editBefore = null;
+    state.playhead = 0;
+    state.exportResult = null;
+    state.suggestions = [];
+    state.lookClipId = "";
+    $("cutSuggestions").innerHTML = "";
+  }
+
+  function createProject() {
+    persist();
+    resetEditor(freshProject());
+    persist();
+    renderAll();
+    closeProjectMenu();
+    schedulePreview();
+  }
+
+  function openProject(id) {
+    if (!id || id === state.projectId) { closeProjectMenu(); return; }
+    persist();
+    const project = loadProject(id);
+    if (!project) {
+      $("cutAnalysisText").textContent = "That saved project could not be opened.";
+      return;
+    }
+    resetEditor(project);
+    persist();
+    renderAll();
+    closeProjectMenu();
+    schedulePreview();
   }
 
   function pushHistory(before) {
@@ -265,11 +389,12 @@
     const selected = selectedItem();
     $("cutReverse").disabled = !selected || !["audio", "video"].includes(selected.kind);
     $("cutReverse").classList.toggle("active", Boolean(selected?.reverse));
-    $("cutReverse").textContent = selected?.reverse ? "UNREVERSE" : "REVERSE";
+    $("cutReverse").textContent = selected?.reverse ? "↺ UNREVERSE" : "↺ REVERSE";
     renderMedia();
     renderTimeline();
     renderInspector();
     renderPlayhead();
+    renderActiveLook();
     updatePresetSelection();
     updatePreviewEmpty();
   }
@@ -290,8 +415,9 @@
 
   function renderPresetLibraries() {
     const card = (item, attribute) => {
-      const draggable = attribute === "effect" || attribute === "filter";
-      return `<button class="cut-preset cut-look" type="button" data-${attribute}="${esc(item.id)}" data-preset-card data-search="${esc(item.label)}"${draggable ? ' draggable="true" title="Drag onto the preview or a timeline clip"' : ""}><i style="--swatch:${item.swatch}"></i><span>${esc(item.label)}</span></button>`;
+      const draggable = attribute === "effect" || attribute === "filter" || attribute === "transition";
+      const hint = attribute === "transition" ? "Drag onto the preview or a timeline join" : "Drag onto the preview or a timeline clip";
+      return `<button class="cut-preset cut-look" type="button" data-${attribute}="${esc(item.id)}" data-preset-card data-search="${esc(item.label)}" style="--swatch:${item.swatch}"${draggable ? ` draggable="true" title="${hint}"` : ""}><i></i><span>${esc(item.label)}</span></button>`;
     };
     $("cutEffectsGrid").innerHTML = EFFECTS.map((item) => card(item, "effect")).join("");
     $("cutFiltersGrid").innerHTML = FILTERS.map((item) => card(item, "filter")).join("");
@@ -339,11 +465,27 @@
     $("cutRuler").style.width = `${width}px`;
 
     const visuals = visualClips();
+    const lookHtml = visuals.map((clip, index) => {
+      if (!clip.effect || clip.effect === "none") return "";
+      const look = EFFECTS.find((item) => item.id === clip.effect);
+      const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
+      const color = LOOK_COLORS[index % LOOK_COLORS.length];
+      return `<div class="cut-look-segment${selected ? " selected" : ""}" data-clip-id="${esc(clip.id)}" style="left:${visualStart(index) * PX_PER_SECOND}px;width:${Math.max(14, clipDuration(clip) * PX_PER_SECOND)}px;--look-color:${color}" title="${esc(look?.label || clip.effect)} · ${Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100)}%"><span>${esc(look?.label || clip.effect)}</span></div>`;
+    }).join("");
     const videoHtml = visuals.map((clip, index) => {
       const left = visualStart(index);
       const w = Math.max(12, clipDuration(clip) * PX_PER_SECOND);
       const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
       return `<div class="cut-clip${selected ? " selected" : ""}" draggable="true" data-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${w}px" title="${esc(clip.name)}${clip.reverse ? " · reversed" : ""}"><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span></div>`;
+    }).join("");
+    const transitionHtml = visuals.slice(0, -1).map((clip, index) => {
+      const style = clip.transition?.style || "cut";
+      if (style === "cut") return "";
+      const transition = TRANSITIONS.find((item) => item.id === style);
+      const join = transitionDuration(clip);
+      const center = visualStart(index) + clipDuration(clip) - join / 2;
+      const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
+      return `<button class="cut-transition-marker${selected ? " selected" : ""}" type="button" data-clip-id="${esc(clip.id)}" data-transition-clip-id="${esc(clip.id)}" data-transition-style="${esc(style)}" style="left:${center * PX_PER_SECOND}px" title="${esc(transition?.label || style)} · ${join.toFixed(2)}s" aria-label="Edit ${esc(transition?.label || style)} transition">↔</button>`;
     }).join("");
     const textHtml = state.project.texts.map((text) => {
       const selected = state.selected?.kind === "text" && state.selected.id === text.id;
@@ -353,7 +495,8 @@
       const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
       return `<div class="cut-clip audio-clip${selected ? " selected" : ""}" data-audio-id="${esc(clip.id)}" style="left:${num(clip.start) * PX_PER_SECOND}px;width:${Math.max(12, clipDuration(clip) * PX_PER_SECOND)}px"><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span></div>`;
     }).join("");
-    $("cutVideoTrack").innerHTML = videoHtml;
+    $("cutLookTrack").innerHTML = lookHtml;
+    $("cutVideoTrack").innerHTML = videoHtml + transitionHtml;
     $("cutTextTrack").innerHTML = textHtml;
     $("cutAudioTrack").innerHTML = audioHtml;
     $("cutTimelineStatus").textContent = `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT · ${formatTime(duration)}`;
@@ -400,7 +543,7 @@
       <div class="cut-inspector-section"><p class="cut-kicker">TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${reverseControl}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>` : `
       <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div>${item.kind === "video" ? reverseControl : ""}</div>
-      <div class="cut-inspector-section"><p class="cut-kicker">LOOK</p><div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
+      <div class="cut-inspector-section"><p class="cut-kicker">LOOK</p><div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div><label class="cut-range-row"><span>SIZE</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p><div class="cut-form-row one">${field("TRANSITION", "transitionStyle", catalogOptions(TRANSITIONS, item.transition?.style || "cut"), "select")}</div>${range("LENGTH", "transitionDuration", item.transition?.duration || 0.45, 0.05, 1.5, 0.05)}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>`;
     $("cutInspectorBody").innerHTML = mediaControls;
@@ -418,11 +561,35 @@
     $("cutPlayhead").setAttribute("aria-valuetext", `${formatTime(state.playhead)} of ${formatTime(duration)}`);
     const hasPreview = Boolean($("cutPreview").src);
     const playing = hasPreview && !$("cutPreview").paused && !$("cutPreview").ended;
-    document.querySelectorAll("[data-playback]").forEach((button) => {
-      const active = button.dataset.playback === "play" ? hasPreview && !playing : playing;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-pressed", String(active));
-    });
+    const toggle = $("cutPlayToggle");
+    toggle.textContent = playing ? "❚❚" : "▶︎";
+    toggle.classList.toggle("active", playing);
+    toggle.setAttribute("aria-pressed", String(playing));
+    toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
+  }
+
+  function visualAt(time) {
+    const visuals = visualClips();
+    for (let i = 0; i < visuals.length; i += 1) {
+      const start = visualStart(i);
+      if (time >= start && time < start + clipDuration(visuals[i])) return visuals[i];
+    }
+    return time <= 0 ? visuals[0] || null : visuals[visuals.length - 1] || null;
+  }
+
+  function renderActiveLook() {
+    const selected = selectedItem();
+    const playing = Boolean($("cutPreview").src) && !$("cutPreview").paused && !$("cutPreview").ended;
+    const clip = playing ? visualAt(state.playhead) : selected && selected.kind !== "audio" ? selected : visualAt(state.playhead);
+    const look = clip && clip.effect !== "none" ? EFFECTS.find((item) => item.id === clip.effect) : null;
+    const panel = $("cutActiveLook");
+    panel.classList.toggle("hidden", !look);
+    panel.setAttribute("aria-hidden", String(!look));
+    state.lookClipId = look ? clip.id : "";
+    if (!look) return;
+    $("cutActiveLookName").textContent = look.label.toUpperCase();
+    $("cutLookAmount").value = String(Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100));
+    panel.title = `${look.label} · ${Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100)}% size`;
   }
 
   function seekTo(value) {
@@ -539,7 +706,7 @@
   function makeClip(asset) {
     return {
       id: uid("clip"), assetId: asset.id, path: asset.path, name: asset.name, kind: asset.kind,
-      sourceStart: 0, duration: asset.duration, speed: 1, volume: 1, fit: "contain", effect: "none",
+      sourceStart: 0, duration: asset.duration, speed: 1, volume: 1, fit: "contain", effect: "none", effectAmount: 1,
       brightness: 0, contrast: 1, saturation: 1, fadeIn: 0, fadeOut: 0, muted: false,
       reverse: false, audioEffect: "none", start: 0,
       transition: { style: "cut", duration: 0.45 }, width: asset.width, height: asset.height, hasAudio: asset.hasAudio,
@@ -674,17 +841,18 @@
     return true;
   }
 
-  function applyTransition(style) {
+  function applyTransition(style, clipId = null) {
+    if (!TRANSITION_IDS.has(style)) return false;
     const visuals = visualClips();
-    const item = selectedItem();
-    let clip = item;
-    if (!clip || state.selected.kind !== "clip" || clip.kind === "audio") clip = visuals[Math.max(0, visuals.length - 2)];
+    const item = clipId ? findItem(clipId, "clip") : selectedItem();
+    let clip = item && item.kind !== "audio" ? item : visuals[Math.max(0, visuals.length - 2)];
     if (!clip || visuals.indexOf(clip) === visuals.length - 1) {
-      $("cutAnalysisText").textContent = "A transition belongs after a clip. Add at least two clips, then select the first one.";
-      return;
+      $("cutAnalysisText").textContent = "A transition belongs after a clip. Add at least two clips, then drop it on the first clip or a timeline join.";
+      return false;
     }
     commit(() => { clip.transition = { style, duration: clip.transition?.duration || 0.45 }; });
     select("clip", clip.id);
+    return true;
   }
 
   function applyAudioTool(tool) {
@@ -1000,6 +1168,36 @@
     window.addEventListener("resize", applyPanelLayout);
   }
 
+  function renderProjectMenu() {
+    const index = projectIndex();
+    const projects = [...index.projects].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+    $("cutProjectCount").textContent = `${projects.length} SAVED`;
+    $("cutProjectList").innerHTML = projects.length ? projects.map((project, order) => {
+      const current = project.id === state.projectId;
+      const updated = new Date(project.updatedAt || Date.now());
+      const when = Number.isNaN(updated.getTime()) ? "RECENT" : updated.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      const accent = LOOK_COLORS[order % LOOK_COLORS.length];
+      const playhead = 18 + (project.id.charCodeAt(0) || 0) % 58;
+      return `<button class="cut-project-card${current ? " current" : ""}" type="button" data-project-id="${esc(project.id)}" style="--card-accent:${accent};--card-playhead:${playhead}%;animation-delay:${Math.min(order * 35, 280)}ms"><div class="cut-project-art" aria-hidden="true"></div>${current ? '<span class="cut-project-current">OPEN NOW</span>' : ""}<div class="cut-project-info"><b>${esc(project.name || "Untitled edit")}</b><span>${esc(project.ratio || "CUSTOM")} · ${esc(project.clips || 0)} CLIPS · ${esc(when)}</span></div></button>`;
+    }).join("") : '<div class="cut-project-empty">Your saved projects will appear here.</div>';
+  }
+
+  function openProjectMenu() {
+    persist();
+    $("cutPreview").pause();
+    cancelAnimationFrame(playheadFrame);
+    playheadFrame = 0;
+    renderProjectMenu();
+    $("cutProjectMenu").classList.remove("hidden");
+    $("cutMenuOpen").setAttribute("aria-expanded", "true");
+    $("cutNewProject").focus({ preventScroll: true });
+  }
+
+  function closeProjectMenu() {
+    $("cutProjectMenu").classList.add("hidden");
+    $("cutMenuOpen").setAttribute("aria-expanded", "false");
+  }
+
   function open() {
     if (!window.capriCut?.isElectron) return;
     window.CapriDev?.close?.();
@@ -1007,6 +1205,7 @@
     document.body.classList.add("cut-open");
     document.body.style.overflow = "hidden";
     toggleInspector(false);
+    closeProjectMenu();
     screen.classList.remove("hidden");
     restore();
     state.selected = null;
@@ -1019,11 +1218,12 @@
   function close() {
     persist();
     toggleInspector(false);
+    closeProjectMenu();
+    clearPreview();
     screen.classList.add("hidden");
     $("cutExportSheet").classList.add("hidden");
     document.body.classList.remove("cut-open");
     document.body.style.removeProperty("overflow");
-    $("cutPreview").pause();
     window.capriAppResume?.();
   }
 
@@ -1080,12 +1280,14 @@
       state.project.ratio = "CUSTOM";
     } else if (prop === "transitionStyle") item.transition = { style: value, duration: item.transition?.duration || 0.45 };
     else if (prop === "transitionDuration") item.transition = { style: item.transition?.style || "cut", duration: value };
+    else if (prop === "effectAmount") item.effectAmount = clamp(value / 100, 0, 1, 1);
     else if (prop === "position") { item.position = value; item.y = value === "top" ? 0.18 : value === "middle" ? 0.5 : 0.82; }
     else item[prop] = value;
     const output = input.parentElement.parentElement.querySelector(`[data-output="${prop}"]`);
     if (output) output.textContent = Number(value).toFixed(input.step && Number(input.step) < 0.1 ? 2 : 1);
     renderTimeline();
     renderPlayhead();
+    renderActiveLook();
     schedulePreview();
   });
   $("cutInspectorBody").addEventListener("change", (event) => {
@@ -1095,152 +1297,244 @@
   $("cutInspectorBody").addEventListener("focusout", () => { commitInspectorEdit(false); });
 
   let timelineScrubbing = false;
+  let scrubPointerId = -1;
+  let scrubResume = false;
   const seekFromTimeline = (event) => {
     const rect = $("cutTimelineInner").getBoundingClientRect();
     seekTo((event.clientX - rect.left - 62) / PX_PER_SECOND);
   };
+  const finishTimelineScrub = (event, resume = true) => {
+    if (!timelineScrubbing || (event && Number.isFinite(event.pointerId) && event.pointerId !== scrubPointerId)) return;
+    const pointerId = scrubPointerId;
+    timelineScrubbing = false;
+    scrubPointerId = -1;
+    $("cutPlayhead").classList.remove("dragging");
+    $("cutTimelineInner").classList.remove("scrubbing");
+    document.body.classList.remove("cut-scrubbing");
+    try { $("cutTimelineInner").releasePointerCapture(pointerId); } catch { /* already released */ }
+    if (resume && scrubResume && $("cutPreview").src) $("cutPreview").play().catch(() => {});
+    scrubResume = false;
+  };
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
-    if (event.target.closest(".cut-clip")) return;
+    if (event.button !== 0 || event.target.closest(".cut-clip, .cut-look-segment, .cut-transition-marker")) return;
+    event.preventDefault();
     timelineScrubbing = true;
+    scrubPointerId = event.pointerId;
+    scrubResume = Boolean($("cutPreview").src) && !$("cutPreview").paused;
+    if (scrubResume) $("cutPreview").pause();
     $("cutPlayhead").classList.toggle("dragging", Boolean(event.target.closest(".cut-playhead")));
+    $("cutTimelineInner").classList.add("scrubbing");
+    document.body.classList.add("cut-scrubbing");
     $("cutTimelineInner").setPointerCapture(event.pointerId);
     seekFromTimeline(event);
   });
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
-    if (timelineScrubbing) seekFromTimeline(event);
+    if (!timelineScrubbing || event.pointerId !== scrubPointerId) return;
+    event.preventDefault();
+    seekFromTimeline(event);
   });
-  $("cutTimelineInner").addEventListener("pointerup", (event) => {
-    if (!timelineScrubbing) return;
-    timelineScrubbing = false;
-    $("cutPlayhead").classList.remove("dragging");
-    try { $("cutTimelineInner").releasePointerCapture(event.pointerId); } catch { /* already released */ }
-  });
-  $("cutTimelineInner").addEventListener("pointercancel", () => {
-    timelineScrubbing = false;
-    $("cutPlayhead").classList.remove("dragging");
-  });
+  $("cutTimelineInner").addEventListener("pointerup", (event) => finishTimelineScrub(event));
+  $("cutTimelineInner").addEventListener("pointercancel", (event) => finishTimelineScrub(event, false));
+  $("cutTimelineInner").addEventListener("lostpointercapture", (event) => finishTimelineScrub(event, false));
+  window.addEventListener("pointerup", (event) => finishTimelineScrub(event));
+  window.addEventListener("pointercancel", (event) => finishTimelineScrub(event, false));
 
   let draggedClip = "";
   let draggedEffect = "";
+  let draggedTransition = "";
   const previewShell = document.querySelector(".cut-preview-shell");
   const clearDropFeedback = () => {
     $("cutEffectDrop").classList.add("hidden");
     $("cutEffectDrop").setAttribute("aria-hidden", "true");
     previewShell.classList.remove("effect-drop-target");
-    document.querySelectorAll(".cut-clip.effect-drop-target").forEach((clip) => clip.classList.remove("effect-drop-target"));
+    document.querySelectorAll(".effect-drop-target").forEach((item) => item.classList.remove("effect-drop-target"));
   };
   const showPreviewDrop = () => {
+    const transition = Boolean(draggedTransition);
+    $("cutEffectDrop").querySelector("b").textContent = transition ? "DROP TRANSITION HERE" : "DROP LOOK HERE";
+    $("cutEffectDrop").querySelector("span").textContent = transition ? "Joins the current clip to the next one" : "Applies to the selected video or image clip";
     $("cutEffectDrop").classList.remove("hidden");
     $("cutEffectDrop").setAttribute("aria-hidden", "false");
     previewShell.classList.add("effect-drop-target");
   };
   const dropEffectOnPreview = (effect) => {
     const selected = selectedItem();
-    const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualClips()[0];
+    const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualAt(state.playhead) || visualClips()[0];
     if (!clip) {
       $("cutAnalysisText").textContent = "Add a video or image clip, then drop an effect on the preview.";
       return;
     }
     applyEffect(effect, clip.id);
   };
+  const dropTransitionOnPreview = (style) => {
+    const visuals = visualClips();
+    if (visuals.length < 2) {
+      $("cutAnalysisText").textContent = "Add at least two video or image clips before dropping a transition.";
+      return;
+    }
+    const selected = selectedItem();
+    const current = visualAt(state.playhead);
+    let clip = selected && selected.kind !== "audio" && visuals.includes(selected) ? selected : current;
+    if (!clip || visuals.indexOf(clip) === visuals.length - 1) clip = visuals[visuals.length - 2];
+    applyTransition(style, clip.id);
+  };
 
   screen.addEventListener("dragstart", (event) => {
-    const card = event.target.closest("[data-effect], [data-filter]");
+    const card = event.target.closest("[data-effect], [data-filter], [data-transition]");
     if (!card) return;
-    draggedEffect = card.dataset.effect || card.dataset.filter;
     draggedClip = "";
+    draggedEffect = "";
+    draggedTransition = "";
+    if (card.dataset.transition) {
+      draggedTransition = card.dataset.transition;
+      event.dataTransfer.setData(TRANSITION_DRAG_TYPE, draggedTransition);
+    } else {
+      draggedEffect = card.dataset.effect || card.dataset.filter;
+      event.dataTransfer.setData(EFFECT_DRAG_TYPE, draggedEffect);
+    }
+    const payload = draggedTransition || draggedEffect;
     event.dataTransfer.effectAllowed = "copy";
-    event.dataTransfer.setData(EFFECT_DRAG_TYPE, draggedEffect);
-    event.dataTransfer.setData("text/plain", draggedEffect);
+    event.dataTransfer.setData("text/plain", payload);
     card.classList.add("dragging");
   });
   screen.addEventListener("dragend", () => {
     draggedEffect = "";
+    draggedTransition = "";
     draggedClip = "";
     document.querySelectorAll(".cut-look.dragging").forEach((card) => card.classList.remove("dragging"));
     clearDropFeedback();
   });
 
+  const acceptsLookDrag = () => Boolean(draggedEffect || draggedTransition);
   previewShell.addEventListener("dragenter", (event) => {
-    if (!draggedEffect) return;
+    if (!acceptsLookDrag()) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     showPreviewDrop();
   });
   previewShell.addEventListener("dragover", (event) => {
-    if (!draggedEffect) return;
+    if (!acceptsLookDrag()) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     showPreviewDrop();
   });
   previewShell.addEventListener("dragleave", (event) => {
-    if (!draggedEffect || previewShell.contains(event.relatedTarget)) return;
+    if (!acceptsLookDrag() || previewShell.contains(event.relatedTarget)) return;
     clearDropFeedback();
   });
   previewShell.addEventListener("drop", (event) => {
-    if (!draggedEffect) return;
+    if (!acceptsLookDrag()) return;
     event.preventDefault();
     const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+    const transition = draggedTransition || event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
     clearDropFeedback();
-    dropEffectOnPreview(effect);
+    if (transition) dropTransitionOnPreview(transition);
+    else if (effect) dropEffectOnPreview(effect);
     draggedEffect = "";
+    draggedTransition = "";
   });
 
   $("cutVideoTrack").addEventListener("dragstart", (event) => {
-    const clip = event.target.closest("[data-clip-id]");
+    const clip = event.target.closest(".cut-clip[data-clip-id]");
     if (!clip) return;
     draggedClip = clip.dataset.clipId;
     draggedEffect = "";
+    draggedTransition = "";
     event.dataTransfer.effectAllowed = "move";
-  });
-  $("cutVideoTrack").addEventListener("dragover", (event) => {
-    if (!draggedClip && !draggedEffect) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = draggedEffect ? "copy" : "move";
-    document.querySelectorAll(".cut-clip.effect-drop-target").forEach((clip) => clip.classList.remove("effect-drop-target"));
-    if (draggedEffect) event.target.closest("[data-clip-id]")?.classList.add("effect-drop-target");
-  });
-  $("cutVideoTrack").addEventListener("dragleave", (event) => {
-    if (!$("cutVideoTrack").contains(event.relatedTarget)) clearDropFeedback();
-  });
-  $("cutVideoTrack").addEventListener("drop", (event) => {
-    if (!draggedClip && !draggedEffect) return;
-    event.preventDefault();
-    const target = event.target.closest("[data-clip-id]");
-    if (draggedEffect) {
-      const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
-      if (target) applyEffect(effect, target.dataset.clipId);
-      else dropEffectOnPreview(effect);
-      draggedEffect = "";
-      clearDropFeedback();
-      return;
-    }
-    if (!target || target.dataset.clipId === draggedClip) return;
-    commit(() => {
-      const from = state.project.clips.findIndex((c) => c.id === draggedClip);
-      const to = state.project.clips.findIndex((c) => c.id === target.dataset.clipId);
-      if (from < 0 || to < 0) return;
-      const [moved] = state.project.clips.splice(from, 1);
-      state.project.clips.splice(to, 0, moved);
-    });
-    draggedClip = "";
+    event.dataTransfer.setData("text/plain", draggedClip);
   });
 
+  for (const track of [$("cutVideoTrack"), $("cutLookTrack")]) {
+    track.addEventListener("dragover", (event) => {
+      if (!draggedClip && !acceptsLookDrag()) return;
+      if (draggedClip && track !== $("cutVideoTrack")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = draggedClip ? "move" : "copy";
+      document.querySelectorAll(".effect-drop-target").forEach((item) => item.classList.remove("effect-drop-target"));
+      if (acceptsLookDrag()) {
+        const target = event.target.closest("[data-transition-clip-id], [data-clip-id]");
+        target?.classList.add("effect-drop-target");
+      }
+    });
+    track.addEventListener("dragleave", (event) => {
+      if (!track.contains(event.relatedTarget)) clearDropFeedback();
+    });
+    track.addEventListener("drop", (event) => {
+      if (!draggedClip && !acceptsLookDrag()) return;
+      event.preventDefault();
+      const target = event.target.closest("[data-transition-clip-id], [data-clip-id]");
+      const targetId = target?.dataset.transitionClipId || target?.dataset.clipId || "";
+      if (draggedEffect || draggedTransition) {
+        const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+        const transition = draggedTransition || event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
+        if (transition) {
+          if (targetId) applyTransition(transition, targetId);
+          else dropTransitionOnPreview(transition);
+        } else if (effect) {
+          if (targetId) applyEffect(effect, targetId);
+          else dropEffectOnPreview(effect);
+        }
+        draggedEffect = "";
+        draggedTransition = "";
+        clearDropFeedback();
+        return;
+      }
+      if (!targetId || targetId === draggedClip) return;
+      commit(() => {
+        const from = state.project.clips.findIndex((c) => c.id === draggedClip);
+        const to = state.project.clips.findIndex((c) => c.id === targetId);
+        if (from < 0 || to < 0) return;
+        const [moved] = state.project.clips.splice(from, 1);
+        state.project.clips.splice(to, 0, moved);
+      });
+      draggedClip = "";
+      clearDropFeedback();
+    });
+  }
+
+  let playheadFrame = 0;
+  const syncPlayheadTicker = () => {
+    cancelAnimationFrame(playheadFrame);
+    playheadFrame = 0;
+    const video = $("cutPreview");
+    if (!video.src || video.paused || video.ended) { renderPlayhead(); return; }
+    const tick = () => {
+      if (video.paused || video.ended) { playheadFrame = 0; renderPlayhead(); return; }
+      state.playhead = num(video.currentTime);
+      renderPlayhead();
+      renderActiveLook();
+      playheadFrame = requestAnimationFrame(tick);
+    };
+    playheadFrame = requestAnimationFrame(tick);
+  };
   $("cutPreview").addEventListener("timeupdate", () => {
     state.playhead = num($("cutPreview").currentTime);
     renderPlayhead();
+    renderActiveLook();
   });
-  $("cutPreview").addEventListener("play", renderPlayhead);
-  $("cutPreview").addEventListener("pause", renderPlayhead);
-  $("cutPreview").addEventListener("ended", renderPlayhead);
+  $("cutPreview").addEventListener("play", syncPlayheadTicker);
+  $("cutPreview").addEventListener("pause", syncPlayheadTicker);
+  $("cutPreview").addEventListener("ended", syncPlayheadTicker);
   $("cutPreview").addEventListener("click", togglePlay);
   $("cutSeek").addEventListener("input", (event) => seekTo(Number(event.target.value)));
-  document.querySelectorAll("[data-playback]").forEach((button) => button.addEventListener("click", () => {
-    const video = $("cutPreview");
-    if (!video.src) return;
-    if (button.dataset.playback === "play") video.play().catch(() => {});
-    else video.pause();
-  }));
+  document.querySelectorAll("[data-playback]").forEach((button) => button.addEventListener("click", togglePlay));
+  $("cutLookAmount").addEventListener("pointerdown", () => { if (!state.editBefore) state.editBefore = snapshot(); });
+  $("cutLookAmount").addEventListener("focus", () => { if (!state.editBefore) state.editBefore = snapshot(); });
+  $("cutLookAmount").addEventListener("input", (event) => {
+    const clip = findItem(state.lookClipId, "clip");
+    if (!clip) return;
+    clip.effectAmount = clamp(Number(event.target.value) / 100, 0, 1, 1);
+    renderTimeline();
+    renderActiveLook();
+    schedulePreview();
+  });
+  $("cutLookAmount").addEventListener("change", () => commitInspectorEdit(true));
+  $("cutLookAmount").addEventListener("focusout", () => commitInspectorEdit(false));
+  $("cutLookRemove").addEventListener("click", () => {
+    const clip = findItem(state.lookClipId, "clip");
+    if (!clip) return;
+    commit(() => { clip.effect = "none"; });
+  });
   $("cutPlayhead").addEventListener("keydown", (event) => {
     const step = event.shiftKey ? 5 : 1;
     if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); seekTo(state.playhead + step); }
@@ -1251,6 +1545,15 @@
 
   $("cutImport").addEventListener("click", importMedia);
   $("cutImportAudio").addEventListener("click", importMedia);
+  $("cutMenuOpen").addEventListener("click", openProjectMenu);
+  $("cutMenuClose").addEventListener("click", closeProjectMenu);
+  $("cutNewProject").addEventListener("click", createProject);
+  $("cutProjectList").addEventListener("click", (event) => {
+    const card = event.target.closest("[data-project-id]");
+    if (card) openProject(card.dataset.projectId);
+  });
+  $("cutMenuReturn").addEventListener("click", openProjectMenu);
+  $("cutMenuCapri").addEventListener("click", close);
   $("cutUndo").addEventListener("click", undo);
   $("cutRedo").addEventListener("click", redo);
   $("cutInspectorToggle").addEventListener("click", () => toggleInspector());
@@ -1280,7 +1583,14 @@
   renderPresetLibraries();
 
   document.addEventListener("keydown", (event) => {
-    if (screen.classList.contains("hidden") || $("cutExportSheet").classList.contains("hidden") === false) return;
+    if (screen.classList.contains("hidden")) return;
+    if (event.key === "Escape" && !$("cutProjectMenu").classList.contains("hidden")) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeProjectMenu();
+      return;
+    }
+    if (!$("cutProjectMenu").classList.contains("hidden") || !$("cutExportSheet").classList.contains("hidden")) return;
     const typing = event.target.matches("input, textarea, select, [contenteditable]");
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       if (typing && !state.editBefore) return;
@@ -1297,8 +1607,8 @@
       return;
     }
     if (typing) return;
-    if (event.code === "Space") { event.preventDefault(); togglePlay(); }
-    if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); deleteSelected(); }
+    if (event.code === "Space") { event.preventDefault(); event.stopPropagation(); togglePlay(); }
+    if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); event.stopPropagation(); deleteSelected(); }
   });
 
   window.CapriCut = { open, close };
