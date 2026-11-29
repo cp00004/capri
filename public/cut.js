@@ -59,18 +59,33 @@
     if (!clip?.transition?.style || clip.transition.style === "cut") return 0;
     return clamp(clip.transition.duration, 0.05, 1.5, 0.45);
   }
-  function projectDuration() {
+  function visualLayout() {
     const visuals = visualClips();
-    const joins = visuals.slice(0, -1).reduce((sum, c) => sum + transitionDuration(c), 0);
-    const visual = visuals.reduce((sum, c) => sum + clipDuration(c), 0) - joins;
+    const starts = [];
+    let duration = 0;
+    for (let i = 0; i < visuals.length; i += 1) {
+      const clip = visuals[i];
+      if (i > 0) {
+        const prev = visuals[i - 1];
+        const style = String(prev.transition?.style || "cut").toLowerCase();
+        const join = style === "cut" || !TRANSITIONS.includes(style)
+          ? 0
+          : Math.min(transitionDuration(prev), duration * 0.45, clipDuration(clip) * 0.45);
+        duration -= join;
+      }
+      starts.push(duration);
+      duration += clipDuration(clip);
+    }
+    return { visuals, starts, duration };
+  }
+  function projectDuration() {
+    const visual = visualLayout().duration;
     const audio = audioClips().reduce((end, c) => Math.max(end, num(c.start) + clipDuration(c)), 0);
     return Math.max(0, visual, audio);
   }
   function visualStart(index) {
-    let at = 0;
-    const visuals = visualClips();
-    for (let i = 0; i < index; i += 1) at += clipDuration(visuals[i]) - transitionDuration(visuals[i]);
-    return at;
+    const starts = visualLayout().starts;
+    return Number.isFinite(starts[index]) ? starts[index] : 0;
   }
   function findItem(id, kind = state.selected?.kind) {
     if (kind === "text") return state.project.texts.find((t) => t.id === id);
@@ -247,8 +262,12 @@
 
   function updatePreviewEmpty() {
     const hasVisual = visualClips().length > 0;
-    $("cutPreviewEmpty").classList.toggle("hidden", Boolean(state.previewUrl) && hasVisual);
-    if (!hasVisual && state.previewUrl) {
+    const hasAudio = audioClips().length > 0;
+    const empty = $("cutPreviewEmpty");
+    empty.querySelector("b").textContent = hasVisual ? "DROP IN A STORY" : "AUDIO ONLY";
+    empty.querySelector("span").textContent = hasVisual ? "Import media to start your edit." : "Play the black preview to audition the finished mix.";
+    empty.classList.toggle("hidden", Boolean(state.previewUrl) && (hasVisual || hasAudio));
+    if (!hasVisual && !hasAudio) {
       state.previewUrl = "";
       $("cutPreview").removeAttribute("src");
     }
