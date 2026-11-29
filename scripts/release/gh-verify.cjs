@@ -29,6 +29,7 @@ const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
   const checks = [
     ["Capri-v4.apk", "android/app/build/outputs/apk/release/app-release.apk"],
     ["Capri-v4-Setup.exe", "dist-electron/Capri-v4-Setup.exe"],
+    ["Capri-v4-Setup.exe.blockmap", "dist-electron/Capri-v4-Setup.exe.blockmap"],
     ["Capri-v4-Setup.zip", "dist-electron/Capri-v4-Setup.zip"],
     ["latest.yml", "dist-electron/latest.yml"],
     ["Capri-v4.sha256", "dist-electron/publish/Capri-v4.sha256"],

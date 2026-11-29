@@ -31,6 +31,14 @@ const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
   console.log(`live clip-math has finishSentence: ${/finishSentence/.test(cm)}`);
   console.log(`live clip-math has trimLeadingTail: ${/trimLeadingTail/.test(cm)}`);
 
+  const cut = await (await fetch("https://cp00004.github.io/capri/cut.js")).text();
+  const cutCss = await (await fetch("https://cp00004.github.io/capri/cut.css")).text();
+  console.log(`\nlive Cut has project menu      : ${/id="cutProjectMenu"/.test(html)}`);
+  console.log(`live Cut has look lane         : ${/id="cutLookTrack"/.test(html)}`);
+  console.log(`live Cut has one play toggle   : ${(html.match(/id="cutPlayToggle"/g) || []).length === 1}`);
+  console.log(`live Cut keeps project storage : ${/capri-cut-projects-v1/.test(cut)}`);
+  console.log(`live Cut has scrub selection fix: ${/cut-scrubbing/.test(cut) && /cut-scrubbing/.test(cutCss)}`);
+
   // 3. The APK a phone would actually download must match the feed's hash.
   console.log("\ndownloading the public APK to verify its hash...");
   const apkRes = await fetch(feed.apk, { redirect: "follow" });
