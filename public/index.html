@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=5.9.1" />
-<link rel="stylesheet" href="cut.css?v=5.9.1" />
+<link rel="stylesheet" href="styles.css?v=5.9.2" />
+<link rel="stylesheet" href="cut.css?v=5.9.2" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -963,12 +963,7 @@
       </div>
       <div class="cut-tool-pane" data-cut-pane="text">
         <p class="cut-kicker">ADD TEXT</p>
-        <div class="cut-preset-grid">
-          <button class="cut-preset" type="button" data-text-preset="title">TITLE</button>
-          <button class="cut-preset" type="button" data-text-preset="caption">CAPTION</button>
-          <button class="cut-preset" type="button" data-text-preset="lower">LOWER THIRD</button>
-          <button class="cut-preset" type="button" data-text-preset="badge">BADGE</button>
-        </div>
+        <div id="cutTextPresetGrid" class="cut-preset-grid"></div>
         <p class="cut-kicker">FONT STYLE</p>
         <select id="cutQuickFont" class="cut-field" aria-label="Quick font">
           <option>Arial Black</option><option>Arial</option><option>Bahnschrift</option><option>Calibri</option><option>Cambria</option><option>Cascadia Code</option><option>Comic Sans MS</option><option>Consolas</option><option>Georgia</option><option>Impact</option><option>Segoe Print</option><option>Segoe UI</option><option>Tahoma</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option>
@@ -977,72 +972,58 @@
           <button class="cut-preset" type="button" data-text-style="bold">BOLD</button>
           <button class="cut-preset" type="button" data-text-style="italic">ITALIC</button>
           <button class="cut-preset" type="button" data-text-style="shadow">SHADOW</button>
+          <button class="cut-preset" type="button" data-text-style="outline">OUTLINE</button>
+          <button class="cut-preset" type="button" data-text-style="neon">NEON</button>
+          <button class="cut-preset" type="button" data-text-style="glitch">GLITCH</button>
         </div>
         <p class="cut-hint">Select text on the timeline to change wording, timing, colour and animation.</p>
       </div>
       <div class="cut-tool-pane" data-cut-pane="audio">
         <button id="cutImportAudio" class="cut-btn wide accent" type="button">ADD MUSIC / AUDIO</button>
         <p class="cut-kicker">AUDIO TOOLS</p>
-        <div class="cut-preset-grid">
-          <button class="cut-preset" type="button" data-audio-tool="fade">FADE IN / OUT</button>
-          <button class="cut-preset" type="button" data-audio-tool="voice">VOICE BALANCE</button>
-          <button class="cut-preset" type="button" data-audio-tool="mute">MUTE CLIP</button>
-          <button class="cut-preset" type="button" data-audio-tool="restore">RESTORE VOLUME</button>
-        </div>
-        <p class="cut-hint">Volume and fades are available in the inspector. MP3 export extracts the finished mix.</p>
+        <div id="cutAudioToolGrid" class="cut-preset-grid"></div>
+        <p class="cut-hint">Reverse, volume, fades and finishing are available in the inspector. MP3 export extracts the finished mix.</p>
       </div>
       <div class="cut-tool-pane" data-cut-pane="effects">
-        <p class="cut-kicker">ORIGINAL LOOKS</p>
-        <div class="cut-preset-grid effects">
-          <button class="cut-preset" type="button" data-effect="cinematic">CINEMATIC</button>
-          <button class="cut-preset" type="button" data-effect="warm">WARM</button>
-          <button class="cut-preset" type="button" data-effect="cool">COOL</button>
-          <button class="cut-preset" type="button" data-effect="film">FILM</button>
-          <button class="cut-preset" type="button" data-effect="mono">MONO</button>
-          <button class="cut-preset" type="button" data-effect="dream">DREAM</button>
-          <button class="cut-preset" type="button" data-effect="sharp">SHARP</button>
-          <button class="cut-preset" type="button" data-effect="glitch">GLITCH</button>
-          <button class="cut-preset" type="button" data-effect="none">CLEAN</button>
-        </div>
+        <p class="cut-kicker">48 ORIGINAL LOOKS</p>
+        <input class="cut-preset-search" type="search" data-preset-search placeholder="Search effects" aria-label="Search effects" />
+        <div id="cutEffectsGrid" class="cut-preset-grid effects"></div>
       </div>
       <div class="cut-tool-pane" data-cut-pane="transitions">
-        <p class="cut-kicker">BETWEEN CLIPS</p>
-        <div class="cut-preset-grid effects">
-          <button class="cut-preset" type="button" data-transition="cut">CUT</button>
-          <button class="cut-preset" type="button" data-transition="crossfade">CROSSFADE</button>
-          <button class="cut-preset" type="button" data-transition="dissolve">DISSOLVE</button>
-          <button class="cut-preset" type="button" data-transition="wipeleft">WIPE LEFT</button>
-          <button class="cut-preset" type="button" data-transition="wipeup">WIPE UP</button>
-          <button class="cut-preset" type="button" data-transition="slideleft">SLIDE LEFT</button>
-          <button class="cut-preset" type="button" data-transition="slideup">SLIDE UP</button>
-          <button class="cut-preset" type="button" data-transition="circleopen">CIRCLE</button>
-          <button class="cut-preset" type="button" data-transition="zoomin">ZOOM</button>
-        </div>
+        <p class="cut-kicker">60 CUTS & TRANSITIONS</p>
+        <input class="cut-preset-search" type="search" data-preset-search placeholder="Search transitions" aria-label="Search transitions" />
+        <div id="cutTransitionsGrid" class="cut-preset-grid effects"></div>
       </div>
       <div class="cut-tool-pane" data-cut-pane="filters">
         <p class="cut-kicker">COLOUR PRESETS</p>
-        <div class="cut-preset-grid effects">
-          <button class="cut-preset" type="button" data-filter="none">ORIGINAL</button>
-          <button class="cut-preset" type="button" data-filter="cinematic">CINEMA</button>
-          <button class="cut-preset" type="button" data-filter="warm">GOLDEN</button>
-          <button class="cut-preset" type="button" data-filter="cool">ICE</button>
-          <button class="cut-preset" type="button" data-filter="film">VINTAGE</button>
-          <button class="cut-preset" type="button" data-filter="mono">NOIR</button>
-          <button class="cut-preset" type="button" data-filter="dream">SOFT</button>
-          <button class="cut-preset" type="button" data-filter="sharp">CRISP</button>
-        </div>
+        <input class="cut-preset-search" type="search" data-preset-search placeholder="Search filters" aria-label="Search filters" />
+        <div id="cutFiltersGrid" class="cut-preset-grid effects"></div>
         <p class="cut-hint">Fine-tune brightness, contrast and saturation in the inspector.</p>
       </div>
     </aside>
 
     <main class="cut-center">
       <div class="cut-preview-shell">
-        <video id="cutPreview" class="cut-preview" playsinline preload="metadata"></video>
+        <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
         <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
         <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
+        <div id="cutReactions" class="cut-reactions" aria-hidden="true"></div>
+        <div class="cut-reaction-bar" aria-label="Video reactions">
+          <button class="cut-reaction-btn" type="button" data-reaction="❤️" aria-label="Heart reaction">❤️</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="👍" aria-label="Thumbs up reaction">👍</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="😂" aria-label="Laugh reaction">😂</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="😮" aria-label="Wow reaction">😮</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="😢" aria-label="Sad reaction">😢</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="🔥" aria-label="Fire reaction">🔥</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="👏" aria-label="Applause reaction">👏</button>
+          <button class="cut-reaction-btn" type="button" data-reaction="🎉" aria-label="Celebration reaction">🎉</button>
+        </div>
+        <div id="cutDial" class="cut-seek-dial" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="cut-dial-track" cx="24" cy="24" r="19"></circle><circle id="cutDialRing" class="cut-dial-ring" cx="24" cy="24" r="19"></circle></svg>
+          <div class="cut-dial-copy"><b id="cutDialTime">0:00</b><span id="cutDialTotal">/ 0:00</span></div>
+        </div>
       </div>
       <div class="cut-playbar">
-        <button id="cutPlay" class="cut-icon-btn" type="button" aria-label="Play">PLAY</button>
         <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
         <input id="cutSeek" class="cut-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek video" />
         <span id="cutRatioLabel" class="cut-ratio-label">16:9</span>
@@ -1063,6 +1044,7 @@
   <section class="cut-timeline" aria-label="Timeline">
     <div class="cut-timeline-tools">
       <button id="cutSplit" class="cut-mini" type="button">SPLIT</button>
+      <button id="cutReverse" class="cut-mini" type="button" disabled>REVERSE</button>
       <button id="cutDuplicate" class="cut-mini" type="button">DUPLICATE</button>
       <button id="cutDelete" class="cut-mini quiet" type="button">DELETE</button>
       <span class="cut-timeline-status" id="cutTimelineStatus">0 CLIPS</span>
@@ -1175,12 +1157,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=5.9.1"></script>
-<script src="stt-cache.js?v=5.9.1"></script>
-<script src="toon.js?v=5.9.1"></script>
-<script src="zdf.js?v=5.9.1"></script>
-<script src="dev.js?v=5.9.1"></script>
-<script src="cut.js?v=5.9.1"></script>
-<script src="app.js?v=5.9.1"></script>
+<script src="clip-math.js?v=5.9.2"></script>
+<script src="stt-cache.js?v=5.9.2"></script>
+<script src="toon.js?v=5.9.2"></script>
+<script src="zdf.js?v=5.9.2"></script>
+<script src="dev.js?v=5.9.2"></script>
+<script src="cut.js?v=5.9.2"></script>
+<script src="app.js?v=5.9.2"></script>
 </body>
 </html>

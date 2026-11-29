@@ -25,7 +25,7 @@ body.cut-open { overflow: hidden; }
 .cut-project-name:focus { border-bottom-color: var(--cut-mint); }
 .cut-top-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; }
 .cut-top-sep { width: 1px; height: 22px; background: var(--cut-line); margin: 0 4px; }
-.cut-btn, .cut-mini, .cut-icon-btn, .cut-tool, .cut-preset, .cut-format { appearance: none; border: 1px solid var(--cut-line); background: #111821; color: var(--cut-text); font: 700 10px "Rajdhani", sans-serif; letter-spacing: .09em; cursor: pointer; transition: border-color .15s, background .15s, color .15s, transform .15s; }
+.cut-btn, .cut-mini, .cut-tool, .cut-preset, .cut-format { appearance: none; border: 1px solid var(--cut-line); background: #111821; color: var(--cut-text); font: 700 10px "Rajdhani", sans-serif; letter-spacing: .09em; cursor: pointer; transition: border-color .15s, background .15s, color .15s, transform .15s, box-shadow .15s; }
 .cut-btn { min-height: 32px; padding: 0 13px; }
 .cut-btn:hover, .cut-mini:hover, .cut-tool:hover, .cut-preset:hover, .cut-format:hover { border-color: #4d6475; background: #17212b; }
 .cut-btn:active, .cut-mini:active, .cut-preset:active { transform: translateY(1px); }
@@ -36,14 +36,18 @@ body.cut-open { overflow: hidden; }
 .cut-btn.wide { width: 100%; }
 .cut-inspector-toggle { display: none; }
 .cut-mini { min-height: 27px; padding: 0 10px; font-size: 9px; }
-.cut-icon-btn { min-width: 54px; height: 30px; color: var(--cut-mint); }
+.cut-btn:focus-visible, .cut-mini:focus-visible, .cut-tool:focus-visible, .cut-preset:focus-visible, .cut-format:focus-visible, .cut-reaction-btn:focus-visible, .cut-seek-dial:focus-visible { outline: 2px solid var(--cut-cyan); outline-offset: 2px; }
 .cut-workspace { display: grid; grid-template-columns: 218px minmax(360px, 1fr) 262px; min-height: 0; }
 .cut-library { min-height: 0; border-right: 1px solid var(--cut-line); background: var(--cut-panel); display: flex; flex-direction: column; }
 .cut-tools { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--cut-line); }
 .cut-tool { height: 40px; border: 0; border-right: 1px solid var(--cut-line-soft); border-bottom: 2px solid transparent; background: #0c1117; color: var(--cut-dim); font-size: 9px; }
 .cut-tool.active { color: var(--cut-mint); border-bottom-color: var(--cut-mint); background: #111a20; }
-.cut-tool-pane { display: none; min-height: 0; overflow: auto; padding: 15px 13px; }
+.cut-tool-pane { display: none; min-height: 0; overflow: auto; padding: 15px 13px; scrollbar-width: thin; scrollbar-color: #334653 #0b1016; }
 .cut-tool-pane.active { display: block; }
+.cut-tool-pane::-webkit-scrollbar, .cut-inspector-body::-webkit-scrollbar { width: 7px; height: 7px; }
+.cut-tool-pane::-webkit-scrollbar-thumb, .cut-inspector-body::-webkit-scrollbar-thumb { background: #334653; }
+.cut-preset-search { width: 100%; min-height: 32px; margin: 0 0 10px; padding: 6px 9px; border: 1px solid var(--cut-line); border-radius: 3px; background: #091016; color: var(--cut-text); font: 11px "Segoe UI", sans-serif; outline: none; }
+.cut-preset-search:focus { border-color: var(--cut-mint); box-shadow: 0 0 0 2px rgba(112,245,193,.08); }
 .cut-kicker, .cut-field-label { color: var(--cut-faint); font: 700 9px "Share Tech Mono", monospace; letter-spacing: .15em; margin: 4px 0 9px; }
 .cut-hint { color: var(--cut-dim); font-size: 11px; line-height: 1.45; margin: 10px 0; }
 .cut-empty { color: var(--cut-faint); font-size: 12px; line-height: 1.5; text-align: center; padding: 24px 4px; }
@@ -59,14 +63,19 @@ body.cut-open { overflow: hidden; }
 .cut-preset-grid.three { grid-template-columns: repeat(3, 1fr); }
 .cut-preset-grid.effects { grid-template-columns: 1fr 1fr; }
 .cut-preset { min-height: 42px; padding: 7px 5px; color: #c5d2d9; background: linear-gradient(145deg, #151e27, #0c1218); font-size: 9px; }
-.cut-preset.active { border-color: var(--cut-mint); color: var(--cut-mint); box-shadow: inset 0 0 0 1px rgba(112,245,193,.14); }
+.cut-preset:hover { box-shadow: 0 5px 16px rgba(0,0,0,.22); }
+.cut-preset.active { border-color: var(--cut-mint); color: var(--cut-mint); box-shadow: inset 0 0 0 1px rgba(112,245,193,.14), 0 0 12px rgba(112,245,193,.08); }
+.cut-look { display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 6px; text-align: left; }
+.cut-look[hidden] { display: none; }
+.cut-look i { width: 28px; height: 32px; flex: 0 0 28px; border: 1px solid rgba(255,255,255,.15); border-radius: 3px; background: var(--swatch); box-shadow: inset 0 0 12px rgba(255,255,255,.08); }
+.cut-look span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cut-field { width: 100%; min-height: 34px; border: 1px solid var(--cut-line); border-radius: 0; background: #0a1016; color: var(--cut-text); padding: 6px 8px; font: 12px "Segoe UI", sans-serif; outline: none; }
 .cut-field:focus { border-color: var(--cut-mint); }
 textarea.cut-field { min-height: 68px; resize: vertical; line-height: 1.4; }
 input[type="color"].cut-field { padding: 3px; height: 36px; }
-.cut-center { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(180px, 1fr) 42px 150px; background: radial-gradient(circle at 50% 30%, #111b24 0, #080b10 68%); }
-.cut-preview-shell { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 14px 24px; }
-.cut-preview { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #000; box-shadow: 0 12px 50px rgba(0,0,0,.5); }
+.cut-center { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(180px, 1fr) 42px 150px; background: radial-gradient(circle at 50% 28%, #15222d 0, #090d12 62%, #06090d 100%); }
+.cut-preview-shell { position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 18px 28px; background: linear-gradient(180deg, rgba(255,255,255,.015), transparent 30%); }
+.cut-preview { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #000; border-radius: 5px; outline: 1px solid rgba(255,255,255,.08); box-shadow: 0 18px 60px rgba(0,0,0,.62), 0 0 0 6px rgba(255,255,255,.018); cursor: pointer; }
 .cut-preview-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--cut-faint); pointer-events: none; }
 .cut-preview-empty b { color: #718491; font: 700 16px "Share Tech Mono", monospace; letter-spacing: .18em; }
 .cut-preview-empty span { font-size: 12px; }
@@ -124,7 +133,7 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-clip-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; font-weight: 800; }
 .cut-clip-duration { display: block; color: rgba(255,255,255,.52); font: 8px "Share Tech Mono", monospace; margin-top: 3px; }
 .cut-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--cut-pink); box-shadow: 0 0 8px rgba(255,77,135,.65); pointer-events: none; z-index: 5; }
-.cut-playhead::before { content: ""; position: absolute; top: 0; left: -5px; width: 11px; height: 9px; background: var(--cut-pink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.cut-playhead::before { content: ""; position: absolute; top: -2px; left: -6px; width: 13px; height: 13px; border: 2px solid #ffd7e5; border-radius: 50%; background: var(--cut-pink); box-shadow: 0 0 0 4px rgba(255,77,135,.12), 0 0 14px rgba(255,77,135,.7); pointer-events: auto; cursor: ew-resize; }
 .cut-modal { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2,5,8,.78); backdrop-filter: blur(8px); }
 .cut-modal.hidden { display: none; }
 .cut-modal-card { width: min(460px, 100%); border: 1px solid #344653; background: #0e151c; padding: 25px; box-shadow: 0 25px 100px #000; }
@@ -140,7 +149,32 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-export-progress b { position: relative; }
 .cut-export-result { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--cut-line); display: flex; flex-wrap: wrap; gap: 7px; }
 .cut-export-result p { width: 100%; margin: 0 0 4px; color: var(--cut-mint); font-size: 12px; overflow-wrap: anywhere; }
+.cut-render-state { z-index: 6; }
+.cut-preview-empty { z-index: 1; }
+.cut-reactions { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.cut-reaction { position: absolute; bottom: 54px; display: block; font-size: 30px; line-height: 1; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); transform: translateX(-50%); animation: cutReactionFloat var(--reaction-time, 1.8s) ease-out forwards; }
+.cut-reaction-bar { position: absolute; left: 14px; bottom: 13px; z-index: 5; display: flex; align-items: center; gap: 3px; padding: 5px 7px; border: 1px solid rgba(255,255,255,.12); border-radius: 24px; background: rgba(7,12,17,.76); box-shadow: 0 8px 26px rgba(0,0,0,.3); backdrop-filter: blur(12px); }
+.cut-reaction-btn { width: 31px; height: 31px; padding: 0; border: 0; border-radius: 50%; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; transition: transform .15s, background .15s; }
+.cut-reaction-btn:hover { transform: translateY(-2px) scale(1.14); background: rgba(255,255,255,.1); }
+.cut-reaction-btn:active { transform: scale(.94); }
+.cut-seek-dial { position: absolute; right: 14px; bottom: 12px; z-index: 5; width: 76px; height: 76px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.13); border-radius: 50%; background: rgba(7,12,17,.8); box-shadow: 0 10px 32px rgba(0,0,0,.38), inset 0 0 22px rgba(112,245,193,.04); backdrop-filter: blur(12px); cursor: ew-resize; touch-action: none; user-select: none; }
+.cut-seek-dial svg { position: absolute; inset: 7px; width: 60px; height: 60px; overflow: visible; }
+.cut-dial-track, .cut-dial-ring { fill: none; stroke-width: 3; }
+.cut-dial-track { stroke: rgba(255,255,255,.13); }
+.cut-dial-ring { stroke: var(--cut-mint); stroke-linecap: round; stroke-dasharray: 119.38; stroke-dashoffset: 119.38; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .08s linear, stroke .15s; }
+.cut-seek-dial.playing { border-color: rgba(255,77,135,.36); }
+.cut-seek-dial.playing .cut-dial-ring { stroke: var(--cut-pink); filter: drop-shadow(0 0 4px rgba(255,77,135,.5)); }
+.cut-dial-copy { position: relative; display: grid; justify-items: center; gap: 1px; pointer-events: none; }
+.cut-dial-copy b { color: var(--cut-text); font: 700 12px "Share Tech Mono", monospace; }
+.cut-dial-copy span { color: var(--cut-faint); font: 8px "Share Tech Mono", monospace; }
+.cut-mini.active { border-color: var(--cut-pink); color: #ffd7e5; background: rgba(255,77,135,.1); }
 @keyframes cutSweep { from { transform: translateX(-120%); } to { transform: translateX(360%); } }
+@keyframes cutReactionFloat {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(.55); }
+  14% { opacity: 1; transform: translate(-50%, -8px) scale(1.08); }
+  70% { opacity: .95; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift, 0px)), -190px) scale(1.28) rotate(var(--rot, 0deg)); }
+}
 
 @media (max-width: 1120px) {
   .cut-workspace { grid-template-columns: 190px minmax(320px, 1fr) 230px; }
@@ -170,4 +204,12 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
   .cut-coach { padding: 9px 10px; }
   .cut-time { min-width: 92px; font-size: 9px; }
   .cut-playbar { gap: 7px; padding: 0 10px; }
+  .cut-reaction-bar { left: 8px; bottom: 8px; gap: 0; padding: 3px 5px; }
+  .cut-reaction-btn { width: 26px; height: 26px; font-size: 15px; }
+  .cut-seek-dial { right: 8px; bottom: 8px; width: 64px; height: 64px; }
+  .cut-seek-dial svg { inset: 6px; width: 50px; height: 50px; }
+  .cut-dial-copy b { font-size: 10px; }
+  .cut-dial-copy span { font-size: 7px; }
+  .cut-look { min-height: 44px; gap: 5px; }
+  .cut-look i { width: 23px; height: 28px; flex-basis: 23px; }
 }

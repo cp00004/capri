@@ -1600,10 +1600,11 @@ Return ONLY JSON:
 
 /* ---------------------------------------------------------- capri cut */
 
-const CUT_EFFECTS = new Set(["none", "cinematic", "warm", "cool", "film", "mono", "dream", "sharp", "glitch"]);
-const CUT_TRANSITIONS = new Set(["cut", "crossfade", "dissolve", "wipeleft", "wiperight", "wipeup", "slideleft", "slideright", "slideup", "circleopen", "zoomin"]);
-const CUT_FONTS = new Set(["Arial", "Arial Black", "Bahnschrift", "Calibri", "Cambria", "Cascadia Code", "Comic Sans MS", "Consolas", "Georgia", "Impact", "Segoe Print", "Segoe UI", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana"]);
-const CUT_TEXT_ANIMATIONS = new Set(["none", "fade", "rise", "pop", "slide", "typewriter"]);
+const CUT_EFFECTS = new Set(["none", "cinematic", "warm", "cool", "film", "mono", "dream", "sharp", "glitch", "vivid", "soft", "vintage", "noir", "golden", "ice", "sunset", "arctic", "sepia", "faded", "highcontrast", "lowcontrast", "bleach", "dark", "bright", "desat", "infrared", "vaporwave", "matrix", "cyberpunk", "pastel", "tealorange", "crimson", "forest", "underwater", "monored", "monoblue", "matte", "hdr", "pixel", "poster", "sketch", "scanlines", "vhs", "deband", "chroma", "silhouette", "thermal", "nightvision"]);
+const CUT_TRANSITIONS = new Set(["cut", "crossfade", "fade", "dissolve", "fadeblack", "fadewhite", "fadegrays", "fadefast", "fadeslow", "wipeleft", "wiperight", "wipeup", "wipedown", "wipetl", "wipetr", "wipebl", "wipebr", "smoothleft", "smoothright", "smoothup", "smoothdown", "slideleft", "slideright", "slideup", "slidedown", "coverleft", "coverright", "coverup", "coverdown", "revealleft", "revealright", "revealup", "revealdown", "circlecrop", "rectcrop", "circleopen", "circleclose", "vertopen", "vertclose", "horzopen", "horzclose", "diagtl", "diagtr", "diagbl", "diagbr", "hlslice", "hrslice", "vuslice", "vdslice", "hlwind", "hrwind", "vuwind", "vdwind", "zoomin", "distance", "radial", "squeezeh", "squeezev", "pixelize", "hblur"]);
+const CUT_FONTS = new Set(["Arial", "Arial Black", "Algerian", "Bahnschrift", "Baskerville Old Face", "Bodoni MT", "Book Antiqua", "Bookman Old Style", "Brush Script MT", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas", "Constantia", "Cooper Black", "Corbel", "Courier New", "Ebrima", "Franklin Gothic", "Gadugi", "Garamond", "Georgia", "Gill Sans", "Impact", "Lucida Console", "Lucida Sans", "Magneto", "Malgun Gothic", "Microsoft YaHei", "Mistral", "Nirmala UI", "Palatino Linotype", "Papyrus", "Perpetua", "Playbill", "Rage Italic", "Rockwell", "Segoe Print", "Segoe UI", "SimSun", "Snap ITC", "Stencil", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana", "Wide Latin", "Yu Gothic"]);
+const CUT_TEXT_ANIMATIONS = new Set(["none", "fade", "rise", "pop", "slide", "typewriter", "blur", "bounce", "spin", "pulse", "wipe", "shake", "zoom"]);
+const CUT_AUDIO_EFFECTS = new Set(["none", "voice", "bass", "treble", "warm", "bright", "radio", "echo", "reverb", "compress", "normalize"]);
 
 function cutFallbackSuggestions(body) {
   const clips = Array.isArray(body.clips) ? body.clips : [];
@@ -1665,11 +1666,12 @@ async function handleCutSuggest(req, res) {
     "Recommend practical, original edits. Do not mention or imitate a specific commercial editor or its proprietary assets.",
     "Return JSON only with this shape:",
     '{"summary":"short analysis","suggestions":[{"id":"unique","type":"effect|transition|text|font|audio|ratio","title":"short title","reason":"why it fits this video","clipId":"existing clip id or empty","value":"allowed value or small object"}]}',
-    "Allowed effect values: none, cinematic, warm, cool, film, mono, dream, sharp, glitch.",
-    "Allowed transition values: cut, crossfade, dissolve, wipeleft, wiperight, wipeup, slideleft, slideright, slideup, circleopen, zoomin.",
-    "Allowed fonts: Arial, Arial Black, Bahnschrift, Calibri, Cambria, Cascadia Code, Comic Sans MS, Consolas, Georgia, Impact, Segoe Print, Segoe UI, Tahoma, Times New Roman, Trebuchet MS, Verdana.",
-    "Allowed text animations: none, fade, rise, pop, slide, typewriter.",
-    "For text use value {text,start,duration,animation,position,font,size}. For audio use value {fadeIn,fadeOut}. For ratio use value one of 16:9, 9:16, 1:1, 4:5, 3:4, 21:9.",
+    `Allowed effect values: ${[...CUT_EFFECTS].join(", ")}.`,
+    `Allowed transition values: ${[...CUT_TRANSITIONS].join(", ")}.`,
+    `Allowed fonts: ${[...CUT_FONTS].join(", ")}.`,
+    `Allowed text animations: ${[...CUT_TEXT_ANIMATIONS].join(", ")}.`,
+    `Allowed audio finishes: ${[...CUT_AUDIO_EFFECTS].join(", ")}.`,
+    "For text use value {text,start,duration,animation,position,font,size}. For audio use value {fadeIn,fadeOut,audioEffect,reverse}. For ratio use value one of 16:9, 9:16, 1:1, 4:5, 3:4, 21:9.",
     "Give 2-4 suggestions, grounded in what is visible. Prefer clean cuts and restrained styling.",
   ].join("\n");
   const parts = [{ type: "text", text: `Edit metadata:\n${JSON.stringify(meta).slice(0, 12000)}` }];
@@ -1699,7 +1701,10 @@ async function handleCutSuggest(req, res) {
           size: clampNum(value?.size, 16, 120, 48),
         };
       }
-      if (type === "audio") value = { fadeIn: clampNum(value?.fadeIn, 0, 3, 0.25), fadeOut: clampNum(value?.fadeOut, 0, 3, 0.4) };
+      if (type === "audio") value = {
+        fadeIn: clampNum(value?.fadeIn, 0, 3, 0.25), fadeOut: clampNum(value?.fadeOut, 0, 3, 0.4),
+        audioEffect: CUT_AUDIO_EFFECTS.has(value?.audioEffect) ? value.audioEffect : "none", reverse: Boolean(value?.reverse),
+      };
       return {
         id: String(s.id || `cut-${Date.now()}-${index}`).replace(/[^a-z0-9_-]/gi, "").slice(0, 80) || `cut-${index}`,
         type,

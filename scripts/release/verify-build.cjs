@@ -45,8 +45,8 @@ if (apk && fs.existsSync(apk)) {
 }
 
 // ---- packaged exe ----
+const appRoot = exeDir ? path.join(exeDir, "resources", "app") : "";
 if (exeDir && fs.existsSync(exeDir)) {
-  const appRoot = path.join(exeDir, "resources", "app");
   const pkg = JSON.parse(fs.readFileSync(path.join(appRoot, "package.json"), "utf8"));
   ok(`packaged app version is ${pkgVersion}`, pkg.version === pkgVersion, `got ${pkg.version}`);
 
@@ -54,7 +54,6 @@ if (exeDir && fs.existsSync(exeDir)) {
 // The shipped bundle is built from an allowlist, so a new module that is not
 // copied in fails at runtime with a bare import error. Check it here instead.
 if (fs.existsSync(exeDir)) {
-  const appRoot = path.join(exeDir, "resources", "app");
   for (const f of ["lib/clipping/stt-retry.cjs", "lib/clipping/analysis.cjs", "lib/clipping/scoring.cjs", "lib/clipping/media-analytics.cjs"]) {
     const p = path.join(appRoot, f);
     ok(`packaged ${f} present`, fs.existsSync(p));
