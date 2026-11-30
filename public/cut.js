@@ -268,6 +268,7 @@
     project.name = String(project.name || "Untitled edit").slice(0, 80);
     project.width = clamp(project.width || 1280, 320, 3840, 1280);
     project.height = clamp(project.height || 720, 180, 2160, 720);
+    project.ratio = Object.entries(RATIOS).find(([, dims]) => dims[0] === project.width && dims[1] === project.height)?.[0] || "CUSTOM";
     project.clips = project.clips.filter((clip) => clip && typeof clip === "object" && !Array.isArray(clip));
     project.texts = project.texts.filter((text) => text && typeof text === "object" && !Array.isArray(text));
     project.clips.forEach((clip) => {
@@ -1059,7 +1060,7 @@
     $("cutExportResult").classList.add("hidden");
     $("cutExportProgress").classList.add("hidden");
     $("cutExportRun").disabled = false;
-    $("cutExportRatio").value = state.project.ratio in RATIOS ? state.project.ratio : "16:9";
+    $("cutExportRatio").value = state.project.ratio in RATIOS ? state.project.ratio : "CUSTOM";
     $("cutExportSheet").classList.remove("hidden");
   }
 
@@ -1083,7 +1084,6 @@
       state.exportResult = result;
       $("cutExportResultText").textContent = `${result.format.toUpperCase()} saved: ${result.path}`;
       $("cutExportResult").classList.remove("hidden");
-      if (ratio !== state.project.ratio) setRatio(ratio);
     } catch (err) {
       $("cutExportResultText").textContent = `Export failed: ${err?.message || err}`;
       $("cutExportResult").classList.remove("hidden");
