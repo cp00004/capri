@@ -278,6 +278,14 @@ async function testBackgroundsAndRatios() {
       console.log(`FAIL  preview ratio ${ratio} dimensions`);
     }
   }
+  for (const [ratio, [width, height]] of Object.entries(ratios).filter(([name]) => name !== "21.33:1")) {
+    const item = clip(landscape, `export-ratio-${ratio}`, 0.3);
+    const rendered = await render(`export ratio ${ratio}`, project([item], { width, height, ratio }), { preview: false, format: "mp4" }, 0.3);
+    if (rendered && (rendered.encoded.width !== width || rendered.encoded.height !== height)) {
+      failures.push(`export ratio ${ratio}: unexpected encoded dimensions ${rendered.encoded.width}x${rendered.encoded.height}, expected ${width}x${height}`);
+      console.log(`FAIL  export ratio ${ratio} dimensions`);
+    }
+  }
   const malformed = clip(landscape, "ratio-malformed", 0.3);
   const rendered = await render("preview malformed canvas uses safe dimensions", project([malformed], { width: "invalid", height: null }), { preview: true }, 0.3);
   if (rendered && (rendered.encoded.width !== 960 || rendered.encoded.height !== 540)) {

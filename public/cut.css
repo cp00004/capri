@@ -165,6 +165,8 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-look-handle.end { right: -4px; }
 .cut-look-handle:hover::after, .cut-look-handle:focus-visible::after { opacity: 1; box-shadow: 0 0 8px var(--cut-mint); }
 .cut-look-segment.selected { outline: 1px solid var(--cut-mint); outline-offset: 1px; }
+.cut-look-segment.detached { border-style: dashed; background: linear-gradient(90deg, rgba(62,45,91,.96), rgba(31,40,66,.96)); color: #e4d9ff; }
+.cut-look-segment.detached::before { color: #c5b7ff; }
 .cut-look-segment.effect-drop-target { outline: 2px solid var(--cut-cyan); outline-offset: 1px; }
 .cut-transition-marker { position: absolute; top: 4px; z-index: 4; display: flex; align-items: center; justify-content: center; min-width: 14px; height: 39px; padding: 0; overflow: hidden; border: 1px solid rgba(255,197,110,.72); border-radius: 4px; background: linear-gradient(145deg, #5a3517, #231b2d); color: #ffe3ad; font-family: inherit; font-size: 13px; text-align: center; cursor: pointer; box-shadow: 0 0 13px rgba(255,197,110,.2); transition: transform .15s, box-shadow .15s; }
 .cut-transition-marker:hover, .cut-transition-marker.selected { transform: translateY(-1px) scale(1.06); border-color: var(--cut-amber); box-shadow: 0 0 18px rgba(255,197,110,.36); }

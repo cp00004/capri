@@ -156,6 +156,23 @@
     };
   }
 
+  function normalizeDetachedLook(look) {
+    const duration = clamp(look.duration ?? look.effectSettings?.duration, 0.1, 3600, 5);
+    const settings = normalizeEffectSettings({ ...look, duration });
+    return {
+      ...look,
+      id: String(look.id || uid("look")),
+      effect: EFFECT_IDS.has(look.effect) ? look.effect : "none",
+      effectAmount: clamp(look.effectAmount, 0, 1, 1),
+      effectSettings: { ...settings, start: 0 },
+      brightness: clamp(look.brightness, -0.5, 0.5, 0),
+      contrast: clamp(look.contrast, 0.5, 2, 1),
+      saturation: clamp(look.saturation, 0, 3, 1),
+      start: clamp(look.start, 0, 36000, 0),
+      duration: settings.duration,
+    };
+  }
+
   function normalizeBackground(value) {
     const raw = { ...BACKGROUND_DEFAULTS, ...(value || {}) };
     return {
@@ -190,16 +207,18 @@
     suggestions: [],
     analysing: false,
     lookClipId: "",
+    lookId: "",
   };
 
   function freshProject() {
     const now = new Date().toISOString();
-    return { version: 1, id: uid("project"), name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [], background: clone(BACKGROUND_DEFAULTS), createdAt: now, updatedAt: now };
+    return { version: 1, id: uid("project"), name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [], detachedLooks: [], background: clone(BACKGROUND_DEFAULTS), createdAt: now, updatedAt: now };
   }
 
   function snapshot() { return clone(state.project); }
   function visualClips() { return state.project.clips.filter((c) => c.kind !== "audio"); }
   function audioClips() { return state.project.clips.filter((c) => c.kind === "audio"); }
+  function detachedLooks() { return Array.isArray(state.project?.detachedLooks) ? state.project.detachedLooks : []; }
   function clipDuration(clip) { return Math.max(0.1, num(clip.duration, 5) / clamp(clip.speed, 0.25, 4, 1)); }
   function transitionDuration(clip) {
     if (!clip?.transition?.style || clip.transition.style === "cut") return 0;
@@ -244,7 +263,8 @@
   function projectDuration() {
     const visual = visualLayout().duration;
     const audio = audioClips().reduce((end, c) => Math.max(end, num(c.start) + clipDuration(c)), 0);
-    return Math.max(0, visual, audio);
+    const looks = detachedLooks().reduce((end, look) => Math.max(end, num(look.start) + num(look.duration, 5)), 0);
+    return Math.max(0, visual, audio, looks);
   }
   function visualStart(index) {
     const starts = visualLayout().starts;
@@ -252,6 +272,7 @@
   }
   function findItem(id, kind = state.selected?.kind) {
     if (kind === "text") return state.project.texts.find((t) => t.id === id);
+    if (kind === "look") return detachedLooks().find((look) => look.id === id);
     return state.project.clips.find((c) => c.id === id);
   }
   function selectedItem() { return state.selected ? findItem(state.selected.id, state.selected.kind) : null; }
@@ -268,6 +289,7 @@
     project.name = String(project.name || "Untitled edit").slice(0, 80);
     project.width = clamp(project.width || 1280, 320, 3840, 1280);
     project.height = clamp(project.height || 720, 180, 2160, 720);
+    project.ratio = Object.entries(RATIOS).find(([, dims]) => dims[0] === project.width && dims[1] === project.height)?.[0] || "CUSTOM";
     project.clips = project.clips.filter((clip) => clip && typeof clip === "object" && !Array.isArray(clip));
     project.texts = project.texts.filter((text) => text && typeof text === "object" && !Array.isArray(text));
     project.clips.forEach((clip) => {
@@ -283,6 +305,9 @@
         start: clamp(clip.transition?.start ?? -duration, -duration, -0.05, -duration),
       };
     });
+    project.detachedLooks = (Array.isArray(project.detachedLooks) ? project.detachedLooks : [])
+      .filter((look) => look && typeof look === "object" && !Array.isArray(look) && EFFECT_IDS.has(look.effect) && look.effect !== "none")
+      .map(normalizeDetachedLook);
     project.background = normalizeBackground(project.background);
     return project;
   }
@@ -386,6 +411,7 @@
     state.exportResult = null;
     state.suggestions = [];
     state.lookClipId = "";
+    state.lookId = "";
     $("cutSuggestions").innerHTML = "";
   }
 
@@ -558,6 +584,12 @@
       const left = visualStart(index) + range.start;
       const width = Math.max(14, range.duration * PX_PER_SECOND);
       return `<div class="cut-look-segment${selected ? " selected" : ""}" data-clip-id="${esc(clip.id)}" data-look-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${width}px;--look-color:${color}" title="${esc(look?.label || clip.effect)} · ${Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100)}% strength · drag either edge to resize"><span>${esc(look?.label || clip.effect)}</span><button class="cut-look-handle start" type="button" data-look-handle="start" aria-label="Resize look start"></button><button class="cut-look-handle end" type="button" data-look-handle="end" aria-label="Resize look end"></button></div>`;
+    }).join("") + detachedLooks().map((look, index) => {
+      const preset = EFFECTS.find((item) => item.id === look.effect);
+      const selected = state.selected?.kind === "look" && state.selected.id === look.id;
+      const color = LOOK_COLORS[(visuals.length + index) % LOOK_COLORS.length];
+      const width = Math.max(14, num(look.duration, 5) * PX_PER_SECOND);
+      return `<div class="cut-look-segment detached${selected ? " selected" : ""}" data-look-id="${esc(look.id)}" style="left:${num(look.start) * PX_PER_SECOND}px;width:${width}px;--look-color:${color}" title="${esc(preset?.label || look.effect)} · detached look · attach it to a video or image clip"><span>${esc(preset?.label || look.effect)} · FREE</span><button class="cut-look-handle start" type="button" data-look-handle="start" aria-label="Resize detached look start"></button><button class="cut-look-handle end" type="button" data-look-handle="end" aria-label="Resize detached look end"></button></div>`;
     }).join("");
     const videoHtml = visuals.map((clip, index) => {
       const left = visualStart(index);
@@ -630,6 +662,19 @@
       return;
     }
 
+    if (state.selected.kind === "look") {
+      $("cutInspectorTitle").textContent = "DETACHED LOOK";
+      $("cutInspectorKind").textContent = "FILTER";
+      const settings = normalizeEffectSettings(item);
+      const targets = visualClips().map((clip, index) => `<option value="${esc(clip.id)}">${index + 1}. ${esc(clip.name)}</option>`).join("");
+      $("cutInspectorBody").innerHTML = `
+        <div class="cut-inspector-section"><p class="cut-kicker">LOOK / FILTER</p><div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", settings.opacity, 0, 1)}${range("SCALE", "effectScale", settings.scale, 0.25, 3)}${range("POSITION X", "effectX", settings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", settings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", settings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", settings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", settings.speed, 0.1, 4, 0.1)}</div>
+        <div class="cut-inspector-section"><p class="cut-kicker">LOOK TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.1" max="3600" step="0.1"')}</div>${range("EFFECT LENGTH", "effectDuration", settings.duration, 0.1, Math.max(0.1, clipDuration(item)), 0.1)}<p class="cut-inspector-note">This look stays on the timeline after its media is deleted. Attach it when you choose another clip.</p></div>
+        <div class="cut-inspector-section"><p class="cut-kicker">ATTACH TO MEDIA</p>${targets ? `<label>VIDEO OR IMAGE<select class="cut-field" data-look-target>${targets}</select></label><button class="cut-btn wide accent" type="button" data-action="attach-look">ATTACH LOOK</button>` : '<p class="cut-inspector-note">Import a video or image clip to attach this look.</p>'}</div>
+        <div class="cut-inspector-section"><p class="cut-kicker">MANUAL ADJUSTMENTS</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>`;
+      return;
+    }
+
     $("cutInspectorTitle").textContent = item.kind === "audio" ? "AUDIO CLIP" : "VIDEO CLIP";
     $("cutInspectorKind").textContent = String(item.kind).toUpperCase();
     const reverseControl = `<div class="cut-form-row one"><label class="cut-preset${item.reverse ? " active" : ""}"><input type="checkbox" data-prop="reverse" ${item.reverse ? "checked" : ""} /> REVERSE ${item.kind === "audio" ? "AUDIO" : "VIDEO"}</label></div>`;
@@ -678,16 +723,19 @@
   function renderActiveLook() {
     const selected = selectedItem();
     const playing = Boolean($("cutPreview").src) && !$("cutPreview").paused && !$("cutPreview").ended;
-    const clip = playing ? visualAt(state.playhead) : selected && selected.kind !== "audio" ? selected : visualAt(state.playhead);
-    const look = clip && clip.effect !== "none" ? EFFECTS.find((item) => item.id === clip.effect) : null;
+    const clip = playing ? visualAt(state.playhead) : selected && selected.kind === "clip" && selected.kind !== "audio" ? selected : visualAt(state.playhead);
+    const detached = !playing && selected?.kind === "look" ? selected : null;
+    const owner = detached || clip;
+    const look = owner && owner.effect !== "none" ? EFFECTS.find((item) => item.id === owner.effect) : null;
     const panel = $("cutActiveLook");
     panel.classList.toggle("hidden", !look);
     panel.setAttribute("aria-hidden", String(!look));
-    state.lookClipId = look ? clip.id : "";
+    state.lookId = detached ? detached.id : "";
+    state.lookClipId = !detached && look ? clip.id : "";
     if (!look) return;
     $("cutActiveLookName").textContent = look.label.toUpperCase();
-    $("cutLookAmount").value = String(Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100));
-    panel.title = `${look.label} · ${Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100)}% strength`;
+    $("cutLookAmount").value = String(Math.round(clamp(owner.effectAmount, 0, 1, 1) * 100));
+    panel.title = `${look.label} · ${Math.round(clamp(owner.effectAmount, 0, 1, 1) * 100)}% strength`;
   }
 
   function seekTo(value) {
@@ -717,9 +765,10 @@
   function updatePreviewEmpty() {
     const hasVisual = visualClips().length > 0;
     const hasAudio = audioClips().length > 0;
+    const hasLook = detachedLooks().length > 0;
     const empty = $("cutPreviewEmpty");
-    empty.querySelector("b").textContent = hasVisual ? "DROP IN A STORY" : "AUDIO ONLY";
-    empty.querySelector("span").textContent = hasVisual ? "Import media to start your edit." : "Play the black preview to audition the finished mix.";
+    empty.querySelector("b").textContent = hasVisual ? "DROP IN A STORY" : hasLook ? "LOOK ONLY" : "AUDIO ONLY";
+    empty.querySelector("span").textContent = hasVisual ? "Import media to start your edit." : hasLook ? "Attach this look to a video or image clip." : "Play the black preview to audition the finished mix.";
     empty.classList.toggle("hidden", Boolean(state.previewUrl) && (hasVisual || hasAudio));
     if (!hasVisual && !hasAudio) {
       state.previewUrl = "";
@@ -855,7 +904,7 @@
 
   function splitSelected() {
     const item = selectedItem();
-    if (!item) return;
+    if (!item || state.selected.kind === "look") return;
     if (state.selected.kind === "text") {
       const relative = state.playhead - num(item.start);
       if (relative <= 0.05 || relative >= clipDuration(item) - 0.05) return;
@@ -933,6 +982,10 @@
       if (state.selected.kind === "text") {
         copy.start = num(item.start) + clipDuration(item);
         state.project.texts.splice(state.project.texts.indexOf(item) + 1, 0, copy);
+      } else if (state.selected.kind === "look") {
+        copy.id = uid("look");
+        copy.start = num(item.start) + num(item.duration, 5);
+        state.project.detachedLooks.splice(state.project.detachedLooks.indexOf(item) + 1, 0, copy);
       } else if (item.kind === "audio") {
         copy.start = num(item.start) + clipDuration(item);
         state.project.clips.splice(state.project.clips.indexOf(item) + 1, 0, copy);
@@ -948,7 +1001,19 @@
     if (!item) return;
     commit(() => {
       if (state.selected.kind === "text") state.project.texts = state.project.texts.filter((t) => t.id !== item.id);
-      else state.project.clips = state.project.clips.filter((c) => c.id !== item.id);
+      else if (state.selected.kind === "look") state.project.detachedLooks = state.project.detachedLooks.filter((look) => look.id !== item.id);
+      else {
+        if (item.kind !== "audio" && item.effect && item.effect !== "none") {
+          const index = visualClips().indexOf(item);
+          const settings = normalizeEffectSettings(item);
+          state.project.detachedLooks.push({
+            id: uid("look"), effect: item.effect, effectAmount: item.effectAmount,
+            effectSettings: { ...settings, start: 0 }, brightness: item.brightness, contrast: item.contrast, saturation: item.saturation,
+            start: visualStart(index) + settings.start, duration: settings.duration,
+          });
+        }
+        state.project.clips = state.project.clips.filter((c) => c.id !== item.id);
+      }
       state.selected = null;
     });
   }
@@ -956,6 +1021,19 @@
   function applyEffect(effect, clipId = null) {
     if (!EFFECT_IDS.has(effect)) return false;
     let item = clipId ? findItem(clipId, "clip") : selectedItem();
+    if (!clipId && state.selected?.kind === "look") {
+      commit(() => {
+        if (effect === "none") {
+          state.project.detachedLooks = state.project.detachedLooks.filter((look) => look.id !== item.id);
+          state.selected = null;
+        } else {
+          item.effect = effect;
+          item.duration = clipDuration(item);
+          item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: item.duration };
+        }
+      });
+      return true;
+    }
     if (!item || (!clipId && state.selected?.kind !== "clip") || item.kind === "audio") {
       $("cutAnalysisText").textContent = "Select a video or image clip on the timeline first.";
       return false;
@@ -964,6 +1042,27 @@
     commit(() => {
       item.effect = effect;
       item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
+    });
+    return true;
+  }
+
+  function attachLook(lookId, clipId) {
+    const look = findItem(lookId, "look");
+    const clip = findItem(clipId, "clip");
+    if (!look || !clip || clip.kind === "audio") return false;
+    commit(() => {
+      const index = visualClips().indexOf(clip);
+      const total = clipDuration(clip);
+      const start = clamp(num(look.start) - visualStart(index), 0, Math.max(0, total - 0.1), 0);
+      const duration = clamp(num(look.duration, 5), 0.1, total - start, total - start);
+      clip.effect = look.effect;
+      clip.effectAmount = look.effectAmount;
+      clip.effectSettings = { ...look.effectSettings, start, duration };
+      clip.brightness = look.brightness;
+      clip.contrast = look.contrast;
+      clip.saturation = look.saturation;
+      state.project.detachedLooks = state.project.detachedLooks.filter((item) => item.id !== look.id);
+      state.selected = { kind: "clip", id: clip.id };
     });
     return true;
   }
@@ -1059,7 +1158,7 @@
     $("cutExportResult").classList.add("hidden");
     $("cutExportProgress").classList.add("hidden");
     $("cutExportRun").disabled = false;
-    $("cutExportRatio").value = state.project.ratio in RATIOS ? state.project.ratio : "16:9";
+    $("cutExportRatio").value = state.project.ratio in RATIOS ? state.project.ratio : "CUSTOM";
     $("cutExportSheet").classList.remove("hidden");
   }
 
@@ -1083,7 +1182,6 @@
       state.exportResult = result;
       $("cutExportResultText").textContent = `${result.format.toUpperCase()} saved: ${result.path}`;
       $("cutExportResult").classList.remove("hidden");
-      if (ratio !== state.project.ratio) setRatio(ratio);
     } catch (err) {
       $("cutExportResultText").textContent = `Export failed: ${err?.message || err}`;
       $("cutExportResult").classList.remove("hidden");
@@ -1387,6 +1485,8 @@
     if (audioTool) applyAudioTool(audioTool.dataset.audioTool);
     const ratio = event.target.closest("[data-ratio]");
     if (ratio) setRatio(ratio.dataset.ratio);
+    const look = event.target.closest("[data-look-id]");
+    if (look) { select("look", look.dataset.lookId); return; }
     const clip = event.target.closest("[data-clip-id], [data-text-id], [data-audio-id]");
     if (clip) {
       if (clip.dataset.clipId) select("clip", clip.dataset.clipId);
@@ -1397,6 +1497,10 @@
     if (suggestion) applySuggestion(suggestion.closest("[data-suggestion-id]").dataset.suggestionId, suggestion.dataset.suggest);
     const action = event.target.closest("[data-action]");
     if (action?.dataset.action === "choose-output") chooseOutput();
+    if (action?.dataset.action === "attach-look") {
+      const target = action.closest("#cutInspectorBody").querySelector("[data-look-target]")?.value;
+      if (state.selected?.kind === "look") attachLook(state.selected.id, target);
+    }
   });
 
   $("cutInspectorBody").addEventListener("focusin", (event) => {
@@ -1432,8 +1536,12 @@
     } else if (prop === "effect") {
       item.effect = EFFECT_IDS.has(value) ? value : "none";
       item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
+      if (state.selected.kind === "look") item.duration = clipDuration(item);
     } else if (prop === "effectAmount") item.effectAmount = clamp(value / 100, 0, 1, 1);
-    else if (EFFECT_SETTING_PROPS.has(prop)) {
+    else if (state.selected.kind === "look" && prop === "effectDuration") {
+      item.duration = clamp(value, 0.1, 3600, 5);
+      item.effectSettings = { ...normalizeEffectSettings(item), duration: item.duration };
+    } else if (EFFECT_SETTING_PROPS.has(prop)) {
       const current = normalizeEffectSettings(item);
       const total = clipDuration(item);
       const patch = {};
@@ -1451,6 +1559,7 @@
     else {
       item[prop] = value;
       if (prop === "duration") item.duration = clamp(value, 0.1, 3600, 5);
+      if (prop === "start" && state.selected.kind === "look") item.start = clamp(value, 0, 36000, 0);
       if (prop === "duration" || prop === "speed") item.effectSettings = normalizeEffectSettings(item);
     }
     const output = input.parentElement.parentElement.querySelector(`[data-output="${prop}"]`);
@@ -1521,6 +1630,7 @@
     const visuals = visualClips();
     const index = visuals.indexOf(clip);
     if (type === "look") {
+      if (index < 0) return num(clip.start) + (edge === "start" ? 0 : num(clip.duration, 5));
       const look = normalizeEffectSettings(clip);
       return visualStart(index) + (edge === "start" ? look.start : look.start + look.duration);
     }
@@ -1533,6 +1643,19 @@
     const index = visuals.indexOf(clip);
     if (type === "look") {
       const look = normalizeEffectSettings(clip);
+      if (index < 0) {
+        const start = num(clip.start);
+        const end = start + num(clip.duration, 5);
+        if (edge === "start") {
+          const nextStart = clamp(target, 0, end - 0.1, 0);
+          clip.start = nextStart;
+          clip.duration = end - nextStart;
+        } else {
+          clip.duration = clamp(target, start + 0.1, start + 3600, start + 3600) - start;
+        }
+        clip.effectSettings = { ...look, start: 0, duration: clip.duration };
+        return;
+      }
       const total = clipDuration(clip);
       const local = target - visualStart(index);
       if (edge === "start") {
@@ -1585,13 +1708,16 @@
     if (!handle) return;
     const type = handle.dataset.lookHandle ? "look" : "transition";
     const edge = handle.dataset.lookHandle || handle.dataset.transitionHandle;
-    const clip = findItem(handle.closest("[data-clip-id]")?.dataset.clipId, "clip");
-    if (!clip || clip.kind === "audio" || (type === "transition" && !transitionDuration(clip))) return;
+    const lookId = handle.closest("[data-look-id]")?.dataset.lookId || "";
+    const clipId = handle.closest("[data-clip-id]")?.dataset.clipId || "";
+    const item = lookId ? findItem(lookId, "look") : findItem(clipId, "clip");
+    const kind = lookId ? "look" : "clip";
+    if (!item || (!lookId && item.kind === "audio") || (type === "transition" && !transitionDuration(item))) return;
     event.preventDefault();
     event.stopPropagation();
     if (!state.editBefore) state.editBefore = snapshot();
-    rangeDrag = { clipId: clip.id, type, edge, pointerId: event.pointerId, origin: rangeEdgeTime(clip, type, edge), startX: event.clientX };
-    state.selected = { kind: "clip", id: clip.id };
+    rangeDrag = { clipId: lookId ? "" : item.id, lookId, kind, type, edge, pointerId: event.pointerId, origin: rangeEdgeTime(item, type, edge), startX: event.clientX };
+    state.selected = { kind, id: item.id };
     document.body.classList.add("cut-range-dragging");
     $("cutTimelineInner").setPointerCapture(event.pointerId);
     refreshRangeEditor();
@@ -1599,9 +1725,9 @@
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
     if (!rangeDrag || event.pointerId !== rangeDrag.pointerId) return;
     event.preventDefault();
-    const clip = findItem(rangeDrag.clipId, "clip");
-    if (!clip) return;
-    resizeRangeAt(clip, rangeDrag.type, rangeDrag.edge, rangeDrag.origin + (event.clientX - rangeDrag.startX) / PX_PER_SECOND);
+    const item = rangeDrag.lookId ? findItem(rangeDrag.lookId, "look") : findItem(rangeDrag.clipId, "clip");
+    if (!item) return;
+    resizeRangeAt(item, rangeDrag.type, rangeDrag.edge, rangeDrag.origin + (event.clientX - rangeDrag.startX) / PX_PER_SECOND);
     refreshRangeEditor();
   });
   $("cutTimelineInner").addEventListener("pointerup", (event) => finishRangeDrag(event));
@@ -1616,15 +1742,19 @@
     event.stopPropagation();
     const type = handle.dataset.lookHandle ? "look" : "transition";
     const edge = handle.dataset.lookHandle || handle.dataset.transitionHandle;
-    const clip = findItem(handle.closest("[data-clip-id]")?.dataset.clipId, "clip");
-    if (!clip) return;
+    const lookId = handle.closest("[data-look-id]")?.dataset.lookId || "";
+    const clipId = handle.closest("[data-clip-id]")?.dataset.clipId || "";
+    const item = lookId ? findItem(lookId, "look") : findItem(clipId, "clip");
+    const kind = lookId ? "look" : "clip";
+    if (!item) return;
     if (!state.editBefore) state.editBefore = snapshot();
-    state.selected = { kind: "clip", id: clip.id };
-    rangeKeyboard = { clipId: clip.id, type, edge };
+    state.selected = { kind, id: item.id };
+    rangeKeyboard = { clipId: lookId ? "" : item.id, lookId, type, edge };
     const step = (event.shiftKey ? 0.5 : 0.1) * (event.key === "ArrowLeft" ? -1 : 1);
-    resizeRangeAt(clip, type, edge, rangeEdgeTime(clip, type, edge) + step);
+    resizeRangeAt(item, type, edge, rangeEdgeTime(item, type, edge) + step);
     refreshRangeEditor();
-    $(type === "look" ? "cutLookTrack" : "cutVideoTrack").querySelector(`[data-clip-id="${CSS.escape(clip.id)}"] [data-${type}-handle="${edge}"]`)?.focus();
+    const selector = lookId ? `[data-look-id="${CSS.escape(item.id)}"]` : `[data-clip-id="${CSS.escape(item.id)}"]`;
+    $(type === "look" ? "cutLookTrack" : "cutVideoTrack").querySelector(`${selector} [data-${type}-handle="${edge}"]`)?.focus();
   });
   window.addEventListener("keyup", (event) => {
     if (!rangeKeyboard || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
@@ -1652,6 +1782,7 @@
   };
   const dropEffectOnPreview = (effect) => {
     const selected = selectedItem();
+    if (state.selected?.kind === "look") { applyEffect(effect); return; }
     const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualAt(state.playhead) || visualClips()[0];
     if (!clip) {
       $("cutAnalysisText").textContent = "Add a video or image clip, then drop an effect on the preview.";
@@ -1816,9 +1947,9 @@
   $("cutLookAmount").addEventListener("pointerdown", () => { if (!state.editBefore) state.editBefore = snapshot(); });
   $("cutLookAmount").addEventListener("focus", () => { if (!state.editBefore) state.editBefore = snapshot(); });
   $("cutLookAmount").addEventListener("input", (event) => {
-    const clip = findItem(state.lookClipId, "clip");
-    if (!clip) return;
-    clip.effectAmount = clamp(Number(event.target.value) / 100, 0, 1, 1);
+    const look = state.lookId ? findItem(state.lookId, "look") : findItem(state.lookClipId, "clip");
+    if (!look) return;
+    look.effectAmount = clamp(Number(event.target.value) / 100, 0, 1, 1);
     renderTimeline();
     renderActiveLook();
     schedulePreview();
@@ -1826,6 +1957,11 @@
   $("cutLookAmount").addEventListener("change", () => commitInspectorEdit(true));
   $("cutLookAmount").addEventListener("focusout", () => commitInspectorEdit(false));
   $("cutLookRemove").addEventListener("click", () => {
+    if (state.lookId) {
+      const id = state.lookId;
+      commit(() => { state.project.detachedLooks = state.project.detachedLooks.filter((look) => look.id !== id); });
+      return;
+    }
     const clip = findItem(state.lookClipId, "clip");
     if (!clip) return;
     commit(() => { clip.effect = "none"; });

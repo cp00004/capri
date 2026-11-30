@@ -157,6 +157,31 @@ function connect(wsUrl) {
   await click(`[data-project-id="${PROJECT_ID}"]`, "saved test project");
   await waitFor("document.querySelectorAll('.cut-clip[data-clip-id]').length === 2", "two timeline clips");
 
+  const ratioCases = [
+    ["16:9", 1280, 720, 480, 270], ["9:16", 720, 1280, 480, 854], ["1:1", 960, 960, 480, 480],
+    ["4:5", 864, 1080, 480, 600], ["3:4", 810, 1080, 480, 640], ["21:9", 1680, 720, 480, 206],
+  ];
+  for (const [ratio, width, height, previewWidth, previewHeight] of ratioCases) {
+    await click(`[data-ratio="${ratio}"]`, `${ratio} ratio`);
+    await waitFor(`document.querySelector('#cutRenderState').classList.contains('hidden')
+      && document.querySelector('#cutPreview').videoWidth === ${previewWidth}
+      && document.querySelector('#cutPreview').videoHeight === ${previewHeight}`, `${ratio} preview`, 60000);
+    const geometry = await evaluate(`(() => {
+      const video = document.querySelector('#cutPreview');
+      const shell = document.querySelector('.cut-preview-shell');
+      const stack = video.parentElement;
+      const v = video.getBoundingClientRect();
+      const s = shell.getBoundingClientRect();
+      return { width: v.width, height: v.height, fits: v.left >= s.left - 0.5 && v.right <= s.right + 0.5 && v.top >= s.top - 0.5 && v.bottom <= s.bottom + 0.5,
+        ratioError: Math.abs(v.width / v.height - ${width} / ${height}), overflow: getComputedStyle(stack).overflow };
+    })()`);
+    const saved = await project();
+    check(`${ratio} preview shows the whole frame`, saved.ratio === ratio && saved.width === width && saved.height === height
+      && geometry.fits && geometry.ratioError < 0.01 && geometry.overflow === "hidden", JSON.stringify(geometry));
+  }
+  await click('[data-ratio="16:9"]', "restore landscape ratio");
+  await waitFor("document.querySelector('#cutRenderState').classList.contains('hidden') && document.querySelector('#cutPreview').videoWidth === 480 && document.querySelector('#cutPreview').videoHeight === 270", "restored landscape preview", 60000);
+
   const catalog = await evaluate(`(() => ({
     effects: [...document.querySelectorAll('[data-effect]')].map(el => el.dataset.effect),
     filters: [...document.querySelectorAll('[data-filter]')].map(el => el.dataset.filter),
@@ -356,6 +381,47 @@ function connect(wsUrl) {
   await click(`[data-project-id="${malformedId}"]`, "malformed test project");
   await waitFor("document.querySelectorAll('.cut-clip[data-clip-id]').length === 1", "malformed entries removed");
   check("malformed saved entries cannot make a project unopenable", true);
+
+  const lookProjectId = `project-ui-look-${Date.now().toString(36)}`;
+  const lookFixture = { ...JSON.parse(JSON.stringify(fixture)), id: lookProjectId, name: "Detached look verification" };
+  await evaluate(`(() => {
+    localStorage.setItem('capri-cut-projects-v1', ${JSON.stringify(JSON.stringify({ activeId: lookProjectId, projects: [{ id: lookProjectId, name: lookFixture.name, ratio: "16:9", duration: 9.55, clips: 2, updatedAt: now }] }))});
+    localStorage.setItem('capri-cut-project-v1:${lookProjectId}', ${JSON.stringify(JSON.stringify(lookFixture))});
+    location.reload();
+    return true;
+  })()`);
+  await waitFor("!!window.CapriCut && !!document.querySelector('#cutScreen')", "look fixture boot");
+  await evaluate("window.CapriCut.open()");
+  await waitFor("!document.querySelector('#cutProjectMenu').classList.contains('hidden')", "look project menu");
+  await click(`[data-project-id="${lookProjectId}"]`, "look test project");
+  await click('.cut-clip[data-clip-id="clip-ui-0"]', "filtered clip to delete");
+  await click("#cutDelete", "Delete filtered media");
+  let lookProject = await evaluate(`JSON.parse(localStorage.getItem('capri-cut-project-v1:${lookProjectId}'))`);
+  check("deleting media keeps its filter as a detached look", lookProject.clips.length === 1 && lookProject.detachedLooks?.length === 1
+    && lookProject.detachedLooks[0].effect === "cine" && Math.abs(lookProject.detachedLooks[0].start) < 0.001
+    && Math.abs(lookProject.detachedLooks[0].duration - 5) < 0.001, JSON.stringify(lookProject.detachedLooks?.[0] || null));
+  const detachedId = lookProject.detachedLooks[0].id;
+  await waitFor(`!!document.querySelector('[data-look-id="${detachedId}"]')`, "detached look segment");
+  await evaluate("location.reload()");
+  await waitFor("!!window.CapriCut && !!document.querySelector('#cutScreen')", "detached look reload");
+  await evaluate("window.CapriCut.open()");
+  await waitFor("!document.querySelector('#cutProjectMenu').classList.contains('hidden')", "detached look menu");
+  await click(`[data-project-id="${lookProjectId}"]`, "reopened look project");
+  await waitFor(`!!document.querySelector('[data-look-id="${detachedId}"]')`, "persisted detached look segment");
+  await click(`[data-look-id="${detachedId}"]`, "detached look");
+  check("detached look opens its own inspector", await evaluate("document.querySelector('#cutInspectorTitle').textContent === 'DETACHED LOOK'"));
+  await click('[data-cut-tool="filters"]', "Filters tool");
+  await click('[data-filter="warm"]', "Warm filter");
+  lookProject = await evaluate(`JSON.parse(localStorage.getItem('capri-cut-project-v1:${lookProjectId}'))`);
+  check("detached look remains editable", lookProject.detachedLooks?.[0]?.effect === "warm");
+  await click('[data-action="attach-look"]', "Attach detached look");
+  lookProject = await evaluate(`JSON.parse(localStorage.getItem('capri-cut-project-v1:${lookProjectId}'))`);
+  check("detached look attaches to replacement media", lookProject.detachedLooks.length === 0 && lookProject.clips.length === 1
+    && lookProject.clips[0].effect === "warm");
+  await click("#cutUndo", "Undo look attachment");
+  lookProject = await evaluate(`JSON.parse(localStorage.getItem('capri-cut-project-v1:${lookProjectId}'))`);
+  check("undo restores the detached look", lookProject.detachedLooks?.length === 1 && lookProject.detachedLooks[0].effect === "warm"
+    && lookProject.clips[0].effect === "none");
 
   c.close();
   console.log(failures ? `\n${failures} UI CHECK(S) FAILED` : "\nALL PACKAGED UI CHECKS PASSED");

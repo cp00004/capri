@@ -48,6 +48,8 @@ ok("active look bar sits over the preview", hasAll(html, [
   'class="cut-preview-stack"', 'id="cutActiveLook"', 'id="cutActiveLookName"',
   'id="cutLookAmount"', 'id="cutLookRemove"', 'id="cutPreview"',
 ]));
+ok("preview stack constrains every aspect ratio", /\.cut-preview-stack\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden/s.test(css)
+  && /\.cut-preview\s*\{[^}]*max-height:\s*100%;[^}]*height:\s*auto/s.test(css));
 ok("timeline includes look lane and transition join", hasAll(html, [
   'id="cutLookTrack"', 'class="cut-track look-track"', 'id="cutVideoTrack"', 'id="cutPlayhead"',
 ]));
@@ -156,6 +158,10 @@ ok("project loading drops malformed clip and text entries", hasAll(js, [
   "project.clips = project.clips.filter", "project.texts = project.texts.filter",
   'typeof clip === "object" && !Array.isArray(clip)', 'typeof text === "object" && !Array.isArray(text)',
 ]));
+ok("deleted media leaves an editable detached look", hasAll(js, [
+  "function normalizeDetachedLook", "project.detachedLooks =", "state.project.detachedLooks.push({",
+  'data-look-id=', 'data-action="attach-look"', "function attachLook", "state.project.detachedLooks.filter",
+]));
 ok("renderer timing uses sanitized clips", hasAll(renderer, [
   "const timeline = { ...project, clips }", "projectDuration(timeline)", "timelineVisualDuration(timeline)",
   "visualJoin(timeline,", "visualStart(timeline,", "apad=whole_dur=",
@@ -163,6 +169,13 @@ ok("renderer timing uses sanitized clips", hasAll(renderer, [
 ok("saved canvas dimensions are normalized", hasAll(js, [
   'project.width = clamp(project.width || 1280, 320, 3840, 1280)', 'project.height = clamp(project.height || 720, 180, 2160, 720)',
 ]) && hasAll(renderer, ["const projectWidth = clamp(project.width || 1280, 320, 3840, 1280)", "const ratio = projectWidth / projectHeight"]));
+ok("saved ratio labels follow authoritative canvas dimensions", js.includes('project.ratio = Object.entries(RATIOS).find'));
+const exportBody = js.match(/async function runExport\(\) \{([\s\S]*?)\n  \}/)?.[1] || "";
+ok("export uses a clone and never changes the project ratio", hasAll(exportBody, [
+  "const project = clone(state.project)", "project.ratio = ratio", "project.width, project.height] = RATIOS[ratio]",
+]) && !exportBody.includes("setRatio(") && !exportBody.includes("state.project.ratio ="));
+ok("custom canvases remain selected for export", html.includes('<option value="CUSTOM">')
+  && js.includes('state.project.ratio in RATIOS ? state.project.ratio : "CUSTOM"'));
 ok("preview dimensions stay even and preserve every ratio", renderer.includes("Math.max(2, Math.round(width / ratio / 2) * 2)"));
 ok("custom shader previews use a lighter proxy", hasAll(renderer, [
   "const customTransition = visualClips.slice(0, -1).some", "const previewWidth = customTransition ? 480 : 960;",
