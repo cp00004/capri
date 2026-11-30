@@ -1,0 +1,14 @@
+Capri Cut licensed preset pack
+
+LUTs: calido.cube, frio.cube, cine.cube
+Source: https://github.com/Dathinel/rodaje-filtros
+Generator: generar.ps1 (33^3 sampling, formulas reproduced locally)
+License: CC0 1.0 Universal. See LICENSE-rodaje-filtros.txt.
+
+Transitions: glcube, gldoorway, glpagecurl
+Source: https://github.com/scriptituk/xfade-easing
+Recipe file: expr/eased-transitions-yuv420p-script.txt
+Upstream shaders: https://github.com/gl-transitions/gl-transitions
+License: MIT. See LICENSE-xfade-easing.txt and LICENSE-gl-transitions.txt.
+
+No CapCut-owned artwork, LUTs, templates, transitions, or other proprietary assets are included.

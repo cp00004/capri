@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=5.9.7" />
-<link rel="stylesheet" href="cut.css?v=5.9.7" />
+<link rel="stylesheet" href="styles.css?v=5.9.8" />
+<link rel="stylesheet" href="cut.css?v=5.9.8" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -986,12 +986,12 @@
         <p class="cut-hint">Reverse, volume, fades and finishing are available in the inspector. MP3 export extracts the finished mix.</p>
       </div>
       <div class="cut-tool-pane" data-cut-pane="effects">
-        <p class="cut-kicker">48 ORIGINAL LOOKS</p>
+        <p class="cut-kicker">51 LOOKS & LUT FILTERS</p>
         <input class="cut-preset-search" type="search" data-preset-search placeholder="Search effects" aria-label="Search effects" />
         <div id="cutEffectsGrid" class="cut-preset-grid effects"></div>
       </div>
       <div class="cut-tool-pane" data-cut-pane="transitions">
-        <p class="cut-kicker">60 CUTS & TRANSITIONS</p>
+        <p class="cut-kicker">63 CUTS & TRANSITIONS</p>
         <input class="cut-preset-search" type="search" data-preset-search placeholder="Search transitions" aria-label="Search transitions" />
         <div id="cutTransitionsGrid" class="cut-preset-grid effects"></div>
       </div>
@@ -1010,7 +1010,7 @@
           <div id="cutActiveLook" class="cut-active-look hidden" aria-label="Active video look">
             <span class="cut-active-look-icon" aria-hidden="true">✦</span>
             <b id="cutActiveLookName">CLEAN</b>
-            <label class="cut-look-strength"><span>SIZE</span><input id="cutLookAmount" type="range" min="0" max="100" step="1" value="100" aria-label="Look size" /></label>
+            <label class="cut-look-strength"><span>STRENGTH</span><input id="cutLookAmount" type="range" min="0" max="100" step="1" value="100" aria-label="Look strength" /></label>
             <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
           </div>
           <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
@@ -1186,12 +1186,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=5.9.7"></script>
-<script src="stt-cache.js?v=5.9.7"></script>
-<script src="toon.js?v=5.9.7"></script>
-<script src="zdf.js?v=5.9.7"></script>
-<script src="dev.js?v=5.9.7"></script>
-<script src="cut.js?v=5.9.7"></script>
-<script src="app.js?v=5.9.7"></script>
+<script src="clip-math.js?v=5.9.8"></script>
+<script src="stt-cache.js?v=5.9.8"></script>
+<script src="toon.js?v=5.9.8"></script>
+<script src="zdf.js?v=5.9.8"></script>
+<script src="dev.js?v=5.9.8"></script>
+<script src="cut.js?v=5.9.8"></script>
+<script src="app.js?v=5.9.8"></script>
 </body>
 </html>

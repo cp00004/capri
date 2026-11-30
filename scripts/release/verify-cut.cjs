@@ -110,10 +110,68 @@ ok("active look size updates the project and undo snapshot", hasAll(js, [
 ]));
 ok("editor shortcuts do not reach the app microphone handler", js.includes('event.stopPropagation(); togglePlay()')
   && js.includes('event.stopPropagation(); deleteSelected()'));
-ok("renderer blends partial-strength looks", hasAll(renderer, [
-  "function pushLook", "clean.effectAmount = clamp(clean.effectAmount, 0, 1, 1)",
-  "split=2[lookbase", "blend=all_expr=", "pushLook(filters,",
+ok("renderer composites timed and transformed looks", hasAll(renderer, [
+  "function pushLook", "function effectRange", "clean.effectAmount = clamp(clean.effectAmount, 0, 1, 1)",
+  "split=2[lookbase", "format=yuva420p", "colorchannelmixer=aa=", "overlay=x=", "enable='between(t,",
+  "scale=${width}:${height}", "pushLook(filters,",
+]) && !renderer.includes("blend=all_expr="));
+ok("manual adjustments remain independent of preset strength", hasAll(renderer, [
+  "function adjustmentChain", "[lookmerged${id}]${adjustments || \"null\"}${output}",
 ]));
+ok("effect settings normalize geometry, motion, and range", hasAll(js, [
+  "const EFFECT_SETTING_DEFAULTS", "function normalizeEffectSettings", "clip.effectSettings = normalizeEffectSettings(clip)",
+  'prop === "effectStart"', 'prop === "effectDuration"', "EFFECT_SETTING_PROPS.has(prop)",
+]));
+ok("background controls expose mode, colour, blur, dim, zoom, drift, and speed", hasAll(js, [
+  "const BACKGROUND_PROPS", "const backgroundControls", 'data-prop="${prop}"', "backgroundMode", "backgroundColor",
+  "backgroundBlur", "backgroundDim", "backgroundZoom", "backgroundDrift", "backgroundSpeed",
+]) && hasAll(renderer, ["function backgroundConfig", 'background.mode === "solid"', 'background.mode === "mirror"', "boxblur="]));
+ok("background cover scaling uses canvas dimensions", renderer.includes("force_original_aspect_ratio=increase:force_divisible_by=2")
+  && renderer.includes("ceil(${width}*${zoom}/2)*2"));
+ok("effect ranges have pointer and keyboard resize handles", hasAll(js, [
+  'data-look-handle="start"', 'data-look-handle="end"', "const resizeRangeAt", "const finishRangeDrag",
+  'document.body.classList.add("cut-range-dragging")', 'addEventListener("pointercancel"', 'addEventListener("keydown"',
+]) && hasAll(css, ["body.cut-range-dragging", ".cut-look-handle.start", ".cut-look-handle.end"]));
+ok("transition ranges use shared contextual bounds in editor and renderer", hasAll(js, [
+  "function transitionBounds", "function clipTransitionBounds", "clip.transition?.start", "const resizeRangeAt", 'data-${type}-handle="${edge}"',
+  "transitionBounds(prev, clipDuration(prev), clipDuration(clip)).start", "end - bounds.maxDuration", "start + bounds.maxDuration",
+]) && hasAll(renderer, [
+  "function transitionBounds", "transitionBounds(prev, clipDuration(prev), clipDuration(next))",
+  "tpad=stop_mode=clone:stop_duration=", "transition=custom:expr=", "visualJoin(timeline,", "fadeOut: -bounds.start",
+]));
+ok("transition marker width follows duration", js.includes("Math.max(14, duration * PX_PER_SECOND)")
+  && !/\.cut-transition-marker\s*\{[^}]*margin-left:\s*-/s.test(css));
+ok("split preserves every intersecting look range", hasAll(js, [
+  "const lookEnd = look.start + look.duration", 'if (look.start >= relative || lookEnd <= relative)',
+  'if (lookEnd <= relative) right.effect = "none"', 'right.effectSettings = { ...look, start, duration:',
+]));
+const splitBody = js.match(/function splitSelected\(\) \{([\s\S]*?)\n  \}/)?.[1] || "";
+ok("split removes fades from the new hard boundary", (splitBody.match(/item\.fadeOut = 0;/g) || []).length === 2
+  && (splitBody.match(/right\.fadeIn = 0;/g) || []).length === 2);
+ok("project loading drops malformed clip and text entries", hasAll(js, [
+  "project.clips = project.clips.filter", "project.texts = project.texts.filter",
+  'typeof clip === "object" && !Array.isArray(clip)', 'typeof text === "object" && !Array.isArray(text)',
+]));
+ok("renderer timing uses sanitized clips", hasAll(renderer, [
+  "const timeline = { ...project, clips }", "projectDuration(timeline)", "timelineVisualDuration(timeline)",
+  "visualJoin(timeline,", "visualStart(timeline,", "apad=whole_dur=",
+]));
+ok("saved canvas dimensions are normalized", hasAll(js, [
+  'project.width = clamp(project.width || 1280, 320, 3840, 1280)', 'project.height = clamp(project.height || 720, 180, 2160, 720)',
+]) && hasAll(renderer, ["const projectWidth = clamp(project.width || 1280, 320, 3840, 1280)", "const ratio = projectWidth / projectHeight"]));
+ok("preview dimensions stay even and preserve every ratio", renderer.includes("Math.max(2, Math.round(width / ratio / 2) * 2)"));
+ok("catalogue headings and strength labels are current", hasAll(html, [
+  "51 LOOKS & LUT FILTERS", "63 CUTS & TRANSITIONS", "<span>STRENGTH</span>", 'aria-label="Look strength"',
+]));
+ok("licensed LUT assets and notices are packaged", ["calido.cube", "frio.cube", "cine.cube"].every((file) => {
+  const asset = path.join(appRoot, "lib", "presets", "luts", file);
+  return fs.existsSync(asset) && read(asset).includes("LUT_3D_SIZE");
+}) && ["LICENSE-rodaje-filtros.txt", "LICENSE-xfade-easing.txt", "LICENSE-gl-transitions.txt", "SOURCES.txt"].every((file) => {
+  const asset = path.join(appRoot, "lib", "presets", file);
+  return fs.existsSync(asset) && fs.statSync(asset).size > 100;
+}));
+ok("Windows packaging includes local preset assets", ["luts/cine.cube", "transitions/custom-transitions.cjs"].every((file) =>
+  fs.existsSync(path.join(appRoot, "lib", "presets", file))));
 
 const catalog = (name) => {
   const match = js.match(new RegExp(`const ${name} = ([\\s\\S]*?);\\n`));
@@ -139,5 +197,10 @@ if (backend) {
   compare("audio effect", audioEffects, backend.AUDIO_EFFECT_CHAINS);
 }
 
+if (!process.argv[2]) ok("served root editor matches public sources", ["index.html", "cut.js", "cut.css"].every((file) => {
+  const publicFile = path.join(appRoot, "public", file);
+  const rootFile = path.join(appRoot, file);
+  return fs.existsSync(rootFile) && fs.readFileSync(rootFile).equals(fs.readFileSync(publicFile));
+}));
 console.log(failures === 0 ? "\nALL CAPRI CUT CHECKS PASSED" : `\n${failures} CAPRI CUT CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
