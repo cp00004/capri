@@ -22,6 +22,7 @@ dist-electron/
 shots/
 
 dist-electron/
+dist-electron-next/
 
 
 electron-dist-clean/

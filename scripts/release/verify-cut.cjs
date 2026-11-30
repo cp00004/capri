@@ -76,6 +76,10 @@ ok("playhead uses an animation-frame ticker", hasAll(js, [
   "let playheadFrame = 0", "const syncPlayheadTicker", "playheadFrame = requestAnimationFrame(tick)",
   'addEventListener("play", syncPlayheadTicker)',
 ]));
+ok("preview renders are serialized", hasAll(js, [
+  "previewRunning: false", "previewPending: false", "if (state.previewRunning)",
+  "state.previewPending = true", "state.previewRunning = false",
+]));
 ok("scrubbing suppresses selection and captures the pointer", hasAll(js, [
   'document.body.classList.add("cut-scrubbing")',
   'setPointerCapture(event.pointerId)', "releasePointerCapture(pointerId)",
@@ -160,17 +164,21 @@ ok("saved canvas dimensions are normalized", hasAll(js, [
   'project.width = clamp(project.width || 1280, 320, 3840, 1280)', 'project.height = clamp(project.height || 720, 180, 2160, 720)',
 ]) && hasAll(renderer, ["const projectWidth = clamp(project.width || 1280, 320, 3840, 1280)", "const ratio = projectWidth / projectHeight"]));
 ok("preview dimensions stay even and preserve every ratio", renderer.includes("Math.max(2, Math.round(width / ratio / 2) * 2)"));
-ok("catalogue headings and strength labels are current", hasAll(html, [
-  "51 LOOKS & LUT FILTERS", "63 CUTS & TRANSITIONS", "<span>STRENGTH</span>", 'aria-label="Look strength"',
+ok("custom shader previews use a lighter proxy", hasAll(renderer, [
+  "const customTransition = visualClips.slice(0, -1).some", "const previewWidth = customTransition ? 480 : 960;",
+  "const fps = preview ? (customTransition ? 12 : 30) : 30;",
 ]));
-ok("licensed LUT assets and notices are packaged", ["calido.cube", "frio.cube", "cine.cube"].every((file) => {
+ok("catalogue headings and strength labels are current", hasAll(html, [
+  "57 LOOKS & LUT FILTERS", "66 CUTS & TRANSITIONS", "<span>STRENGTH</span>", 'aria-label="Look strength"',
+]));
+ok("licensed LUT assets and notices are packaged", ["calido.cube", "frio.cube", "cine.cube", "dcinelike.cube", "normal-base.cube", "normal-skin.cube", "amber-haze.cube", "caramel-plum.cube", "polaroid-mint.cube"].every((file) => {
   const asset = path.join(appRoot, "lib", "presets", "luts", file);
   return fs.existsSync(asset) && read(asset).includes("LUT_3D_SIZE");
-}) && ["LICENSE-rodaje-filtros.txt", "LICENSE-xfade-easing.txt", "LICENSE-gl-transitions.txt", "SOURCES.txt"].every((file) => {
+}) && ["LICENSE-rodaje-filtros.txt", "LICENSE-xfade-easing.txt", "LICENSE-gl-transitions.txt", "LICENSE-ircgraphic-cc0.txt", "LICENSE-striped-purple.txt", "LICENSE-wallmgr.txt", "SOURCES.txt"].every((file) => {
   const asset = path.join(appRoot, "lib", "presets", file);
   return fs.existsSync(asset) && fs.statSync(asset).size > 100;
 }));
-ok("Windows packaging includes local preset assets", ["luts/cine.cube", "transitions/custom-transitions.cjs"].every((file) =>
+ok("Windows packaging includes local preset assets", ["luts/cine.cube", "luts/dcinelike.cube", "luts/amber-haze.cube", "transitions/custom-transitions.cjs", "transitions/shaders/pixelate.frag", "transitions/shaders/slide.frag", "transitions/shaders/glitch.frag"].every((file) =>
   fs.existsSync(path.join(appRoot, "lib", "presets", file))));
 
 const catalog = (name) => {
@@ -195,6 +203,18 @@ if (backend) {
   compare("effect", effects, backend.EFFECT_CHAINS);
   compare("transition", transitions, backend.TRANSITIONS);
   compare("audio effect", audioEffects, backend.AUDIO_EFFECT_CHAINS);
+  const server = read(path.join(appRoot, "server.js"));
+  const allowlist = (name) => {
+    const body = server.match(new RegExp(`const ${name} = new Set\\(\\[([^\\]]+)\\]\\)`))?.[1] || "";
+    return new Set([...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]));
+  };
+  const suggestedEffects = allowlist("CUT_EFFECTS");
+  const suggestedTransitions = allowlist("CUT_TRANSITIONS");
+  const missingSuggestions = [
+    ...effects.filter((item) => !suggestedEffects.has(item.id)).map((item) => `effect:${item.id}`),
+    ...transitions.filter((item) => !suggestedTransitions.has(item.id)).map((item) => `transition:${item.id}`),
+  ];
+  ok("AI suggestion allowlists include every preset", missingSuggestions.length === 0, missingSuggestions.join(",") || "none");
 }
 
 if (!process.argv[2]) ok("served root editor matches public sources", ["index.html", "cut.js", "cut.css"].every((file) => {

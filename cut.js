@@ -62,6 +62,12 @@
     { id: "calido", label: "Cálido LUT", swatch: "linear-gradient(135deg,#5b2418,#ffc56e)" },
     { id: "frio", label: "Frío LUT", swatch: "linear-gradient(135deg,#102c55,#9be8ff)" },
     { id: "cine", label: "Cine LUT", swatch: "linear-gradient(135deg,#152433,#d9b77c)" },
+    { id: "dcinelike", label: "D-Cinelike", swatch: "linear-gradient(135deg,#12333b,#e3b56f)" },
+    { id: "normalbase", label: "Normal Base", swatch: "linear-gradient(135deg,#303943,#c9d2ce)" },
+    { id: "normalskin", label: "Normal Skin", swatch: "linear-gradient(135deg,#51382f,#f1c7a5)" },
+    { id: "amberhaze", label: "Amber Haze", swatch: "linear-gradient(135deg,#6d3217,#ffd18a)" },
+    { id: "caramelplum", label: "Caramel Plum", swatch: "linear-gradient(135deg,#4a2347,#d98b68)" },
+    { id: "polarmint", label: "Mint Cream", swatch: "linear-gradient(135deg,#31665c,#d7f1cf)" },
   ];
   const EFFECT_IDS = new Set(EFFECTS.map((item) => item.id));
   const FILTERS = EFFECTS.filter((item) => !["glitch", "pixel", "poster", "sketch", "scanlines", "vhs", "chroma", "silhouette", "thermal", "nightvision"].includes(item.id));
@@ -75,6 +81,7 @@
     slice: "linear-gradient(135deg,#432111,#ffc56e)",
     wind: "linear-gradient(135deg,#18354e,#8dd7ff)",
     zoom: "linear-gradient(135deg,#4a1838,#ff6ea9)",
+    digital: "linear-gradient(135deg,#17233d,#66f0ff)",
   };
   const TRANSITIONS = [
     ["cut", "Hard Cut", "basic"], ["crossfade", "Crossfade", "basic"], ["fade", "Classic Fade", "basic"], ["dissolve", "Dissolve", "basic"],
@@ -87,6 +94,7 @@
     ["hlwind", "Horizontal Low Wind", "wind"], ["hrwind", "Horizontal High Wind", "wind"], ["vuwind", "Vertical Up Wind", "wind"], ["vdwind", "Vertical Down Wind", "wind"],
     ["zoomin", "Zoom In", "zoom"], ["distance", "Distance", "zoom"], ["radial", "Radial", "zoom"], ["squeezeh", "Squeeze Horizontal", "zoom"], ["squeezev", "Squeeze Vertical", "zoom"], ["pixelize", "Pixelize", "zoom"], ["hblur", "Horizontal Blur", "zoom"],
     ["glcube", "3D Cube", "shape"], ["gldoorway", "Doorway", "shape"], ["glpagecurl", "Page Curl", "shape"],
+    ["pixelpulse", "Pixel Pulse", "digital"], ["motionslide", "Motion Slide", "digital"], ["signalglitch", "Signal Glitch", "digital"],
   ].map(([id, label, group]) => ({ id, label, group, swatch: TRANSITION_TONES[group] }));
   const TRANSITION_IDS = new Set(TRANSITIONS.map((item) => item.id));
   const TEXT_ANIMATIONS = ["none", "fade", "rise", "pop", "slide", "typewriter", "blur", "bounce", "spin", "pulse", "wipe", "shake", "zoom"];
@@ -174,6 +182,8 @@
     previewUrl: "",
     previewToken: 0,
     previewTimer: 0,
+    previewRunning: false,
+    previewPending: false,
     exportFormat: "mp4",
     exportResult: null,
     outputDir: "",
@@ -353,6 +363,7 @@
   function clearPreview() {
     clearTimeout(state.previewTimer);
     state.previewTimer = 0;
+    state.previewPending = false;
     state.previewToken += 1;
     $("cutPreview").pause();
     $("cutPreview").removeAttribute("src");
@@ -724,6 +735,11 @@
   async function renderPreview() {
     if (!visualClips().length && !audioClips().length) return;
     if (!window.capriCut?.preview) return;
+    if (state.previewRunning) {
+      state.previewPending = true;
+      return;
+    }
+    state.previewRunning = true;
     const token = ++state.previewToken;
     $("cutRenderState").classList.remove("hidden");
     try {
@@ -741,7 +757,12 @@
     } catch (err) {
       if (token === state.previewToken) $("cutAnalysisText").textContent = `Preview needs a fix: ${err?.message || err}`;
     } finally {
+      state.previewRunning = false;
       if (token === state.previewToken) $("cutRenderState").classList.add("hidden");
+      if (state.previewPending) {
+        state.previewPending = false;
+        schedulePreview();
+      }
     }
   }
 

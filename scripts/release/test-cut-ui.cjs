@@ -162,7 +162,7 @@ function connect(wsUrl) {
     filters: [...document.querySelectorAll('[data-filter]')].map(el => el.dataset.filter),
     transitions: [...document.querySelectorAll('[data-transition]')].map(el => el.dataset.transition),
   }))()`);
-  check("catalogue counts are complete", catalog.effects.length === 51 && catalog.filters.length === 41 && catalog.transitions.length === 63,
+  check("catalogue counts are complete", catalog.effects.length === 57 && catalog.filters.length === 47 && catalog.transitions.length === 66,
     `${catalog.effects.length} effects, ${catalog.filters.length} filters, ${catalog.transitions.length} transitions`);
 
   const sweep = async (attribute, field) => {
@@ -187,12 +187,41 @@ function connect(wsUrl) {
   await sweep("filter", "effect");
   await sweep("transition", "transition.style");
 
+  await click('[data-cut-tool="text"]', "Text tool");
+  await click('[data-text-preset="title"]', "Title text preset");
+  await waitFor("!!document.querySelector('#cutInspectorBody textarea[data-prop=\"text\"]')", "text inspector");
+  const previewBeforeText = await evaluate("document.querySelector('#cutPreview').src");
+  await evaluate(`(() => {
+    const input = document.querySelector('#cutInspectorBody textarea[data-prop="text"]');
+    input.focus(); input.select(); return true;
+  })()`);
+  await c.send("Input.insertText", { text: "HELLO, CAPRI" });
+  await evaluate(`document.querySelector('#cutInspectorBody textarea[data-prop="text"]').blur()`);
+  await waitFor(`(() => {
+    const saved = JSON.parse(localStorage.getItem('capri-cut-project-v1:${PROJECT_ID}'));
+    const preview = document.querySelector('#cutPreview');
+    return saved.texts?.length === 1 && saved.texts[0].text === 'HELLO, CAPRI'
+      && preview.src.startsWith('data:video') && preview.src !== ${JSON.stringify(previewBeforeText)}
+      && document.querySelector('#cutRenderState').classList.contains('hidden');
+  })()`, "entered text preview", 60000);
+  const enteredText = await project();
+  const timelineText = await evaluate("document.querySelector('.cut-clip[data-text-id] .cut-clip-name')?.textContent || ''");
+  check("typed wording persists, appears on the timeline, and renders a packaged preview",
+    enteredText.texts?.[0]?.text === "HELLO, CAPRI" && timelineText === "HELLO, CAPRI");
+
+  await click('.cut-clip[data-clip-id="clip-ui-0"]', "clip for online presets");
   await click('[data-cut-tool="effects"]', "Effects tool");
   await click('[data-effect="cine"]', "Cine LUT");
   await click('[data-cut-tool="transitions"]', "Transitions tool");
   await click('[data-transition="glcube"]', "3D Cube transition");
   let clip = await firstClip();
   check("licensed online presets apply", clip.effect === "cine" && clip.transition.style === "glcube");
+  await click('[data-cut-tool="effects"]', "Effects tool");
+  await click('[data-effect="amberhaze"]', "Amber Haze LUT");
+  await click('[data-cut-tool="transitions"]', "Transitions tool");
+  await click('[data-transition="signalglitch"]', "Signal Glitch transition");
+  clip = await firstClip();
+  check("new online LUT and shader transition apply", clip.effect === "amberhaze" && clip.transition.style === "signalglitch");
 
   const lookBefore = clip.effectSettings.duration;
   await drag('[data-look-clip-id="clip-ui-0"] [data-look-handle="end"]', -52, 0, "look end handle");
@@ -225,7 +254,7 @@ function connect(wsUrl) {
     return { visible: !bar.classList.contains('hidden'), name: document.querySelector('#cutActiveLookName').textContent,
       overPreview: a.top >= p.top && a.bottom <= p.bottom && a.left >= p.left && a.right <= p.right };
   })()`);
-  check("active look is named and positioned over the preview", activeLook.visible && /CINE/i.test(activeLook.name) && activeLook.overPreview,
+  check("active look is named and positioned over the preview", activeLook.visible && /AMBER HAZE/i.test(activeLook.name) && activeLook.overPreview,
     JSON.stringify(activeLook));
 
   const backgroundBefore = (await project()).background;

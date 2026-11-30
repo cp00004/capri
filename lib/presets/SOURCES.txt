@@ -11,4 +11,23 @@ Recipe file: expr/eased-transitions-yuv420p-script.txt
 Upstream shaders: https://github.com/gl-transitions/gl-transitions
 License: MIT. See LICENSE-xfade-easing.txt and LICENSE-gl-transitions.txt.
 
+Additional LUTs: dcinelike.cube, normal-base.cube, normal-skin.cube
+Source: https://github.com/IRCGraphic/D-Cinelike-and-Normal-Blockbuster-LUTs
+Pinned revision: 1e210c0ee822fb85ca2e4c570d27be2f60539e13
+License: CC0 1.0 Universal. See LICENSE-ircgraphic-cc0.txt.
+Files are distributed unchanged. These are creative looks for the named camera profiles, not calibrated log/HDR transforms.
+
+Additional LUTs: amber-haze.cube, caramel-plum.cube, polaroid-mint.cube
+Source: https://github.com/stripedpurple/color-grading-luts
+Pinned revision: 9757e8b5147693cab49c3fd674bf23dbe28d6c8e
+License: MIT. See LICENSE-striped-purple.txt.
+Files are distributed unchanged, including their original copyright headers.
+
+Additional transitions: pixelpulse, motionslide, signalglitch
+Source: https://github.com/simeulinuxkaliaiwr/wallmgr
+Pinned revision: 9a715c318137156882f399084928c41587b06ed6
+Original shaders: shaders/pixelate.frag, shaders/slide.frag, shaders/glitch.frag
+License: MIT. See LICENSE-wallmgr.txt.
+The shader algorithms are adapted to FFmpeg xfade custom expressions in transitions/custom-transitions.cjs. Transition progress is deterministic; shader time is mapped to progress.
+
 No CapCut-owned artwork, LUTs, templates, transitions, or other proprietary assets are included.

@@ -196,6 +196,70 @@ async function testTransitions() {
   await render("transition short clips use bounded duration", project([shortLeft, shortRight]), { preview: true }, 0.31);
 }
 
+async function testLicensedPresets() {
+  const clean = clip(landscape, "licensed-clean", 0.8);
+  const cleanResult = await render("licensed presets clean baseline", project([clean]), { preview: true }, 0.8, true);
+  if (!cleanResult) return;
+  try {
+    for (const [id, file] of Object.entries(backend.EFFECT_LUTS)) {
+      const item = clip(landscape, `licensed-lut-${id}`, 0.8);
+      item.effect = id;
+      const rendered = await render(`licensed LUT ${id}`, project([item]), { preview: true }, 0.8, true);
+      if (!rendered) continue;
+      try {
+        if (!fs.existsSync(path.join(rendered.dir, file))) throw new Error(`LUT ${file} was not staged for rendering`);
+        const difference = await frameDifference(rendered.path, cleanResult.path, 0.4);
+        if (difference < 0.15) throw new Error(`LUT did not change pixels (MAD=${difference.toFixed(3)})`);
+        passed += 1;
+        console.log(`PASS  licensed LUT ${id} changes rendered pixels (MAD=${difference.toFixed(2)})`);
+      } catch (err) {
+        failures.push(`licensed LUT ${id}: ${err.message}`);
+        console.log(`FAIL  licensed LUT ${id} regression`);
+      } finally {
+        fs.rmSync(rendered.dir, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    fs.rmSync(cleanResult.dir, { recursive: true, force: true });
+  }
+
+  const background = { mode: "solid", color: "#05070a", blur: 0, dim: 0, zoom: 1, drift: 0, speed: 1 };
+  const outgoingItem = clip(landscape, "licensed-transition-outgoing", 0.8);
+  const incomingItem = clip(portrait, "licensed-transition-incoming", 0.8);
+  outgoingItem.fit = "cover";
+  incomingItem.fit = "cover";
+  const outgoing = await render("licensed transitions outgoing baseline", project([outgoingItem], { background }), { preview: true }, 0.8, true);
+  const incoming = await render("licensed transitions incoming baseline", project([incomingItem], { background }), { preview: true }, 0.8, true);
+  if (!outgoing || !incoming) return;
+  try {
+    for (const id of Object.keys(backend.CUSTOM_TRANSITIONS)) {
+      const left = clip(landscape, `licensed-transition-${id}-left`, 0.8);
+      const right = clip(portrait, `licensed-transition-${id}-right`, 0.8);
+      left.fit = "cover";
+      right.fit = "cover";
+      left.transition = { style: id, duration: 0.4, start: -0.4 };
+      const rendered = await render(`licensed transition ${id}`, project([left, right], { background }), { preview: true }, 1.2, true);
+      if (!rendered) continue;
+      try {
+        const fromOutgoing = await frameDifference(rendered.path, outgoing.path, 0.6);
+        const fromIncoming = await frameDifference(rendered.path, incoming.path, 0.6, 0.2);
+        if (Math.max(fromOutgoing, fromIncoming) < 1) {
+          throw new Error(`Transition did not change pixels (outgoing MAD=${fromOutgoing.toFixed(2)}, incoming MAD=${fromIncoming.toFixed(2)})`);
+        }
+        passed += 1;
+        console.log(`PASS  licensed transition ${id} changes the blend (out=${fromOutgoing.toFixed(2)}, in=${fromIncoming.toFixed(2)})`);
+      } catch (err) {
+        failures.push(`licensed transition ${id}: ${err.message}`);
+        console.log(`FAIL  licensed transition ${id} regression`);
+      } finally {
+        fs.rmSync(rendered.dir, { recursive: true, force: true });
+      }
+    }
+  } finally {
+    for (const rendered of [outgoing, incoming]) fs.rmSync(rendered.dir, { recursive: true, force: true });
+  }
+}
+
 async function testBackgroundsAndRatios() {
   for (const backgroundMode of ["blur", "solid", "mirror"]) {
     const item = clip(portrait, `background-${backgroundMode}`);
@@ -235,6 +299,71 @@ async function testEdgeCases() {
   await render("malformed clip entries are ignored", project([null, valid]), { preview: true }, 0.8);
 }
 
+function dialogueText(ass) {
+  const line = ass.split(/\r?\n/).find((entry) => entry.startsWith("Dialogue:"));
+  if (!line) throw new Error("ASS dialogue is missing");
+  let rest = line.slice("Dialogue:".length).trim();
+  const fields = [];
+  for (let index = 0; index < 9; index += 1) {
+    const comma = rest.indexOf(",");
+    if (comma < 0) throw new Error("ASS dialogue has fewer than 10 fields");
+    fields.push(rest.slice(0, comma));
+    rest = rest.slice(comma + 1);
+  }
+  return { fields, text: rest };
+}
+
+async function testText() {
+  const wording = "HELLO, CAPRI";
+  const item = clip(landscape, "text-caption", 0.8);
+  const value = project([item]);
+  value.texts = [{
+    id: "text-title", text: wording, start: 0, duration: 0.8, font: "Arial", size: 44, color: "#ffffff",
+    outlineColor: "#000000", outline: 2, shadow: 1, opacity: 1, backgroundAlpha: 0, bold: true, italic: false,
+    x: 0.5, y: 0.5, position: "middle", animation: "none",
+  }];
+  const captioned = await render("text caption preview", value, { preview: true }, 0.8, true);
+  const baseline = await render("text caption clean baseline", project([item]), { preview: true }, 0.8, true);
+  await render("text caption export", value, { preview: false, format: "mp4" }, 0.8);
+  if (captioned && baseline) {
+    try {
+      const ass = fs.readFileSync(path.join(captioned.dir, "captions.ass"), "utf8");
+      const dialogue = dialogueText(ass);
+      if (dialogue.fields[8] !== "" || !dialogue.text.startsWith("{\\pos(") || !dialogue.text.endsWith(`}${wording}`)) {
+        throw new Error(`ASS text field is malformed: ${dialogue.text}`);
+      }
+      const difference = await frameDifference(captioned.path, baseline.path, 0.4);
+      if (difference < 1) throw new Error(`Caption did not change the rendered frame (MAD=${difference.toFixed(2)})`);
+      passed += 1;
+      console.log(`PASS  entered wording renders in the ASS Text field and changes pixels (MAD=${difference.toFixed(2)})`);
+    } catch (err) {
+      failures.push(`text caption regression: ${err.message}`);
+      console.log("FAIL  text caption regression");
+    } finally {
+      for (const rendered of [captioned, baseline]) {
+        if (rendered?.dir) fs.rmSync(rendered.dir, { recursive: true, force: true });
+      }
+    }
+  }
+  for (const animation of ["none", "fade", "rise", "pop", "slide", "typewriter", "blur", "bounce", "spin", "pulse", "wipe", "shake", "zoom"]) {
+    const animated = JSON.parse(JSON.stringify(value));
+    animated.texts[0].animation = animation;
+    const rendered = await render(`text animation ${animation}`, animated, { preview: true }, 0.8, true);
+    if (!rendered) continue;
+    try {
+      const ass = fs.readFileSync(path.join(rendered.dir, "captions.ass"), "utf8");
+      if (!dialogueText(ass).text.endsWith(`}${wording}`)) throw new Error("Animation tags replaced the entered wording");
+      passed += 1;
+      console.log(`PASS  text animation ${animation} preserves the entered wording`);
+    } catch (err) {
+      failures.push(`text animation ${animation}: ${err.message}`);
+      console.log(`FAIL  text animation ${animation}`);
+    } finally {
+      fs.rmSync(rendered.dir, { recursive: true, force: true });
+    }
+  }
+}
+
 async function testAudio() {
   for (const id of Object.keys(backend.AUDIO_EFFECT_CHAINS)) {
     const item = clip(landscape, `audio-${id}`, 0.5);
@@ -249,8 +378,10 @@ async function testAudio() {
     await run(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=180x320:rate=30", "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000", "-t", "1.2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", portrait]);
     if (mode === "all" || mode === "effects") await testEffects();
     if (mode === "all" || mode === "transitions") await testTransitions();
+    if (mode === "all" || mode === "licensed") await testLicensedPresets();
     if (mode === "all" || mode === "backgrounds") await testBackgroundsAndRatios();
     if (mode === "all" || mode === "edge") await testEdgeCases();
+    if (mode === "all" || mode === "text") await testText();
     if (mode === "all" || mode === "audio") await testAudio();
   } catch (err) {
     failures.push(`harness: ${err?.stack || err}`);
