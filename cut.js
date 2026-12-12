@@ -113,7 +113,8 @@
     { id: "radio", label: "Radio Voice" }, { id: "echo", label: "Echo" }, { id: "reverb", label: "Reverb" }, { id: "compress", label: "Compress" },
     { id: "normalize", label: "Normalize" }, { id: "mute", label: "Mute Clip" }, { id: "restore", label: "Restore" },
   ];
-  const PX_PER_SECOND = 26;
+  let PX_PER_SECOND = 26;
+  let snapEnabled = true;
   const STORAGE_KEY = "capri-cut-project-v1";
   const PROJECT_INDEX_KEY = "capri-cut-projects-v1";
   const LAYOUT_STORAGE_KEY = "capri-cut-panel-layout-v1";
@@ -704,11 +705,12 @@
     $("cutPlayhead").setAttribute("aria-valuetext", `${formatTime(state.playhead)} of ${formatTime(duration)}`);
     const hasPreview = Boolean($("cutPreview").src);
     const playing = hasPreview && !$("cutPreview").paused && !$("cutPreview").ended;
-    const toggle = $("cutPlayToggle");
-    toggle.textContent = playing ? "❚❚" : "▶︎";
-    toggle.classList.toggle("active", playing);
-    toggle.setAttribute("aria-pressed", String(playing));
-    toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
+    document.querySelectorAll("[data-playback]").forEach((toggle) => {
+      toggle.textContent = playing ? "❚❚" : "▶︎";
+      toggle.classList.toggle("active", playing);
+      toggle.setAttribute("aria-pressed", String(playing));
+      toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
+    });
   }
 
   function visualAt(time) {
@@ -1586,7 +1588,19 @@
   let scrubResume = false;
   const seekFromTimeline = (event) => {
     const rect = $("cutTimelineInner").getBoundingClientRect();
-    seekTo((event.clientX - rect.left - 62) / PX_PER_SECOND);
+    let targetTime = (event.clientX - rect.left - 62) / PX_PER_SECOND;
+    if (snapEnabled) {
+      const snapSec = 8 / PX_PER_SECOND;
+      const edges = [0, projectDuration()];
+      visualClips().forEach((_, i) => {
+        const s = visualStart(i);
+        edges.push(s, s + clipDuration(visualClips()[i]));
+      });
+      for (const edge of edges) {
+        if (Math.abs(targetTime - edge) <= snapSec) { targetTime = edge; break; }
+      }
+    }
+    seekTo(targetTime);
   };
   const finishTimelineScrub = (event, resume = true) => {
     if (!timelineScrubbing || (event && Number.isFinite(event.pointerId) && event.pointerId !== scrubPointerId)) return;
@@ -2040,7 +2054,83 @@
     if (typing) return;
     if (event.code === "Space") { event.preventDefault(); event.stopPropagation(); togglePlay(); }
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); event.stopPropagation(); deleteSelected(); }
+    if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") || (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "s")) {
+      event.preventDefault();
+      splitSelected();
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      duplicateSelected();
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      seekTo(state.playhead - (event.shiftKey ? 1 : 0.1));
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      seekTo(state.playhead + (event.shiftKey ? 1 : 0.1));
+    }
+    if (event.key === "Home") { event.preventDefault(); seekTo(0); }
+    if (event.key === "End") { event.preventDefault(); seekTo(projectDuration()); }
+    if (event.key === "=" || event.key === "+") { event.preventDefault(); setTimelineZoom(PX_PER_SECOND + 8); }
+    if (event.key === "-" || event.key === "_") { event.preventDefault(); setTimelineZoom(PX_PER_SECOND - 8); }
   });
+
+  function setTimelineZoom(next) {
+    PX_PER_SECOND = Math.round(clamp(next, 10, 120, 26));
+    const slider = $("cutZoom");
+    if (slider) slider.value = String(PX_PER_SECOND);
+    renderTimeline();
+    renderPlayhead();
+  }
+
+  $("cutJumpStart")?.addEventListener("click", () => seekTo(0));
+  $("cutJumpEnd")?.addEventListener("click", () => seekTo(projectDuration()));
+  $("cutStepBack")?.addEventListener("click", () => seekTo(state.playhead - 0.5));
+  $("cutStepFwd")?.addEventListener("click", () => seekTo(state.playhead + 0.5));
+  $("cutMuteToggle")?.addEventListener("click", () => {
+    const video = $("cutPreview");
+    if (!video) return;
+    video.muted = !video.muted;
+    $("cutMuteToggle").textContent = video.muted ? "🔇" : "🔊";
+    $("cutMuteToggle").classList.toggle("active", video.muted);
+  });
+  $("cutCoachToggle")?.addEventListener("click", () => {
+    const coach = $("cutCoach");
+    if (!coach) return;
+    const collapsed = coach.classList.toggle("collapsed");
+    $("cutCoachToggle").textContent = collapsed ? "▾" : "▴";
+    $("cutCoachToggle").setAttribute("aria-expanded", String(!collapsed));
+  });
+  $("cutAnalyse")?.addEventListener("click", () => {
+    const coach = $("cutCoach");
+    if (coach?.classList.contains("collapsed")) {
+      coach.classList.remove("collapsed");
+      if ($("cutCoachToggle")) {
+        $("cutCoachToggle").textContent = "▴";
+        $("cutCoachToggle").setAttribute("aria-expanded", "true");
+      }
+    }
+  });
+  $("cutSnapToggle")?.addEventListener("click", () => {
+    snapEnabled = !snapEnabled;
+    $("cutSnapToggle").classList.toggle("active", snapEnabled);
+    $("cutSnapToggle").setAttribute("aria-pressed", String(snapEnabled));
+  });
+  $("cutZoom")?.addEventListener("input", (event) => setTimelineZoom(Number(event.target.value)));
+  $("cutZoomOut")?.addEventListener("click", () => setTimelineZoom(PX_PER_SECOND - 8));
+  $("cutZoomIn")?.addEventListener("click", () => setTimelineZoom(PX_PER_SECOND + 8));
+  $("cutZoomFit")?.addEventListener("click", () => {
+    const scroller = $("cutTimelineInner")?.parentElement;
+    const dur = Math.max(4, projectDuration());
+    const avail = Math.max(240, (scroller?.clientWidth || 600) - 90);
+    setTimelineZoom(avail / dur);
+  });
+  $("cutTimelineInner")?.parentElement?.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    setTimelineZoom(PX_PER_SECOND + (event.deltaY < 0 ? 6 : -6));
+  }, { passive: false });
 
   window.CapriCut = { open, close };
 })();

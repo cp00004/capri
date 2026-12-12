@@ -4592,3 +4592,130 @@ html.is-electron .sheet.center { top: calc(50% + var(--chrome-h) / 2); }
 .toon-thumbs .dev-mini { align-self: flex-start; }
 @media (max-width: 760px) { .toon-thumbs { grid-template-columns: 1fr; } }
 
+/* ============================================================
+   ANDROID & MOBILE HUD REMODEL (Glass Depth + Neon Rim)
+   ============================================================ */
+.top,
+.console,
+.sheet,
+.idplate,
+.subtitle {
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
+
+.os-app {
+  background: linear-gradient(160deg, rgba(16, 28, 24, 0.86), rgba(7, 11, 14, 0.94));
+  border-color: rgba(140, 255, 200, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+.os-app:hover,
+.os-app:active {
+  border-color: var(--accent);
+  background: linear-gradient(160deg, rgba(24, 48, 39, 0.92), rgba(9, 15, 18, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 22px var(--accent-soft), 0 14px 30px rgba(0, 0, 0, 0.55);
+  transform: translateY(-1px);
+}
+.os-app-ico {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(61, 255, 158, 0.08);
+  border: 1px solid rgba(61, 255, 158, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 14px rgba(61, 255, 158, 0.12);
+}
+
+@media (max-width: 860px) {
+  .top {
+    background: linear-gradient(180deg, rgba(9, 14, 18, 0.94), rgba(6, 10, 14, 0.78));
+    border-bottom: 1px solid rgba(140, 255, 200, 0.12);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  }
+  .icon {
+    min-width: 40px;
+    min-height: 40px;
+    border-radius: 11px;
+    background: linear-gradient(165deg, rgba(18, 28, 26, 0.88), rgba(8, 12, 16, 0.94));
+    border: 1px solid rgba(140, 255, 200, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 16px rgba(0, 0, 0, 0.36);
+    transition: transform 0.14s var(--ease), border-color 0.18s, box-shadow 0.18s;
+  }
+  .icon:active {
+    transform: scale(0.95);
+    border-color: var(--accent);
+    box-shadow: 0 0 16px var(--accent-soft);
+  }
+
+  .idplate {
+    border-radius: 12px;
+    clip-path: none;
+    border: 1px solid rgba(140, 255, 200, 0.18);
+    background: linear-gradient(160deg, rgba(12, 22, 19, 0.84), rgba(6, 10, 14, 0.92));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 28px rgba(0, 0, 0, 0.48);
+  }
+
+  .subtitle {
+    border-radius: 12px;
+    border: 1px solid rgba(140, 255, 200, 0.16);
+    border-left: 3px solid var(--accent);
+    background: linear-gradient(160deg, rgba(12, 20, 19, 0.88), rgba(6, 9, 13, 0.94));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  .console {
+    width: min(100%, 400px);
+    border-radius: 20px;
+    clip-path: none;
+    border: 1px solid rgba(140, 255, 200, 0.2);
+    background: linear-gradient(170deg, rgba(14, 24, 21, 0.92), rgba(6, 9, 13, 0.97));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 18px 44px rgba(0, 0, 0, 0.65),
+      0 0 28px var(--accent-soft);
+    filter: none;
+  }
+
+  .console .mic {
+    width: 68px;
+    height: 68px;
+    border: 1.5px solid var(--accent);
+    background: radial-gradient(circle at 50% 35%, rgba(109, 255, 190, 0.28), rgba(7, 12, 14, 0.96) 72%);
+    box-shadow:
+      inset 0 0 0 4px rgba(6, 9, 12, 0.9),
+      inset 0 1px 10px rgba(255, 255, 255, 0.12),
+      0 0 26px var(--accent-soft),
+      0 10px 24px rgba(0, 0, 0, 0.55);
+  }
+  .console .mic:active { transform: scale(0.94); }
+
+  .sheet,
+  #downloadSidebar.sheet {
+    border-radius: 22px 22px 0 0;
+    clip-path: none;
+    border-top: 1px solid rgba(140, 255, 200, 0.28);
+    background: linear-gradient(180deg, rgba(13, 21, 19, 0.96), rgba(5, 8, 11, 0.99));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 -24px 64px rgba(0, 0, 0, 0.78),
+      0 -4px 28px var(--accent-soft);
+  }
+  .sheet-head::before {
+    top: 8px;
+    width: 46px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(140, 255, 200, 0.42);
+    opacity: 1;
+  }
+  .sheet-head { padding-top: 20px; }
+  .sheet-tab { min-height: 40px; }
+  .pill, .dev-btn, .chat-send {
+    min-height: 40px;
+    border-radius: 10px;
+  }
+}
+
+
