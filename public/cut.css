@@ -611,6 +611,99 @@ body.cut-range-dragging .cut-playhead, body.cut-range-dragging .cut-playhead::be
 }
 
 @media (max-width: 680px) {
-  .cut-transport { display: none; }
+  .cut-transport { display: inline-flex; }
   .cut-zoom-slider { width: 52px; }
 }
+
+/* ============================================================
+   VISUAL FILTER/EFFECT THUMBNAILS & CANVAS TRANSFORM BOX
+   ============================================================ */
+.cut-look {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 5px 8px;
+  text-align: left;
+  color: var(--cut-text);
+  background: var(--cut-panel-2);
+  box-shadow: none;
+}
+.cut-look i {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--swatch, linear-gradient(135deg, #27323f, #64748b));
+  overflow: hidden;
+  box-shadow: inset 0 -10px 14px rgba(0, 0, 0, 0.42);
+}
+.cut-look i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 72% 28%, rgba(255, 255, 255, 0.55) 0 14%, transparent 16%),
+    linear-gradient(160deg, transparent 48%, rgba(0, 0, 0, 0.48) 49% 100%);
+  pointer-events: none;
+}
+.cut-look i::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 42%;
+  clip-path: polygon(0 100%, 28% 22%, 56% 72%, 80% 10%, 100% 60%, 100% 100%);
+  background: rgba(12, 16, 22, 0.55);
+  pointer-events: none;
+}
+
+.cut-canvas-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.cut-canvas-overlay.hidden { display: none; }
+.cut-transform-box {
+  position: absolute;
+  border: 1.5px solid var(--cut-mint);
+  border-radius: 3px;
+  background: rgba(45, 212, 191, 0.04);
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.cut-transform-label {
+  position: absolute;
+  left: 0;
+  top: -20px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--cut-mint);
+  color: #04130f;
+  font: 600 9px "JetBrains Mono", monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cut-transform-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--cut-mint);
+  background: #ffffff;
+  pointer-events: auto;
+  touch-action: none;
+}
+.cut-transform-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
+.cut-transform-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
+.cut-transform-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.cut-transform-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+

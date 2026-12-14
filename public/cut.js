@@ -557,7 +557,7 @@
     });
     document.querySelectorAll("[data-text-style]").forEach((button) => {
       const style = button.dataset.textStyle;
-      const active = style === "bold" ? item?.bold : style === "italic" ? item?.italic : style === "shadow" ? num(item?.shadow) > 0 : style === "neon" ? num(item?.shadow) >= 6 : style === "outline" ? num(item?.outline) >= 4 : false;
+      const active = style === "bold" ? item?.bold : style === "italic" ? item?.italic : style === "shadow" ? num(item?.shadow) > 0 : style === "neon" ? num(item?.shadow) >= 6 : style === "outline" ? num(item?.outline) >= 4 : style === "nobg" ? num(item?.backgroundAlpha) === 0 : false;
       button.classList.toggle("active", Boolean(item && state.selected.kind === "text" && active));
     });
   }
@@ -658,8 +658,8 @@
       $("cutInspectorTitle").textContent = "TEXT";
       $("cutInspectorKind").textContent = String(item.animation || "none").toUpperCase();
       $("cutInspectorBody").innerHTML = `
-        <div class="cut-inspector-section">${field("WORDING", "text", item.text, "textarea", 'maxlength="500"')}<div class="cut-form-row">${field("FONT", "font", options(FONTS, item.font), "select")}${field("SIZE", "size", item.size, "number", 'min="12" max="160"')}</div><div class="cut-form-row">${field("COLOUR", "color", item.color, "color")}${field("OUTLINE", "outlineColor", item.outlineColor, "color")}</div><div class="cut-form-row"><label class="cut-preset${item.bold ? " active" : ""}"><input type="checkbox" data-prop="bold" ${item.bold ? "checked" : ""} /> BOLD</label><label class="cut-preset${item.italic ? " active" : ""}"><input type="checkbox" data-prop="italic" ${item.italic ? "checked" : ""} /> ITALIC</label></div></div>
-        <div class="cut-inspector-section"><p class="cut-kicker">TIMING & POSITION</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="600" step="0.1"')}</div><div class="cut-form-row">${field("POSITION", "position", options(["top", "middle", "bottom"], item.position), "select")}${field("ANIMATION", "animation", options(TEXT_ANIMATIONS, item.animation), "select")}</div>${range("OUTLINE", "outline", item.outline, 0, 10, 0.1)}${range("SHADOW", "shadow", item.shadow, 0, 10, 0.1)}${range("OPACITY", "opacity", item.opacity, 0, 1)}${range("BOX", "backgroundAlpha", item.backgroundAlpha, 0, 1)}</div>`;
+        <div class="cut-inspector-section">${field("WORDING", "text", item.text, "textarea", 'maxlength="500"')}<div class="cut-form-row">${field("FONT", "font", options(FONTS, item.font), "select")}${field("SIZE", "size", item.size, "number", 'min="12" max="160"')}</div><div class="cut-form-row">${field("COLOUR", "color", item.color, "color")}${field("OUTLINE", "outlineColor", item.outlineColor, "color")}</div><div class="cut-form-row"><label class="cut-preset${item.bold ? " active" : ""}"><input type="checkbox" data-prop="bold" ${item.bold ? "checked" : ""} /> BOLD</label><label class="cut-preset${item.italic ? " active" : ""}"><input type="checkbox" data-prop="italic" ${item.italic ? "checked" : ""} /> ITALIC</label></div><button class="cut-btn wide${num(item.backgroundAlpha) === 0 ? " accent" : " quiet"}" type="button" data-action="clear-text-bg">${num(item.backgroundAlpha) === 0 ? "NO BACKGROUND (ACTIVE)" : "REMOVE TEXT BACKGROUND"}</button></div>
+        <div class="cut-inspector-section"><p class="cut-kicker">TIMING & POSITION</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="600" step="0.1"')}</div><div class="cut-form-row">${field("POS X", "x", num(item.x, 0.5).toFixed(2), "number", 'min="0.05" max="0.95" step="0.01"')}${field("POS Y", "y", num(item.y, 0.5).toFixed(2), "number", 'min="0.05" max="0.95" step="0.01"')}</div><div class="cut-form-row">${field("ANCHOR", "position", options(["top", "middle", "bottom"], item.position), "select")}${field("ANIMATION", "animation", options(TEXT_ANIMATIONS, item.animation), "select")}</div>${range("OUTLINE", "outline", item.outline, 0, 10, 0.1)}${range("SHADOW", "shadow", item.shadow, 0, 10, 0.1)}${range("OPACITY", "opacity", item.opacity, 0, 1)}${range("BG OPACITY", "backgroundAlpha", item.backgroundAlpha, 0, 1)}</div>`;
       return;
     }
 
@@ -713,6 +713,7 @@
       toggle.setAttribute("aria-pressed", String(playing));
       toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
     });
+    renderCanvasOverlay();
   }
 
   function visualAt(time) {
@@ -748,22 +749,45 @@
     renderPlayhead();
   }
 
-  function spawnReaction(emoji) {
-    const layer = $("cutReactions");
-    while (layer.childElementCount > 20) layer.firstElementChild?.remove();
-    const node = document.createElement("span");
-    node.className = "cut-reaction";
-    node.textContent = emoji;
-    node.style.left = `${38 + Math.random() * 24}%`;
-    node.style.setProperty("--drift", `${-32 + Math.random() * 64}px`);
-    node.style.setProperty("--rot", `${-16 + Math.random() * 32}deg`);
-    node.style.setProperty("--reaction-time", `${1.55 + Math.random() * 0.5}s`);
-    layer.appendChild(node);
-    const cleanup = setTimeout(() => node.remove(), 2200);
-    node.addEventListener("animationend", () => {
-      clearTimeout(cleanup);
-      node.remove();
-    }, { once: true });
+  function renderCanvasOverlay() {
+    const overlay = $("cutCanvasOverlay");
+    const box = $("cutTransformBox");
+    const label = $("cutTransformLabel");
+    const video = $("cutPreview");
+    if (!overlay || !box || !video) return;
+    const item = selectedItem();
+    const w = video.clientWidth;
+    const h = video.clientHeight;
+    if (!item || item.kind === "audio" || state.selected?.kind === "look" || !w || !h) {
+      overlay.classList.add("hidden");
+      return;
+    }
+    if (state.selected.kind === "text") {
+      const cx = clamp(item.x ?? 0.5, 0.05, 0.95, 0.5);
+      const cy = clamp(item.y ?? (item.position === "top" ? 0.18 : item.position === "bottom" ? 0.82 : 0.5), 0.05, 0.95, 0.5);
+      const sizeRatio = clamp(item.size, 12, 160, 42) / Math.max(320, state.project.height || 720);
+      const bw = clamp(w * Math.max(0.24, Math.min(0.86, (String(item.text || "TEXT").length * sizeRatio * 0.85) + 0.12)), 76, w * 0.92);
+      const bh = clamp(h * Math.max(0.11, sizeRatio * 1.9), 34, h * 0.6);
+      box.style.left = `${clamp(cx * w - bw / 2, 2, Math.max(2, w - bw - 2))}px`;
+      box.style.top = `${clamp(cy * h - bh / 2, 2, Math.max(2, h - bh - 2))}px`;
+      box.style.width = `${bw}px`;
+      box.style.height = `${bh}px`;
+      if (label) label.textContent = `TEXT · ${Math.round(num(item.size, 42))}px`;
+      overlay.classList.remove("hidden");
+      return;
+    }
+    const settings = normalizeEffectSettings(item);
+    const scale = clamp(settings.scale, 0.25, 3, 1);
+    const bw = clamp(w * Math.min(0.96, scale * 0.72), 64, w - 4);
+    const bh = clamp(h * Math.min(0.96, scale * 0.72), 48, h - 4);
+    const cx = 0.5 + clamp(settings.x, -0.5, 0.5, 0);
+    const cy = 0.5 + clamp(settings.y, -0.5, 0.5, 0);
+    box.style.left = `${clamp(cx * w - bw / 2, 2, Math.max(2, w - bw - 2))}px`;
+    box.style.top = `${clamp(cy * h - bh / 2, 2, Math.max(2, h - bh - 2))}px`;
+    box.style.width = `${bw}px`;
+    box.style.height = `${bh}px`;
+    if (label) label.textContent = `${item.kind === "image" ? "IMAGE" : "VIDEO"} · ${Math.round(scale * 100)}%`;
+    overlay.classList.remove("hidden");
   }
 
   function updatePreviewEmpty() {
@@ -1131,6 +1155,7 @@
         item.animation = active ? "none" : "pulse";
       }
       if (style === "glitch") { item.font = "Cascadia Code"; item.animation = "shake"; item.shadow = 4; item.outline = 1; }
+      if (style === "nobg") item.backgroundAlpha = num(item.backgroundAlpha) === 0 ? 0.5 : 0;
     });
   }
 
@@ -1464,8 +1489,6 @@
   }
 
   screen.addEventListener("click", (event) => {
-    const reaction = event.target.closest("[data-reaction]");
-    if (reaction) { spawnReaction(reaction.dataset.reaction); return; }
     const tool = event.target.closest("[data-cut-tool]");
     if (tool) {
       document.querySelectorAll("[data-cut-tool]").forEach((el) => el.classList.toggle("active", el === tool));
@@ -1501,6 +1524,10 @@
     if (suggestion) applySuggestion(suggestion.closest("[data-suggestion-id]").dataset.suggestionId, suggestion.dataset.suggest);
     const action = event.target.closest("[data-action]");
     if (action?.dataset.action === "choose-output") chooseOutput();
+    if (action?.dataset.action === "clear-text-bg") {
+      const item = selectedItem();
+      if (item && state.selected?.kind === "text") commit(() => { item.backgroundAlpha = 0; });
+    }
     if (action?.dataset.action === "attach-look") {
       const target = action.closest("#cutInspectorBody").querySelector("[data-look-target]")?.value;
       if (state.selected?.kind === "look") attachLook(state.selected.id, target);
@@ -2137,6 +2164,91 @@
     event.preventDefault();
     setTimelineZoom(PX_PER_SECOND + (event.deltaY < 0 ? 6 : -6));
   }, { passive: false });
+
+  let canvasDrag = null;
+  $("cutTransformBox")?.addEventListener("pointerdown", (event) => {
+    const item = selectedItem();
+    const video = $("cutPreview");
+    if (!item || !video || !video.clientWidth || !video.clientHeight) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.target.closest("[data-canvas-handle]")?.dataset.canvasHandle || "";
+    const before = snapshot();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    if (state.selected.kind === "text") {
+      canvasDrag = {
+        kind: "text",
+        handle,
+        before,
+        startX,
+        startY,
+        originX: clamp(item.x ?? 0.5, 0.05, 0.95, 0.5),
+        originY: clamp(item.y ?? 0.5, 0.05, 0.95, 0.5),
+        originSize: clamp(item.size, 12, 160, 42),
+      };
+    } else {
+      const settings = normalizeEffectSettings(item);
+      canvasDrag = {
+        kind: "clip",
+        handle,
+        before,
+        startX,
+        startY,
+        originX: clamp(settings.x, -0.5, 0.5, 0),
+        originY: clamp(settings.y, -0.5, 0.5, 0),
+        originScale: clamp(settings.scale, 0.25, 3, 1),
+      };
+    }
+    $("cutTransformBox").setPointerCapture(event.pointerId);
+  });
+  $("cutTransformBox")?.addEventListener("pointermove", (event) => {
+    if (!canvasDrag) return;
+    const item = selectedItem();
+    const video = $("cutPreview");
+    if (!item || !video || !video.clientWidth || !video.clientHeight) return;
+    const dx = (event.clientX - canvasDrag.startX) / video.clientWidth;
+    const dy = (event.clientY - canvasDrag.startY) / video.clientHeight;
+    if (canvasDrag.handle) {
+      const signX = canvasDrag.handle.includes("w") ? -1 : 1;
+      const signY = canvasDrag.handle.includes("n") ? -1 : 1;
+      const delta = (dx * signX + dy * signY) * 0.5;
+      if (canvasDrag.kind === "text") {
+        item.size = Math.round(clamp(canvasDrag.originSize * (1 + delta * 1.4), 12, 160, 42));
+      } else {
+        item.effectSettings = normalizeEffectSettings({
+          ...item,
+          effectSettings: { ...normalizeEffectSettings(item), scale: Number(clamp(canvasDrag.originScale + delta * 1.8, 0.25, 3, 1).toFixed(2)) },
+        });
+      }
+    } else if (canvasDrag.kind === "text") {
+      item.x = Number(clamp(canvasDrag.originX + dx, 0.05, 0.95, 0.5).toFixed(3));
+      item.y = Number(clamp(canvasDrag.originY + dy, 0.05, 0.95, 0.5).toFixed(3));
+      item.position = item.y < 0.34 ? "top" : item.y > 0.66 ? "bottom" : "middle";
+    } else {
+      item.effectSettings = normalizeEffectSettings({
+        ...item,
+        effectSettings: {
+          ...normalizeEffectSettings(item),
+          x: Number(clamp(canvasDrag.originX + dx, -0.5, 0.5, 0).toFixed(3)),
+          y: Number(clamp(canvasDrag.originY + dy, -0.5, 0.5, 0).toFixed(3)),
+        },
+      });
+    }
+    renderCanvasOverlay();
+    renderInspector();
+  });
+  const finishCanvasDrag = () => {
+    if (!canvasDrag) return;
+    const before = canvasDrag.before;
+    canvasDrag = null;
+    pushHistory(before);
+    persist();
+    schedulePreview();
+  };
+  $("cutTransformBox")?.addEventListener("pointerup", finishCanvasDrag);
+  $("cutTransformBox")?.addEventListener("pointercancel", finishCanvasDrag);
+  window.addEventListener("resize", renderCanvasOverlay);
 
   window.CapriCut = { open, close };
 })();

@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.0.1" />
-<link rel="stylesheet" href="cut.css?v=6.0.1" />
+<link rel="stylesheet" href="styles.css?v=6.0.2" />
+<link rel="stylesheet" href="cut.css?v=6.0.2" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -976,6 +976,7 @@
           <button class="cut-preset" type="button" data-text-style="outline">OUTLINE</button>
           <button class="cut-preset" type="button" data-text-style="neon">NEON</button>
           <button class="cut-preset" type="button" data-text-style="glitch">GLITCH</button>
+          <button class="cut-preset" type="button" data-text-style="nobg">NO BG</button>
         </div>
         <p class="cut-hint">Select text on the timeline to change wording, timing, colour and animation.</p>
       </div>
@@ -1014,25 +1015,18 @@
             <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
           </div>
           <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
+          <div id="cutCanvasOverlay" class="cut-canvas-overlay hidden">
+            <div id="cutTransformBox" class="cut-transform-box">
+              <span class="cut-transform-label" id="cutTransformLabel"></span>
+              <button class="cut-transform-handle nw" type="button" data-canvas-handle="nw" aria-label="Resize top-left"></button>
+              <button class="cut-transform-handle ne" type="button" data-canvas-handle="ne" aria-label="Resize top-right"></button>
+              <button class="cut-transform-handle sw" type="button" data-canvas-handle="sw" aria-label="Resize bottom-left"></button>
+              <button class="cut-transform-handle se" type="button" data-canvas-handle="se" aria-label="Resize bottom-right"></button>
+            </div>
+          </div>
         </div>
         <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
         <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
-        <div id="cutReactions" class="cut-reactions" aria-hidden="true"></div>
-        <div class="cut-preview-controls">
-          <div class="cut-reaction-bar" aria-label="Video reactions">
-            <button class="cut-reaction-btn" type="button" data-reaction="❤️" aria-label="Heart reaction">❤️</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="👍" aria-label="Thumbs up reaction">👍</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="😂" aria-label="Laugh reaction">😂</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="😮" aria-label="Wow reaction">😮</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="😢" aria-label="Sad reaction">😢</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="🔥" aria-label="Fire reaction">🔥</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="👏" aria-label="Applause reaction">👏</button>
-            <button class="cut-reaction-btn" type="button" data-reaction="🎉" aria-label="Celebration reaction">🎉</button>
-          </div>
-          <div class="cut-playback-controls" aria-label="Playback controls">
-            <button id="cutPlayToggle" class="cut-playback-btn" type="button" data-playback="toggle" aria-label="Play video" aria-pressed="false"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg></button>
-          </div>
-        </div>
         <div id="cutEffectDrop" class="cut-effect-drop hidden" aria-hidden="true"><b>DROP EFFECT HERE</b><span>Applies to the selected video or image clip</span></div>
       </div>
       <div class="cut-playbar">
@@ -1208,12 +1202,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.0.1"></script>
-<script src="stt-cache.js?v=6.0.1"></script>
-<script src="toon.js?v=6.0.1"></script>
-<script src="zdf.js?v=6.0.1"></script>
-<script src="dev.js?v=6.0.1"></script>
-<script src="cut.js?v=6.0.1"></script>
-<script src="app.js?v=6.0.1"></script>
+<script src="clip-math.js?v=6.0.2"></script>
+<script src="stt-cache.js?v=6.0.2"></script>
+<script src="toon.js?v=6.0.2"></script>
+<script src="zdf.js?v=6.0.2"></script>
+<script src="dev.js?v=6.0.2"></script>
+<script src="cut.js?v=6.0.2"></script>
+<script src="app.js?v=6.0.2"></script>
 </body>
 </html>
