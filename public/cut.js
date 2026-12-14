@@ -7,7 +7,7 @@
 
   const RATIOS = {
     "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960],
-    "4:5": [864, 1080], "3:4": [810, 1080], "21:9": [1680, 720],
+    "4:5": [864, 1080], "4:3": [1440, 1080], "3:4": [810, 1080], "21:9": [1680, 720],
   };
   const FONTS = ["Inter", "Chakra Petch", "JetBrains Mono", "Montserrat", "Bebas Neue", "Oswald", "Poppins", "Roboto", "Roboto Mono", "Space Grotesk", "Anton", "Archivo Black", "Cinzel", "DM Sans", "Fira Code", "Lato", "Merriweather", "Nunito", "Open Sans", "Outfit", "Playfair Display", "Raleway", "Rubik", "Source Sans 3", "Syne", "Work Sans", "Arial", "Arial Black", "Algerian", "Bahnschrift", "Baskerville Old Face", "Bodoni MT", "Book Antiqua", "Bookman Old Style", "Brush Script MT", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas", "Constantia", "Cooper Black", "Corbel", "Courier New", "Ebrima", "Franklin Gothic", "Gadugi", "Garamond", "Georgia", "Gill Sans", "Impact", "Lucida Console", "Lucida Sans", "Magneto", "Malgun Gothic", "Microsoft YaHei", "Mistral", "Nirmala UI", "Palatino Linotype", "Papyrus", "Perpetua", "Playbill", "Rage Italic", "Rockwell", "Segoe Print", "Segoe UI", "SimSun", "Snap ITC", "Stencil", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana", "Wide Latin", "Yu Gothic"];
   const EFFECTS = [
@@ -822,6 +822,28 @@
     updatePresetSelection();
     updatePreviewEmpty();
     applyLivePreviewStyle();
+    layoutPreviewStage();
+  }
+
+  // The preview stage is a pure layout box sized from the PROJECT canvas
+  // ratio and the shell's current client size. It never depends on video
+  // rendering or export state, so ratio changes, panel drags and window
+  // resizes reflect immediately; the renderer only fills this box.
+  function layoutPreviewStage() {
+    const shell = document.querySelector(".cut-preview-shell");
+    const stack = document.querySelector(".cut-preview-stack");
+    if (!shell || !stack || screen.classList.contains("hidden")) return;
+    const cs = getComputedStyle(shell);
+    const availW = Math.max(120, shell.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+    const availH = Math.max(90, shell.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0));
+    const pw = Math.max(16, Number(state.project.width) || 1280);
+    const ph = Math.max(16, Number(state.project.height) || 720);
+    const scale = Math.min(availW / pw, availH / ph);
+    stack.style.width = `${Math.max(80, Math.floor(pw * scale))}px`;
+    stack.style.height = `${Math.max(80, Math.floor(ph * scale))}px`;
+    const clip = visualAt(state.playhead);
+    const video = $("cutPreview");
+    if (video) video.style.objectFit = clip?.fit === "cover" ? "cover" : clip?.fit === "stretch" ? "fill" : "contain";
   }
 
   function renderMedia() {
@@ -1048,7 +1070,8 @@
         <div class="cut-inspector-section"><p class="cut-kicker">LOOK / FILTER</p><div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", settings.opacity, 0, 1)}${range("SCALE", "effectScale", settings.scale, 0.25, 3)}${range("POSITION X", "effectX", settings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", settings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", settings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", settings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", settings.speed, 0.1, 4, 0.1)}</div>
         <div class="cut-inspector-section"><p class="cut-kicker">LOOK TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.1" max="3600" step="0.1"')}</div>${range("EFFECT LENGTH", "effectDuration", settings.duration, 0.1, Math.max(0.1, clipDuration(item)), 0.1)}<p class="cut-inspector-note">This look stays on the timeline after its media is deleted. Attach it when you choose another clip.</p></div>
         <div class="cut-inspector-section"><p class="cut-kicker">ATTACH TO MEDIA</p>${targets ? `<label>VIDEO OR IMAGE<select class="cut-field" data-look-target>${targets}</select></label><button class="cut-btn wide accent" type="button" data-action="attach-look">ATTACH LOOK</button>` : '<p class="cut-inspector-note">Import a video or image clip to attach this look.</p>'}</div>
-        <div class="cut-inspector-section"><p class="cut-kicker">MANUAL ADJUSTMENTS</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>`;
+        <div class="cut-inspector-section"><p class="cut-kicker">MANUAL ADJUSTMENTS</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
+        <div class="cut-inspector-section"><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="dup-selected">DUPLICATE LOOK</button><button class="cut-mini cut-no" type="button" data-action="del-selected">DELETE LOOK</button></div></div>`;
       return;
     }
 
@@ -1112,13 +1135,14 @@
       const totalDur = Math.max(0.1, clipDuration(item));
       const on = inst.enabled !== false;
       $("cutInspectorBody").innerHTML = `
-        <div class="cut-inspector-section"><p class="cut-kicker">${esc(preset?.label || inst.id).toUpperCase()} · INSTANCE ${instIdx + 1} OF ${effectStack.length}</p>
+        <div class="cut-inspector-section"><p class="cut-kicker"><span class="cut-fx-swatch" style="background:${preset?.swatch || "#27323f"}"></span>${esc(preset?.label || inst.id).toUpperCase()} · INSTANCE ${instIdx + 1} OF ${effectStack.length}</p>
         <label class="cut-range-row"><span>STRENGTH</span><input type="range" data-effect-instance="amount" min="0" max="100" step="1" value="${Math.round(clamp(inst.amount, 0, 1, 1) * 100)}" /><output data-output="fxInstanceAmount">${Math.round(clamp(inst.amount, 0, 1, 1) * 100)}</output></label>
         <label class="cut-range-row"><span>START</span><input type="range" data-effect-instance="start" min="0" max="${Math.max(0.1, totalDur - 0.1)}" step="0.1" value="${inst.start}" /><output data-output="fxInstanceStart">${Number(inst.start).toFixed(1)}</output></label>
         <label class="cut-range-row"><span>LENGTH</span><input type="range" data-effect-instance="duration" min="0.1" max="${Math.max(0.1, totalDur - inst.start)}" step="0.1" value="${inst.duration}" /><output data-output="fxInstanceDuration">${Number(inst.duration).toFixed(1)}</output></label>
         <div class="cut-form-row">
           <button class="cut-mini${on ? " accent" : " quiet"}" type="button" data-fxinst-toggle>${on ? "ENABLED" : "DISABLED"}</button>
           <button class="cut-mini quiet" type="button" data-fxinst-dup>DUPLICATE</button>
+          <button class="cut-mini quiet" type="button" data-fxinst-reset>RESET</button>
           <button class="cut-mini quiet" type="button" data-fxinst-up ${instIdx === 0 ? "disabled" : ""}>MOVE UP</button>
           <button class="cut-mini quiet" type="button" data-fxinst-down ${instIdx === effectStack.length - 1 ? "disabled" : ""}>MOVE DOWN</button>
           <button class="cut-mini quiet" type="button" data-action="select-clip-owner">CLIP SETTINGS</button>
@@ -1126,6 +1150,29 @@
         </div>
         <p class="cut-inspector-note">This instance covers ${inst.start.toFixed(2)}s to ${(inst.start + inst.duration).toFixed(2)}s of the clip. Drag its segment or either edge on the LOOK lane to move and resize it. Clip transform, grade and sound live in CLIP SETTINGS.</p></div>
         <div class="cut-inspector-section"><p class="cut-kicker">EFFECT STACK (${effectStack.length})</p>${stackHtml}</div>`;
+      return;
+    }
+    if (state.selected?.kind === "transition" && item.kind !== "audio") {
+      const list = normalizeTransitionInstances(item);
+      const inst = list.find((t) => t.enabled !== false) || list[0];
+      const tr = inst ? TRANSITIONS.find((x) => x.id === inst.id) : null;
+      const bounds = clipTransitionBounds(item);
+      if (!inst) {
+        $("cutInspectorBody").innerHTML = `<div class="cut-inspector-section"><p class="cut-inspector-note">No transition at this join yet. Pick one from the TRANSITIONS panel or add one below.</p><div class="cut-form-row one">${field("ADD TRANSITION TO THIS JOIN", "transitionStyle", catalogOptions(TRANSITIONS, "cut"), "select")}</div></div>`;
+        return;
+      }
+      $("cutInspectorBody").innerHTML = `
+        <div class="cut-inspector-section"><p class="cut-kicker">${esc(tr?.label || inst.id).toUpperCase()} · TRANSITION</p>
+        <label class="cut-range-row"><span>DURATION</span><input type="range" data-transition-instance="duration" min="0.05" max="${Math.max(0.05, bounds.maxDuration || 1.5)}" step="0.05" value="${inst.duration}" /><output data-output="trInstanceDuration">${Number(inst.duration).toFixed(2)}s</output></label>
+        <div class="cut-form-row">
+          <button class="cut-mini${inst.enabled !== false ? " accent" : " quiet"}" type="button" data-action="toggle-transition">${inst.enabled !== false ? "ENABLED" : "DISABLED"}</button>
+          <button class="cut-mini quiet" type="button" data-action="preview-transition">PREVIEW</button>
+          <button class="cut-mini quiet" type="button" data-action="dup-transition">DUPLICATE</button>
+          <button class="cut-mini quiet" type="button" data-action="select-clip-owner">CLIP SETTINGS</button>
+          <button class="cut-mini cut-no" type="button" data-action="del-transition">DELETE TRANSITION</button>
+        </div>
+        <p class="cut-inspector-note">This transition sits at the join after “${esc(item.name || "clip")}” and covers ${Number(inst.start).toFixed(2)}s to ${(Number(inst.start) + Number(inst.duration)).toFixed(2)}s around the cut. Drag its marker or edges on the timeline to move and resize it. The duration slider edits this instance only.</p></div>
+        <div class="cut-inspector-section"><p class="cut-kicker">TRANSITIONS AT THIS JOIN (${list.length})</p>${transHtml}</div>`;
       return;
     }
     $("cutInspectorBody").innerHTML = mediaControls;
@@ -2433,16 +2480,17 @@
       }
       return;
     }
-    const fxBtn = event.target.closest("[data-fxinst-toggle], [data-fxinst-dup], [data-fxinst-del], [data-fxinst-up], [data-fxinst-down]");
+    const fxBtn = event.target.closest("[data-fxinst-toggle], [data-fxinst-dup], [data-fxinst-del], [data-fxinst-up], [data-fxinst-down], [data-fxinst-reset]");
     if (fxBtn) {
       const item = selectedItem();
       if (item && item.kind !== "audio") {
-        const action = fxBtn.hasAttribute("data-fxinst-toggle") ? "toggle" : fxBtn.hasAttribute("data-fxinst-dup") ? "dup" : fxBtn.hasAttribute("data-fxinst-del") ? "del" : fxBtn.hasAttribute("data-fxinst-up") ? "up" : "down";
+        const action = fxBtn.hasAttribute("data-fxinst-toggle") ? "toggle" : fxBtn.hasAttribute("data-fxinst-dup") ? "dup" : fxBtn.hasAttribute("data-fxinst-del") ? "del" : fxBtn.hasAttribute("data-fxinst-reset") ? "reset" : fxBtn.hasAttribute("data-fxinst-up") ? "up" : "down";
         commit(() => {
           const stack = normalizeEffectStack(item);
           const idx = stack.findIndex((e) => e.uid === state.selected?.effectUid);
           if (idx < 0) return;
           if (action === "toggle") stack[idx].enabled = stack[idx].enabled === false;
+          else if (action === "reset") { stack[idx].amount = 1; stack[idx].parameters = {}; }
           else if (action === "up" && idx > 0) [stack[idx - 1], stack[idx]] = [stack[idx], stack[idx - 1]];
           else if (action === "down" && idx < stack.length - 1) [stack[idx + 1], stack[idx]] = [stack[idx], stack[idx + 1]];
           else if (action === "dup") {
@@ -2597,6 +2645,26 @@
       const owner = selectedItem();
       if (owner) select("clip", owner.id);
     }
+    if (action?.dataset.action === "toggle-transition") {
+      const clip = selectedItem();
+      if (clip && clip.kind !== "audio") commit(() => {
+        const list = normalizeTransitionInstances(clip);
+        const inst = list.find((t) => t.enabled !== false) || list[0];
+        if (inst) { inst.enabled = inst.enabled === false; clip.transitions = list; syncTransitionMirror(clip); }
+      });
+    }
+    if (action?.dataset.action === "preview-transition") {
+      const clip = selectedItem();
+      if (clip && clip.kind !== "audio") {
+        const list = normalizeTransitionInstances(clip);
+        const inst = list.find((t) => t.enabled !== false) || list[0];
+        if (inst) testTransitionPreview(inst.id);
+      }
+    }
+    if (action?.dataset.action === "dup-transition") duplicateTransitionInstance();
+    if (action?.dataset.action === "del-transition") deleteSelected();
+    if (action?.dataset.action === "dup-selected") duplicateSelected();
+    if (action?.dataset.action === "del-selected") deleteSelected();
     if (action?.dataset.action === "attach-look") {
       const target = action.closest("#cutInspectorBody").querySelector("[data-look-target]")?.value;
       if (state.selected?.kind === "look") attachLook(state.selected.id, target);
@@ -2635,6 +2703,24 @@
       renderActiveLook();
       applyLivePreviewStyle();
       if (!$("cutPreview")?.src) schedulePreview();
+      return;
+    }
+    const trInst = event.target.closest("[data-transition-instance]");
+    if (trInst) {
+      const clip = selectedItem();
+      if (!clip || clip.kind === "audio") return;
+      const list = normalizeTransitionInstances(clip);
+      const inst = list.find((t) => t.enabled !== false) || list[0];
+      if (!inst) return;
+      if (!state.editBefore) state.editBefore = snapshot();
+      const bounds = clipTransitionBounds(clip);
+      inst.duration = clamp(Number(trInst.value), 0.05, bounds.maxDuration || 1.5, 0.05);
+      inst.start = clamp(inst.start, -inst.duration, -0.05, -inst.duration);
+      clip.transitions = list;
+      syncTransitionMirror(clip);
+      const out = trInst.parentElement.querySelector("output");
+      if (out) out.textContent = `${Number(inst.duration).toFixed(2)}s`;
+      renderTimeline();
       return;
     }
     const stackAmount = event.target.closest("[data-stack-amount]");
@@ -3432,6 +3518,10 @@
   }));
 
   setupPanelLayout();
+  const previewShellEl = document.querySelector(".cut-preview-shell");
+  if (previewShellEl && "ResizeObserver" in window) {
+    new ResizeObserver(() => layoutPreviewStage()).observe(previewShellEl);
+  }
   renderPresetLibraries();
 
   document.addEventListener("keydown", (event) => {
@@ -3554,6 +3644,70 @@
     snapEnabled = !snapEnabled;
     $("cutSnapToggle").classList.toggle("active", snapEnabled);
     $("cutSnapToggle").setAttribute("aria-pressed", String(snapEnabled));
+  });
+  // Bottom-toolbar Resize control: canvas ratio/custom size apply
+  // immediately (layout-only state); Fit/Fill/Original act on the
+  // selected clip (or the clip under the playhead).
+  const resizePop = $("cutResizePop");
+  function closeResizePop() {
+    resizePop?.classList.add("hidden");
+    $("cutResizeToggle")?.setAttribute("aria-expanded", "false");
+  }
+  function setCanvasSize(w, h) {
+    const width = clamp(Math.round(Number(w) / 2) * 2, 320, 3840, 1280);
+    const height = clamp(Math.round(Number(h) / 2) * 2, 180, 2160, 720);
+    commit(() => {
+      state.project.width = width;
+      state.project.height = height;
+      state.project.ratio = Object.entries(RATIOS).find(([, dims]) => dims[0] === width && dims[1] === height)?.[0] || "CUSTOM";
+    });
+  }
+  function resizeTargetClip() {
+    const item = selectedItem();
+    if (item && item.kind !== "audio" && state.selected?.kind !== "text" && state.selected?.kind !== "look") return item;
+    return visualAt(state.playhead);
+  }
+  $("cutResizeToggle")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (!resizePop) return;
+    const opening = resizePop.classList.contains("hidden");
+    if (!opening) { closeResizePop(); return; }
+    resizePop.classList.remove("hidden");
+    $("cutResizeToggle").setAttribute("aria-expanded", "true");
+    const rect = event.currentTarget.getBoundingClientRect();
+    resizePop.style.left = `${Math.max(8, Math.min(window.innerWidth - (resizePop.offsetWidth || 260) - 8, rect.left))}px`;
+    resizePop.style.top = `${Math.max(8, rect.top - (resizePop.offsetHeight || 280) - 10)}px`;
+    $("cutResizeW").value = String(state.project.width);
+    $("cutResizeH").value = String(state.project.height);
+    document.querySelectorAll("[data-resize-ratio]").forEach((b) => b.classList.toggle("active", b.dataset.resizeRatio === state.project.ratio));
+  });
+  resizePop?.addEventListener("click", (event) => {
+    const ratioBtn = event.target.closest("[data-resize-ratio]");
+    if (ratioBtn) { setRatio(ratioBtn.dataset.resizeRatio); closeResizePop(); return; }
+    const fitBtn = event.target.closest("[data-resize-fit]");
+    if (fitBtn) {
+      const clip = resizeTargetClip();
+      if (!clip) { $("cutResizeNote").textContent = "Select a video or image clip first."; return; }
+      commit(() => { clip.fit = fitBtn.dataset.resizeFit; });
+      closeResizePop();
+      return;
+    }
+    if (event.target.closest("[data-resize-matchsize]")) {
+      const clip = resizeTargetClip();
+      if (!clip) { $("cutResizeNote").textContent = "Select a video or image clip first."; return; }
+      if (Number(clip.width) > 0 && Number(clip.height) > 0) { setCanvasSize(clip.width, clip.height); closeResizePop(); }
+      else $("cutResizeNote").textContent = "This clip has no known original size.";
+    }
+  });
+  $("cutResizeApply")?.addEventListener("click", () => {
+    setCanvasSize($("cutResizeW").value, $("cutResizeH").value);
+    closeResizePop();
+  });
+  document.addEventListener("click", (event) => {
+    if (resizePop && !resizePop.classList.contains("hidden") && !event.target.closest("#cutResizePop") && !event.target.closest("#cutResizeToggle")) closeResizePop();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && resizePop && !resizePop.classList.contains("hidden")) closeResizePop();
   });
   $("cutZoom")?.addEventListener("input", (event) => setTimelineZoom(Number(event.target.value)));
   $("cutZoomOut")?.addEventListener("click", () => setTimelineZoom(PX_PER_SECOND - 8));

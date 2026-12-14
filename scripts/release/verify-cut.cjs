@@ -49,7 +49,8 @@ ok("active look bar sits over the preview", hasAll(html, [
   'id="cutLookAmount"', 'id="cutLookRemove"', 'id="cutPreview"',
 ]));
 ok("preview stack constrains every aspect ratio", /\.cut-preview-stack\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden/s.test(css)
-  && /\.cut-preview\s*\{[^}]*max-height:\s*100%;[^}]*height:\s*auto/s.test(css));
+  && /\.cut-preview\s*\{[^}]*object-fit:\s*contain/s.test(css) && js.includes("layoutPreviewStage()"));
+ok("resize popover present", hasAll(html, ['id="cutResizeToggle"', 'id="cutResizePop"', 'data-resize-ratio="4:3"', 'data-resize-matchsize']));
 ok("timeline includes look lane and transition join", hasAll(html, [
   'id="cutLookTrack"', 'class="cut-track look-track"', 'id="cutVideoTrack"', 'id="cutPlayhead"',
 ]));

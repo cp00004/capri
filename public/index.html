@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.2.3" />
-<link rel="stylesheet" href="cut.css?v=6.2.3" />
+<link rel="stylesheet" href="styles.css?v=6.2.4" />
+<link rel="stylesheet" href="cut.css?v=6.2.4" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1118,6 +1118,7 @@
       <button id="cutDelete" class="cut-mini quiet cut-delete-btn" type="button" aria-label="Delete selected item" title="Delete (Del)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m-9 0 1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <span class="cut-top-sep"></span>
       <button id="cutSnapToggle" class="cut-mini active" type="button" aria-pressed="true" title="Snap playhead & clips"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15-4-4 7-7 4 4M14 7l4 4-7 7-4-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12a3 3 0 1 0 0-4.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Snap</button>
+      <button id="cutResizeToggle" class="cut-mini" type="button" aria-haspopup="dialog" aria-expanded="false" title="Resize canvas / aspect ratio"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg> Resize</button>
       <span class="cut-timeline-status" id="cutTimelineStatus">0 CLIPS</span>
       <div class="cut-zoom-cluster" role="group" aria-label="Timeline zoom">
         <button id="cutZoomOut" class="cut-mini quiet" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -1125,6 +1126,29 @@
         <button id="cutZoomIn" class="cut-mini quiet" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         <button id="cutZoomFit" class="cut-mini quiet" type="button" title="Fit timeline to window">Fit</button>
       </div>
+    </div>
+    <div id="cutResizePop" class="cut-context-menu cut-resize-pop hidden" role="dialog" aria-label="Resize canvas">
+      <p class="cut-kicker">CANVAS SIZE</p>
+      <div class="cut-resize-ratios">
+        <button type="button" data-resize-ratio="16:9">16:9<span>1280×720</span></button>
+        <button type="button" data-resize-ratio="9:16">9:16<span>720×1280</span></button>
+        <button type="button" data-resize-ratio="1:1">1:1<span>960×960</span></button>
+        <button type="button" data-resize-ratio="4:5">4:5<span>864×1080</span></button>
+        <button type="button" data-resize-ratio="4:3">4:3<span>1440×1080</span></button>
+        <button type="button" data-resize-ratio="3:4">3:4<span>810×1080</span></button>
+        <button type="button" data-resize-ratio="21:9">21:9<span>1680×720</span></button>
+      </div>
+      <div class="cut-resize-custom">
+        <label>WIDTH<input id="cutResizeW" class="cut-field" type="number" min="320" max="3840" step="2" /></label>
+        <label>HEIGHT<input id="cutResizeH" class="cut-field" type="number" min="180" max="2160" step="2" /></label>
+        <button id="cutResizeApply" type="button" class="cut-mini">APPLY</button>
+      </div>
+      <div class="cut-resize-fitrow">
+        <button type="button" class="cut-mini quiet" data-resize-fit="contain">FIT</button>
+        <button type="button" class="cut-mini quiet" data-resize-fit="cover">FILL</button>
+        <button type="button" class="cut-mini quiet" data-resize-matchsize>ORIGINAL SIZE</button>
+      </div>
+      <p class="cut-inspector-note" id="cutResizeNote">Ratios resize the canvas instantly. Fit/Fill and Original Size use the selected clip, or the clip at the playhead.</p>
     </div>
     <div class="cut-timeline-scroll">
       <div id="cutTimelineInner" class="cut-timeline-inner">
@@ -1251,12 +1275,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.2.3"></script>
-<script src="stt-cache.js?v=6.2.3"></script>
-<script src="toon.js?v=6.2.3"></script>
-<script src="zdf.js?v=6.2.3"></script>
-<script src="dev.js?v=6.2.3"></script>
-<script src="cut.js?v=6.2.3"></script>
-<script src="app.js?v=6.2.3"></script>
+<script src="clip-math.js?v=6.2.4"></script>
+<script src="stt-cache.js?v=6.2.4"></script>
+<script src="toon.js?v=6.2.4"></script>
+<script src="zdf.js?v=6.2.4"></script>
+<script src="dev.js?v=6.2.4"></script>
+<script src="cut.js?v=6.2.4"></script>
+<script src="app.js?v=6.2.4"></script>
 </body>
 </html>
