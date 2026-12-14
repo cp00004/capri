@@ -12,8 +12,19 @@ const {
   app, BrowserWindow, Tray, Menu,
   nativeImage, ipcMain, shell, session, screen, Notification, powerMonitor,
   desktopCapturer,
-  net: electronNet
+  net: electronNet,
+  protocol
 } = require("electron");
+
+// Live preview plays original media files directly (no rendered preview
+// file), so the renderer needs a streamable URL for arbitrary local paths.
+// capri-media://local/<encodeURIComponent(absPath)> serves the file with
+// range support via net.fetch. Must be registered before app is ready.
+try {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: "capri-media", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  ]);
+} catch { /* already registered */ }
 
 const { spawn, execFile, execFileSync } = require("child_process");
 const os = require("os");
@@ -149,6 +160,16 @@ function syncShortcuts() {
 
 // ── Permissions — grant mic + camera without prompting ───────────────────────
 app.whenReady().then(() => {
+  try {
+    protocol.handle("capri-media", async (request) => {
+      try {
+        const u = new URL(request.url);
+        const p = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
+        if (!p) return new Response("not found", { status: 404 });
+        return electronNet.fetch(require("url").pathToFileURL(p).toString());
+      } catch { return new Response("not found", { status: 404 }); }
+    });
+  } catch { /* handler already registered */ }
   session.defaultSession.setPermissionRequestHandler(
     (_webContents, permission, callback) => {
       const allowed = ["media", "microphone", "camera", "geolocation", "notifications", "display-capture", "speaker-selection"];

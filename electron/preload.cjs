@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld("capriCut", {
   outputRoot: () => ipcRenderer.invoke("capri-cut-output-root"),
   pickOutputRoot: () => ipcRenderer.invoke("capri-cut-pick-output-root"),
   preview: (project) => ipcRenderer.invoke("capri-cut-preview", project || {}),
+  mediaUrl: (p) => "capri-media://local/" + encodeURIComponent(String(p || "")),
   export: (project, format) => ipcRenderer.invoke("capri-cut-export", project || {}, String(format || "mp4")),
   reveal: (p) => ipcRenderer.invoke("capri-cut-reveal", String(p || "")),
   open: (p) => ipcRenderer.invoke("capri-cut-open", String(p || "")),

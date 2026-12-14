@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.2.4" />
-<link rel="stylesheet" href="cut.css?v=6.2.4" />
+<link rel="stylesheet" href="styles.css?v=6.2.5" />
+<link rel="stylesheet" href="cut.css?v=6.2.5" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1043,13 +1043,11 @@
     <main class="cut-center">
       <div class="cut-preview-shell">
         <div class="cut-preview-stack">
-          <div id="cutActiveLook" class="cut-active-look hidden" aria-label="Active video look">
-            <span class="cut-active-look-icon" aria-hidden="true">✦</span>
-            <b id="cutActiveLookName">CLEAN</b>
-            <label class="cut-look-strength"><span>STRENGTH</span><input id="cutLookAmount" type="range" min="0" max="100" step="1" value="100" aria-label="Look strength" /></label>
-            <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
-          </div>
           <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
+          <img id="cutPreviewImg" class="cut-preview-img hidden" alt="" />
+          <canvas id="cutFxCanvas" class="cut-fx-canvas hidden" aria-hidden="true"></canvas>
+          <div id="cutTextLayer" class="cut-text-layer hidden"><span id="cutTextSpan"></span></div>
+          <audio id="cutAudioPreview" preload="metadata"></audio>
           <div id="cutGuidesOverlay" class="cut-guides-overlay hidden" aria-hidden="true"></div>
           <div id="cutCanvasOverlay" class="cut-canvas-overlay hidden">
             <div id="cutTransformBox" class="cut-transform-box">
@@ -1068,6 +1066,12 @@
         <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
         <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
         <div id="cutEffectDrop" class="cut-effect-drop hidden" aria-hidden="true"><b>DROP EFFECT HERE</b><span>Applies to the selected video or image clip</span></div>
+      </div>
+      <div id="cutActiveLook" class="cut-active-look hidden" aria-label="Active video look">
+        <span class="cut-active-look-icon" aria-hidden="true">✦</span>
+        <b id="cutActiveLookName">CLEAN</b>
+        <label class="cut-look-strength"><span>STRENGTH</span><input id="cutLookAmount" type="range" min="0" max="100" step="1" value="100" aria-label="Look strength" /></label>
+        <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
       </div>
       <div class="cut-playbar">
         <div class="cut-transport" role="group" aria-label="Transport controls">
@@ -1275,12 +1279,30 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.2.4"></script>
-<script src="stt-cache.js?v=6.2.4"></script>
-<script src="toon.js?v=6.2.4"></script>
-<script src="zdf.js?v=6.2.4"></script>
-<script src="dev.js?v=6.2.4"></script>
-<script src="cut.js?v=6.2.4"></script>
-<script src="app.js?v=6.2.4"></script>
+<script src="clip-math.js?v=6.2.5"></script>
+<script src="stt-cache.js?v=6.2.5"></script>
+<script src="toon.js?v=6.2.5"></script>
+<script src="zdf.js?v=6.2.5"></script>
+<script src="dev.js?v=6.2.5"></script>
+<script src="cut.js?v=6.2.5"></script>
+<script src="app.js?v=6.2.5"></script>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+    <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
+    <filter id="cutfx-swirl" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.008" numOctaves="2" seed="5" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="70" xChannelSelector="R" yChannelSelector="G" data-fx-scale="70"/></filter>
+    <filter id="cutfx-fisheye" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.004" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="42" xChannelSelector="R" yChannelSelector="G" data-fx-scale="42"/></filter>
+    <filter id="cutfx-ripple" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.02 0.02" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="24" xChannelSelector="R" yChannelSelector="G" data-fx-scale="24"/></filter>
+    <filter id="cutfx-barrel" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.005 0.005" numOctaves="2" seed="13" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="36" xChannelSelector="R" yChannelSelector="G" data-fx-scale="36"/></filter>
+    <filter id="cutfx-sphere" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.006 0.006" numOctaves="2" seed="17" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="48" xChannelSelector="R" yChannelSelector="G" data-fx-scale="48"/></filter>
+    <filter id="cutfx-vortex" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.01 0.01" numOctaves="2" seed="19" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="64" xChannelSelector="R" yChannelSelector="G" data-fx-scale="64"/></filter>
+    <filter id="cutfx-polar" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.015 0.015" numOctaves="2" seed="23" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="52" xChannelSelector="R" yChannelSelector="G" data-fx-scale="52"/></filter>
+    <filter id="cutfx-fracture" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.06 0.06" numOctaves="4" seed="29" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="30" xChannelSelector="R" yChannelSelector="G" data-fx-scale="30"/></filter>
+    <filter id="cutfx-noisedisplace" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.8 0.8" numOctaves="2" seed="31" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G" data-fx-scale="12"/></filter>
+    <filter id="cutfx-oilpaint" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.04" numOctaves="3" seed="37" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G" data-fx-scale="14"/></filter>
+    <filter id="cutfx-stainedglass" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.03" numOctaves="3" seed="41" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="22" xChannelSelector="R" yChannelSelector="G" data-fx-scale="22"/></filter>
+    <filter id="cutfx-watercolor" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.02 0.02" numOctaves="2" seed="43" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="16" xChannelSelector="R" yChannelSelector="G" data-fx-scale="16"/></filter>
+    <filter id="cutfx-directionalblur" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="7 0.5" data-fx-std="7 0.5"/></filter>
+    </defs>
+  </svg>
 </body>
 </html>

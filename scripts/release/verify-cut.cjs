@@ -80,10 +80,10 @@ ok("playhead uses an animation-frame ticker", hasAll(js, [
   "let playheadFrame = 0", "const syncPlayheadTicker", "playheadFrame = requestAnimationFrame(tick)",
   'addEventListener("play", syncPlayheadTicker)',
 ]));
-ok("preview renders are serialized", hasAll(js, [
-  "previewRunning: false", "previewPending: false", "if (state.previewRunning)",
-  "state.previewPending = true", "state.previewRunning = false",
-]));
+ok("preview plays natively with no background render", hasAll(js, [
+  "function syncLivePreview()", "function startLivePlayback()", "function engineTick(ts)",
+  "function transitionStyleAt(", "function drawLiveFxOverlay()", "function updateTextLayer()",
+]) && !js.includes("window.capriCut.preview(") && !/await window\.capriCut\.preview/.test(js));
 ok("scrubbing suppresses selection and captures the pointer", hasAll(js, [
   'document.body.classList.add("cut-scrubbing")',
   'setPointerCapture(event.pointerId)', "releasePointerCapture(pointerId)",

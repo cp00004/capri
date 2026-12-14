@@ -693,9 +693,25 @@
     state.previewTimer = 0;
     state.previewPending = false;
     state.previewToken += 1;
-    $("cutPreview").pause();
-    $("cutPreview").removeAttribute("src");
-    $("cutPreview").load();
+    stopLivePlayback();
+    liveState.clipId = "";
+    liveState.audioId = "";
+    liveState.loadedUrl = "";
+    const video = $("cutPreview");
+    video.pause();
+    delete video.dataset.liveSrc;
+    video.removeAttribute("src");
+    video.load();
+    const img = $("cutPreviewImg");
+    if (img) { img.classList.add("hidden"); img.removeAttribute("src"); }
+    const audio = $("cutAudioPreview");
+    if (audio) { audio.pause(); audio.removeAttribute("src"); audio.load(); }
+    video.style.filter = "";
+    video.style.transform = "";
+    video.style.opacity = "";
+    video.style.clipPath = "";
+    if (img) { img.style.filter = "none"; img.style.transform = "none"; img.style.opacity = ""; img.style.clipPath = ""; }
+    drawLiveFxOverlay();
     state.previewUrl = "";
     $("cutRenderState").classList.add("hidden");
   }
@@ -823,6 +839,7 @@
     updatePreviewEmpty();
     applyLivePreviewStyle();
     layoutPreviewStage();
+    syncLivePreview();
   }
 
   // The preview stage is a pure layout box sized from the PROJECT canvas
@@ -832,7 +849,7 @@
   function layoutPreviewStage() {
     const shell = document.querySelector(".cut-preview-shell");
     const stack = document.querySelector(".cut-preview-stack");
-    if (!shell || !stack || screen.classList.contains("hidden")) return;
+    if (!shell || !stack || !state.project || screen.classList.contains("hidden")) return;
     const cs = getComputedStyle(shell);
     const availW = Math.max(120, shell.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
     const availH = Math.max(90, shell.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0));
@@ -1188,8 +1205,7 @@
     $("cutPlayhead").setAttribute("aria-valuemax", String(Math.max(0.1, duration)));
     $("cutPlayhead").setAttribute("aria-valuenow", state.playhead.toFixed(2));
     $("cutPlayhead").setAttribute("aria-valuetext", `${formatTime(state.playhead)} of ${formatTime(duration)}`);
-    const hasPreview = Boolean($("cutPreview").src);
-    const playing = hasPreview && !$("cutPreview").paused && !$("cutPreview").ended;
+    const playing = liveState.playing;
     const playSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg>`;
     const pauseSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/></svg>`;
     document.querySelectorAll("[data-playback]").forEach((toggle) => {
@@ -1212,7 +1228,7 @@
 
   function renderActiveLook() {
     const selected = selectedItem();
-    const playing = Boolean($("cutPreview").src) && !$("cutPreview").paused && !$("cutPreview").ended;
+    const playing = liveState.playing;
     const clip = playing ? visualAt(state.playhead) : selected && selected.kind === "clip" && selected.kind !== "audio" ? selected : visualAt(state.playhead);
     const detached = !playing && selected?.kind === "look" ? selected : null;
     const owner = detached || clip;
@@ -1230,7 +1246,7 @@
 
   function seekTo(value) {
     state.playhead = clamp(value, 0, projectDuration());
-    try { $("cutPreview").currentTime = state.playhead; } catch { /* no preview */ }
+    syncLivePreview();
     renderPlayhead();
   }
 
@@ -1448,20 +1464,154 @@
     "kadro_dream": "brightness(1.08) contrast(0.88) saturate(0.85) blur(1px)",
     "kadro_duotone": "grayscale(1) sepia(0.55) hue-rotate(200deg) saturate(1.6)",
     "kadro_fx_blur": "blur(3px)",
-    "kadro_fx_fade": "brightness(0.92)"
+    "kadro_fx_fade": "brightness(0.92)",
+    "colorkey": "saturate(1.6) contrast(1.1) hue-rotate(-12deg)",
+    "chromakey": "saturate(1.5) hue-rotate(8deg)",
+    "colortemp": "sepia(0.35) brightness(1.06) saturate(1.1)",
+    "fade": "brightness(0.88) contrast(0.85) saturate(0.8)",
+    "levels": "contrast(1.22) brightness(1.02)",
+    "pencil": "grayscale(1) contrast(1.7) brightness(1.12)",
+    "grade": "contrast(1.18) saturate(1.18) brightness(1.02)",
+    "whitebalance": "sepia(0.18) brightness(1.04)",
+    "autolevels": "contrast(1.28) brightness(1.04) saturate(1.1)",
+    "splittone": "sepia(0.4) hue-rotate(185deg) saturate(0.9) contrast(1.05)",
+    "clarity": "contrast(1.2) saturate(1.12)",
+    "noisereduce": "blur(0.6px) brightness(1.01)",
+    "comic": "contrast(1.5) saturate(1.5)",
+    "shadow": "brightness(0.94) contrast(1.12)",
+    "extrude": "drop-shadow(4px 4px 0 rgba(0,0,0,0.45)) drop-shadow(8px 8px 0 rgba(0,0,0,0.3))",
+    "channelmixer": "saturate(1.35) hue-rotate(6deg) contrast(1.08)",
+    "colorbalance": "sepia(0.22) hue-rotate(-8deg) saturate(1.15)",
+    "colorize": "sepia(0.6) hue-rotate(180deg) saturate(1.6)",
+    "gradientmap": "grayscale(0.7) sepia(0.5) hue-rotate(225deg) saturate(1.5)",
+    "selectivecolor": "saturate(1.45) contrast(1.1)",
+    "infrared": "invert(0.85) hue-rotate(140deg) saturate(1.6)",
+    "highpass": "contrast(1.7) brightness(1.05) saturate(0.7)",
+    "radialblur": "blur(2px) contrast(1.05)",
+    "cartoon": "contrast(1.45) saturate(1.6) brightness(1.05)",
+    "palette": "saturate(1.5) contrast(1.15) hue-rotate(-6deg)",
+    "crt": "contrast(1.1) saturate(0.95) brightness(1.02)",
+    "halation": "blur(1.2px) brightness(1.18) saturate(1.2)",
+    "lumakey": "contrast(1.9) brightness(1.08)",
+    "spill": "hue-rotate(24deg) saturate(1.15)",
+    "calido": "saturate(1.45) brightness(1.1) sepia(0.2)",
+    "frio": "hue-rotate(12deg) brightness(1.02) saturate(0.9)",
+    "cine": "contrast(1.22) saturate(0.92) sepia(0.18)",
+    "dcinelike": "contrast(1.25) saturate(0.85) brightness(0.97)",
+    "normalbase": "saturate(1.05)",
+    "normalskin": "brightness(1.03) saturate(1.02) sepia(0.06)",
+    "amberhaze": "sepia(0.5) brightness(1.08) saturate(1.1)",
+    "caramelplum": "sepia(0.45) hue-rotate(255deg) saturate(1.25) brightness(1.02)",
+    "polarmint": "hue-rotate(35deg) saturate(1.3) brightness(1.05) contrast(1.05)"
   };
 
+  // Live preview rendering: every effect instance is rendered in the
+  // browser (CSS filter, SVG filter, canvas overlay, or a transform
+  // tweak) at its own amount — nothing waits on a background render.
+  const SVG_FX_MAP = {
+    wave: "cutfx-wave", swirl: "cutfx-swirl", fisheye: "cutfx-fisheye", ripple: "cutfx-ripple",
+    barrel: "cutfx-barrel", sphere: "cutfx-sphere", vortex: "cutfx-vortex", polar: "cutfx-polar",
+    fracture: "cutfx-fracture", noisedisplace: "cutfx-noisedisplace", oilpaint: "cutfx-oilpaint",
+    stainedglass: "cutfx-stainedglass", watercolor: "cutfx-watercolor", directionalblur: "cutfx-directionalblur"
+  };
+  const FX_CANVAS_IDS = new Set([
+    "mosaic", "kaleidoscope", "tile", "pip", "chromatic", "letterbox", "border", "matte",
+    "scanlines", "crt", "noise", "grid", "halftone", "dither", "crosshatch", "dotmatrix",
+    "newsprint", "lightleak", "gradient", "background", "timecode", "safearea", "rain", "snow",
+    "dustmotes", "sparkle", "fire", "smoke", "clouds", "bokeh", "lightrays", "lensflare", "starflare"
+  ]);
+  const FILTER_IDENTITY = { brightness: 1, contrast: 1, saturate: 1, grayscale: 0, sepia: 0, invert: 0, "hue-rotate": 0, blur: 0, opacity: 0 };
+  function scaleCssFilter(str, amount) {
+    if (amount >= 0.999) return str;
+    let out = "";
+    let i = 0;
+    while (i < str.length) {
+      const m = str.slice(i).match(/^([a-z-]+)\(/);
+      if (!m) { i += 1; continue; }
+      const name = m[1];
+      let depth = 1;
+      let j = i + m[0].length;
+      const argStart = j;
+      while (j < str.length && depth > 0) {
+        if (str[j] === "(") depth += 1;
+        else if (str[j] === ")") depth -= 1;
+        if (depth > 0) j += 1;
+      }
+      const arg = str.slice(argStart, j);
+      if (name === "drop-shadow") {
+        out += `drop-shadow(${arg.replace(/-?\d*\.?\d+/g, (n) => String(+(Number(n) * amount).toFixed(2)))})`;
+      } else if (name === "url") {
+        out += str.slice(i, j + 1);
+      } else {
+        const num = parseFloat(arg);
+        const unit = arg.replace(/^[-0-9.]+/, "");
+        const identity = FILTER_IDENTITY[name] ?? 0;
+        out += `${name}(${(identity + (num - identity) * amount).toFixed(3)}${unit})`;
+      }
+      i = j + 1;
+      while (i < str.length && str[i] === " ") { out += " "; i += 1; }
+    }
+    return out.trim();
+  }
+  function setSvgFxAmount(id, amount) {
+    const el = document.getElementById(SVG_FX_MAP[id]);
+    if (!el) return;
+    const disp = el.querySelector("feDisplacementMap[data-fx-scale]");
+    if (disp) disp.setAttribute("scale", String(Math.round(Number(disp.dataset.fxScale || 0) * amount)));
+    const blur = el.querySelector("feGaussianBlur[data-fx-std]");
+    if (blur) {
+      const [x, y] = String(blur.dataset.fxStd || "0 0").split(/\s+/).map(Number);
+      blur.setAttribute("stdDeviation", `${(x * amount).toFixed(2)} ${(y * amount).toFixed(2)}`);
+    }
+  }
+  function activeEffectInstances(clip, timed, localTime) {
+    const raw = normalizeEffectStack(clip).filter((e) => e.enabled !== false);
+    const list = timed ? raw.filter((e) => localTime >= e.start && localTime < e.start + e.duration) : raw;
+    const out = list.map((e) => ({ id: e.id, amount: clamp(e.amount, 0, 1, 1) }));
+    if (previewTestEffect && previewTestEffect !== "none") out.push({ id: previewTestEffect, amount: 1 });
+    return out;
+  }
+  // Deterministic transition styling from the playhead position: the
+  // instance window [boundary+start, boundary+start+duration] eases the
+  // outgoing/incoming clip through its family motion. Playback never
+  // pauses for this — it is pure style math per frame.
+  function transitionStyleAt(time) {
+    const visuals = visualClips();
+    for (let i = 0; i < visuals.length - 1; i += 1) {
+      const prev = visuals[i];
+      if (!prev || prev.kind === "audio") continue;
+      const list = normalizeTransitionInstances(prev);
+      if (!list.length) continue;
+      const boundary = visualStart(i) + clipDuration(prev);
+      for (const inst of list) {
+        if (inst.enabled === false) continue;
+        const dur = Math.max(0.01, Number(inst.duration) || 0);
+        const w0 = boundary + Number(inst.start);
+        if (time < w0 || time >= w0 + dur) continue;
+        const p = clamp((time - w0) / dur, 0, 1);
+        const pc = clamp(-Number(inst.start) / dur, 0.05, 0.95);
+        const seg = p < pc ? p / pc : (p - pc) / (1 - pc);
+        const id = String(inst.id || "");
+        if (/zoom|radial|distance|squeeze|swirl|pinwheel/.test(id)) return { transform: `scale(${(p < pc ? 1 + 0.18 * seg : 1.28 - 0.28 * seg).toFixed(3)})` };
+        if (/slide|cover|reveal|swap|directional/.test(id)) return { transform: `translateX(${((p < pc ? -38 * seg : 38 - 38 * seg)).toFixed(2)}%)` };
+        if (/wipe|smooth|slice|wind|blinds|pan/.test(id)) return { clipPath: `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)` };
+        if (/blur|hblur/.test(id)) return { blurPx: 9 * Math.sin(Math.PI * p) };
+        return { opacityMul: p < pc ? 1 - 0.75 * seg : 0.25 + 0.75 * seg };
+      }
+    }
+    return null;
+  }
   function applyLivePreviewStyle() {
     const video = $("cutPreview");
-    if (!video) return;
-    const playing = Boolean(video.src) && !video.paused && !video.ended;
+    const img = $("cutPreviewImg");
+    if (!video || !state.project) return;
+    const playing = liveState.playing || (Boolean(video.src) && !video.paused && !video.ended);
     const selected = selectedItem();
     const isClipFocus = ["clip", "look-seg", "transition"].includes(state.selected?.kind);
     const clip = playing ? visualAt(state.playhead) : (selected && selected.kind !== "audio" && isClipFocus ? selected : visualAt(state.playhead));
+    state.liveFx = { canvas: [], svg: [] };
     if (!clip) {
-      video.style.filter = "";
-      video.style.transform = "";
-      video.style.opacity = "";
+      for (const el of [video, img]) { if (el) { el.style.filter = ""; el.style.transform = ""; el.style.opacity = ""; el.style.clipPath = ""; } }
       return;
     }
     const settings = normalizeEffectSettings(clip);
@@ -1476,21 +1626,42 @@
     const clipIndex = visuals.indexOf(clip);
     const localTime = clipIndex >= 0 ? state.playhead - visualStart(clipIndex) : -1;
     const atPlayhead = clipIndex >= 0 && localTime >= 0 && localTime < clipDuration(clip) + 0.001;
-    const stack = normalizeEffectStack(clip)
-      .filter((e) => e.enabled !== false)
-      .filter((e) => !atPlayhead || (localTime >= e.start && localTime < e.start + e.duration))
-      .map((e) => e.id);
-    if (previewTestEffect && previewTestEffect !== "none") stack.push(previewTestEffect);
-    for (const id of stack) {
-      if (CSS_LOOK_MAP[id]) filters.push(CSS_LOOK_MAP[id]);
+    const instances = activeEffectInstances(clip, atPlayhead, localTime);
+    let flip = 1;
+    let skewDeg = 0;
+    let stretchX = 1;
+    let stretchY = 1;
+    let perspective = false;
+    for (const inst of instances) {
+      if (CSS_LOOK_MAP[inst.id]) filters.push(scaleCssFilter(CSS_LOOK_MAP[inst.id], inst.amount));
+      else if (SVG_FX_MAP[inst.id]) { filters.push(`url(#${SVG_FX_MAP[inst.id]})`); state.liveFx.svg.push(inst); setSvgFxAmount(inst.id, inst.amount); }
+      else if (FX_CANVAS_IDS.has(inst.id)) state.liveFx.canvas.push(inst);
+      else if (inst.id === "mirror") flip *= -1;
+      else if (inst.id === "skew") skewDeg += 8 * inst.amount;
+      else if (inst.id === "stretch") { stretchX += 0.28 * inst.amount; stretchY -= 0.16 * inst.amount; }
+      else if (inst.id === "perspective") perspective = true;
     }
-    video.style.filter = filters.join(" ");
+    const tr = transitionStyleAt(state.playhead);
+    if (tr?.blurPx > 0) filters.push(`blur(${tr.blurPx.toFixed(1)}px)`);
     const tx = (clamp(settings.x, -0.5, 0.5, 0) * 100).toFixed(2);
     const ty = (clamp(settings.y, -0.5, 0.5, 0) * 100).toFixed(2);
     const sc = clamp(settings.scale, 0.25, 3, 1).toFixed(3);
     const rot = clamp(settings.rotation, -180, 180, 0).toFixed(1);
-    video.style.transform = `translate(${tx}%, ${ty}%) scale(${sc}) rotate(${rot}deg)`;
-    video.style.opacity = String(clamp(settings.opacity, 0, 1, 1));
+    let transform = `translate(${tx}%, ${ty}%) scale(${sc}) rotate(${rot}deg)`;
+    if (flip < 0) transform += " scaleX(-1)";
+    if (skewDeg) transform += ` skewX(${skewDeg.toFixed(1)}deg)`;
+    if (stretchX !== 1 || stretchY !== 1) transform += ` scale(${stretchX.toFixed(3)}, ${stretchY.toFixed(3)})`;
+    if (perspective) transform += " perspective(700px) rotateX(16deg)";
+    if (tr?.transform) transform += ` ${tr.transform}`;
+    const opacity = clamp(settings.opacity, 0, 1, 1) * (tr?.opacityMul ?? 1);
+    for (const el of [video, img]) {
+      if (!el) continue;
+      el.style.filter = filters.join(" ");
+      el.style.transform = transform;
+      el.style.opacity = String(opacity);
+      el.style.clipPath = tr?.clipPath || "";
+    }
+    if (img) img.style.objectFit = clip.fit === "cover" ? "cover" : clip.fit === "stretch" ? "fill" : "contain";
   }
 
   function renderCanvasOverlay() {
@@ -1547,50 +1718,630 @@
     empty.querySelector("span").textContent = hasVisual ? "Import media to start your edit." : hasLook ? "Attach this look to a video or image clip." : "Play the black preview to audition the finished mix.";
     empty.classList.toggle("hidden", Boolean(state.previewUrl) && (hasVisual || hasAudio));
     if (!hasVisual && !hasAudio) {
+      stopLivePlayback();
+      liveState.clipId = "";
+      liveState.audioId = "";
       state.previewUrl = "";
-      $("cutPreview").removeAttribute("src");
+      const v = $("cutPreview");
+      v.pause();
+      delete v.dataset.liveSrc;
+      v.removeAttribute("src");
+      v.load();
+      const a = $("cutAudioPreview");
+      if (a) { a.pause(); a.removeAttribute("src"); a.load(); }
+      const im = $("cutPreviewImg");
+      if (im) { im.classList.add("hidden"); im.removeAttribute("src"); }
     }
   }
 
-  function schedulePreview() {
-    clearTimeout(state.previewTimer);
-    state.previewTimer = setTimeout(renderPreview, 650);
+  // Live playback engine: the preview plays the ORIGINAL clip files
+  // natively and maps the playhead between timeline and media time.
+  // Effects, filters, transitions, text and the audio lane are all
+  // applied in the browser per frame — nothing is rendered in the
+  // background, so edits and playback never wait or freeze.
+  const liveState = { playing: false, raf: 0, lastTs: 0, clipId: "", audioId: "", loadedUrl: "", pendingSeek: null };
+  function mediaUrlFor(path) {
+    const p = String(path || "");
+    if (!p) return "";
+    if (window.capriCut?.mediaUrl) return window.capriCut.mediaUrl(p);
+    return p;
   }
-
-  async function renderPreview() {
-    if (!visualClips().length && !audioClips().length) return;
-    if (!window.capriCut?.preview) return;
-    if (state.previewRunning) {
-      state.previewPending = true;
+  function clipSpeed(clip) { return clamp(clip?.speed, 0.25, 4, 1); }
+  function clipMediaTime(clip, index, time) {
+    const start = visualStart(index);
+    const local = clamp(time - start, 0, clipDuration(clip));
+    const speed = clipSpeed(clip);
+    const srcStart = num(clip.sourceStart, 0);
+    if (clip.reverse) return srcStart + Math.max(0, num(clip.duration, 5) - local * speed);
+    return srcStart + local * speed;
+  }
+  function seekPreviewVideo(mediaTime) {
+    const video = $("cutPreview");
+    liveState.pendingSeek = mediaTime;
+    if (video.readyState >= 1) {
+      try { video.currentTime = mediaTime; } catch { /* not ready yet */ }
+      liveState.pendingSeek = null;
+    }
+  }
+  $("cutPreview")?.addEventListener("loadedmetadata", () => {
+    if (liveState.pendingSeek === null) return;
+    const video = $("cutPreview");
+    try { video.currentTime = liveState.pendingSeek; } catch { /* ignore */ }
+    liveState.pendingSeek = null;
+    renderCanvasOverlay();
+  });
+  function loadLiveClip(clip, index, time, autoplay) {
+    const video = $("cutPreview");
+    const img = $("cutPreviewImg");
+    const url = mediaUrlFor(clip.path);
+    const media = clipMediaTime(clip, index, time);
+    liveState.clipId = clip.id;
+    liveState.loadedUrl = url;
+    state.previewUrl = url;
+    video.volume = clip.muted ? 0 : clamp(num(clip.volume, 1), 0, 1, 1);
+    if (clip.kind === "image") {
+      if (img) { img.src = url; img.classList.remove("hidden"); }
+      video.classList.add("hidden");
+      video.pause();
+    } else {
+      if (img) img.classList.add("hidden");
+      video.classList.remove("hidden");
+      if (video.dataset.liveSrc !== url) { video.dataset.liveSrc = url; video.src = url; }
+      video.playbackRate = clipSpeed(clip);
+      seekPreviewVideo(media);
+      if (autoplay && !clip.reverse) video.play().catch(() => {});
+      else video.pause();
+    }
+    updatePreviewEmpty();
+  }
+  function syncLivePreview() {
+    if (!state.project) return;
+    $("cutRenderState")?.classList.add("hidden");
+    const visuals = visualClips();
+    if (!visuals.length) {
+      stopLivePlayback();
+      liveState.clipId = "";
+      state.liveFx = { canvas: [], svg: [] };
+      const img = $("cutPreviewImg");
+      if (img) { img.classList.add("hidden"); img.removeAttribute("src"); }
+      syncLiveAudio(false);
+      drawLiveFxOverlay();
+      updateTextLayer();
+      updatePreviewEmpty();
       return;
     }
-    state.previewRunning = true;
-    const token = ++state.previewToken;
-    $("cutRenderState").classList.remove("hidden");
-    try {
-      const result = await window.capriCut.preview(state.project);
-      if (token !== state.previewToken || !result?.dataUrl) return;
-      const wasPlaying = !$("cutPreview").paused;
-      const at = Math.min(state.playhead, num(result.duration));
-      state.previewUrl = result.dataUrl;
-      $("cutPreview").src = result.dataUrl;
-      $("cutPreview").onloadedmetadata = () => {
-        try { $("cutPreview").currentTime = at; } catch { /* metadata not ready */ }
-        if (wasPlaying) $("cutPreview").play().catch(() => {});
-        renderCanvasOverlay();
+    const clip = visualAt(state.playhead);
+    const index = clip ? visuals.indexOf(clip) : -1;
+    if (clip && clip.id !== liveState.clipId) {
+      loadLiveClip(clip, index, state.playhead, liveState.playing);
+    } else if (clip && clip.kind !== "image") {
+      const video = $("cutPreview");
+      video.volume = clip.muted ? 0 : clamp(num(clip.volume, 1), 0, 1, 1);
+      const media = clipMediaTime(clip, index, state.playhead);
+      if (Math.abs((video.currentTime || 0) - media) > 0.12) {
+        seekPreviewVideo(media);
+        if (liveState.playing && !clip.reverse && video.paused) video.play().catch(() => {});
+      }
+      if (!liveState.playing) video.pause();
+    }
+    syncLiveAudio(liveState.playing);
+    applyLivePreviewStyle();
+    drawLiveFxOverlay();
+    updateTextLayer();
+    updatePreviewEmpty();
+  }
+  function syncLiveAudio(playing) {
+    const el = $("cutAudioPreview");
+    if (!el || !state.project) return;
+    const t = state.playhead;
+    const ac = audioClips().find((c) => t >= num(c.start, 0) && t < num(c.start, 0) + clipDuration(c));
+    if (!ac) { el.pause(); liveState.audioId = ""; return; }
+    const speed = clipSpeed(ac);
+    const media = num(ac.sourceStart, 0) + (t - num(ac.start, 0)) * speed;
+    el.volume = ac.muted ? 0 : clamp(num(ac.volume, 1), 0, 1, 1);
+    if (liveState.audioId !== ac.id) {
+      liveState.audioId = ac.id;
+      el.src = mediaUrlFor(ac.path);
+      el.playbackRate = speed;
+      try { el.currentTime = media; } catch { /* metadata pending */
+        el.addEventListener("loadedmetadata", () => { try { el.currentTime = media; } catch { /* ignore */ } }, { once: true });
+      }
+    } else if (Math.abs((el.currentTime || 0) - media) > 0.3) {
+      try { el.currentTime = media; } catch { /* ignore */ }
+    }
+    if (playing && !ac.reverse) { if (el.paused) el.play().catch(() => {}); }
+    else el.pause();
+  }
+  function pauseLiveMedia() {
+    $("cutPreview")?.pause();
+    $("cutAudioPreview")?.pause();
+  }
+  function stopLivePlayback() {
+    liveState.playing = false;
+    if (liveState.raf) cancelAnimationFrame(liveState.raf);
+    liveState.raf = 0;
+    pauseLiveMedia();
+    renderPlayhead();
+  }
+  function startLivePlayback() {
+    if (!state.project || (!visualClips().length && !audioClips().length)) return;
+    if (state.playhead >= projectDuration() - 0.01) state.playhead = 0;
+    syncLivePreview();
+    const visuals = visualClips();
+    const clip = visuals.length ? visualAt(state.playhead) : null;
+    if (clip && clip.id !== liveState.clipId) loadLiveClip(clip, visuals.indexOf(clip), state.playhead, false);
+    liveState.playing = true;
+    if (clip && clip.kind !== "image" && !clip.reverse) $("cutPreview").play().catch(() => {});
+    syncLiveAudio(true);
+    liveState.lastTs = 0;
+    if (liveState.raf) cancelAnimationFrame(liveState.raf);
+    liveState.raf = requestAnimationFrame(engineTick);
+    renderPlayhead();
+  }
+  function resumeLivePlayback() { if (!liveState.playing) startLivePlayback(); }
+  function engineTick(ts) {
+    if (!liveState.playing) { liveState.raf = 0; return; }
+    if (!liveState.lastTs) liveState.lastTs = ts;
+    const dt = clamp((ts - liveState.lastTs) / 1000, 0, 0.1);
+    liveState.lastTs = ts;
+    const scrubbing = document.body.classList.contains("cut-scrubbing");
+    const visuals = visualClips();
+    const clip = visuals.length ? visualAt(state.playhead) : null;
+    if (!clip) {
+      syncLiveAudio(true);
+      renderPlayhead();
+      liveState.raf = requestAnimationFrame(engineTick);
+      return;
+    }
+    const index = visuals.indexOf(clip);
+    const start = visualStart(index);
+    const end = start + clipDuration(clip);
+    if (clip.id !== liveState.clipId) {
+      loadLiveClip(clip, index, state.playhead, true);
+      if (clip.kind !== "image" && !clip.reverse) $("cutPreview").play().catch(() => {});
+    } else if (clip.kind === "image") {
+      if (!scrubbing) state.playhead += dt;
+    } else if (clip.reverse) {
+      if (!scrubbing) {
+        state.playhead += dt;
+        seekPreviewVideo(clipMediaTime(clip, index, state.playhead));
+      }
+    } else {
+      const video = $("cutPreview");
+      if (liveState.pendingSeek === null && video.readyState >= 1 && Number.isFinite(video.currentTime)) {
+        state.playhead = start + (video.currentTime - num(clip.sourceStart, 0)) / clipSpeed(clip);
+      }
+      if (video.ended) state.playhead = end;
+    }
+    if (!scrubbing && state.playhead >= end - 0.001) {
+      const next = visuals[index + 1];
+      if (next) {
+        state.playhead = Math.max(visualStart(index + 1), state.playhead);
+        loadLiveClip(next, index + 1, state.playhead, true);
+        if (next.kind !== "image" && !next.reverse) $("cutPreview").play().catch(() => {});
+      } else {
+        state.playhead = projectDuration();
+        stopLivePlayback();
+        renderActiveLook();
         applyLivePreviewStyle();
-      };
-      updatePreviewEmpty();
-    } catch (err) {
-      if (token === state.previewToken) $("cutAnalysisText").textContent = `Preview needs a fix: ${err?.message || err}`;
-    } finally {
-      state.previewRunning = false;
-      if (token === state.previewToken) $("cutRenderState").classList.add("hidden");
-      if (state.previewPending) {
-        state.previewPending = false;
-        schedulePreview();
+        drawLiveFxOverlay();
+        updateTextLayer();
+        return;
       }
     }
+    state.playhead = clamp(state.playhead, 0, projectDuration());
+    syncLiveAudio(true);
+    renderPlayhead();
+    renderActiveLook();
+    applyLivePreviewStyle();
+    drawLiveFxOverlay();
+    updateTextLayer();
+    liveState.raf = requestAnimationFrame(engineTick);
+  }
+  function schedulePreview() { syncLivePreview(); }
+  function renderPreview() { syncLivePreview(); }
+  let fxNoiseTile = null;
+  let fxTmpCanvas = null;
+  function fxRand(i, salt) { const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return x - Math.floor(x); }
+  function fxMediaReady(mediaEl) {
+    if (!mediaEl) return false;
+    if (mediaEl.tagName === "IMG") return mediaEl.complete && mediaEl.naturalWidth > 0;
+    return mediaEl.readyState >= 2;
+  }
+  function drawLiveFxOverlay() {
+    const canvas = $("cutFxCanvas");
+    const stack = document.querySelector(".cut-preview-stack");
+    if (!canvas || !stack || !state.project) return;
+    const list = state.liveFx?.canvas || [];
+    if (!list.length) { canvas.classList.add("hidden"); return; }
+    const w = stack.clientWidth;
+    const h = stack.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+    const imgEl = $("cutPreviewImg");
+    const mediaEl = imgEl && !imgEl.classList.contains("hidden") ? imgEl : $("cutPreview");
+    for (const inst of list) {
+      ctx.save();
+      ctx.globalAlpha = clamp(inst.amount, 0, 1, 1);
+      paintLiveFx(ctx, inst.id, w, h, state.playhead, mediaEl);
+      ctx.restore();
+    }
+    canvas.classList.remove("hidden");
+  }
+  function paintLiveFx(ctx, id, w, h, t, mediaEl) {
+    const a = ctx.globalAlpha;
+    switch (id) {
+      case "mosaic": {
+        if (!fxMediaReady(mediaEl)) return;
+        const cell = Math.max(6, Math.round(18 * a));
+        if (!fxTmpCanvas) fxTmpCanvas = document.createElement("canvas");
+        const cols = Math.max(2, Math.round(w / cell));
+        const rows = Math.max(2, Math.round(h / cell));
+        fxTmpCanvas.width = cols; fxTmpCanvas.height = rows;
+        const tctx = fxTmpCanvas.getContext("2d");
+        tctx.clearRect(0, 0, cols, rows);
+        tctx.drawImage(mediaEl, 0, 0, cols, rows);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(fxTmpCanvas, 0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        return;
+      }
+      case "kaleidoscope": case "tile": {
+        if (!fxMediaReady(mediaEl)) return;
+        const qw = w / 2; const qh = h / 2;
+        ctx.drawImage(mediaEl, 0, 0, qw, qh);
+        ctx.save(); ctx.translate(w, 0); ctx.scale(-1, 1); ctx.drawImage(mediaEl, 0, 0, qw, qh); ctx.restore();
+        ctx.save(); ctx.translate(0, h); ctx.scale(1, -1); ctx.drawImage(mediaEl, 0, 0, qw, qh); ctx.restore();
+        ctx.save(); ctx.translate(w, h); ctx.scale(-1, -1); ctx.drawImage(mediaEl, 0, 0, qw, qh); ctx.restore();
+        return;
+      }
+      case "pip": {
+        if (!fxMediaReady(mediaEl)) return;
+        const pw = w * 0.3; const ph = h * 0.3;
+        ctx.drawImage(mediaEl, w - pw - 14, h - ph - 14, pw, ph);
+        ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 3;
+        ctx.strokeRect(w - pw - 14, h - ph - 14, pw, ph);
+        return;
+      }
+      case "chromatic": {
+        if (!fxMediaReady(mediaEl)) return;
+        const off = Math.round(7 * a);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = a * 0.55;
+        ctx.filter = "sepia(1) saturate(5) hue-rotate(-50deg)";
+        ctx.drawImage(mediaEl, -off, 0, w, h);
+        ctx.filter = "sepia(1) saturate(5) hue-rotate(130deg)";
+        ctx.drawImage(mediaEl, off, 0, w, h);
+        ctx.filter = "none";
+        ctx.globalCompositeOperation = "source-over";
+        return;
+      }
+      case "letterbox": {
+        const bar = h * 0.12 * a;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, w, bar);
+        ctx.fillRect(0, h - bar, w, bar);
+        return;
+      }
+      case "border": {
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.lineWidth = Math.max(3, h * 0.02 * a);
+        ctx.strokeRect(ctx.lineWidth, ctx.lineWidth, w - ctx.lineWidth * 2, h - ctx.lineWidth * 2);
+        return;
+      }
+      case "matte": {
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(20, 20, w - 40, h - 40);
+        ctx.strokeRect(34, 34, w - 68, h - 68);
+        return;
+      }
+      case "scanlines": case "crt": {
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        const step = id === "crt" ? 3 : 4;
+        for (let y = 0; y < h; y += step) ctx.fillRect(0, y, w, 1);
+        if (id === "crt") { ctx.fillStyle = "rgba(120,255,170,0.05)"; ctx.fillRect(0, 0, w, h); }
+        return;
+      }
+      case "noise": {
+        if (!fxNoiseTile) {
+          fxNoiseTile = document.createElement("canvas");
+          fxNoiseTile.width = 140; fxNoiseTile.height = 140;
+          const nctx = fxNoiseTile.getContext("2d");
+          const imgData = nctx.createImageData(140, 140);
+          for (let i = 0; i < imgData.data.length; i += 4) {
+            const v = Math.floor(Math.random() * 255);
+            imgData.data[i] = v; imgData.data[i + 1] = v; imgData.data[i + 2] = v; imgData.data[i + 3] = 255;
+          }
+          nctx.putImageData(imgData, 0, 0);
+        }
+        const frame = Math.floor(t * 12);
+        const ox = (frame * 53) % 140;
+        const oy = (frame * 97) % 140;
+        ctx.globalCompositeOperation = "overlay";
+        ctx.globalAlpha = a * 0.5;
+        ctx.save();
+        ctx.translate(-ox, -oy);
+        ctx.fillStyle = ctx.createPattern(fxNoiseTile, "repeat");
+        ctx.fillRect(0, 0, w + 140, h + 140);
+        ctx.restore();
+        ctx.globalCompositeOperation = "source-over";
+        return;
+      }
+      case "grid": {
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = w / 8; x < w; x += w / 8) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+        for (let y = h / 8; y < h; y += h / 8) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+        ctx.stroke();
+        return;
+      }
+      case "safearea": {
+        ctx.strokeStyle = "rgba(255,255,255,0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(w * 0.05, h * 0.05, w * 0.9, h * 0.9);
+        ctx.strokeRect(w * 0.1, h * 0.1, w * 0.8, h * 0.8);
+        ctx.setLineDash([]);
+        return;
+      }
+      case "halftone": case "newsprint": case "dotmatrix": {
+        const spacing = id === "newsprint" ? 7 : id === "dotmatrix" ? 12 : 10;
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        for (let row = 0, y = spacing / 2; y < h; y += spacing, row += 1) {
+          for (let x = spacing / 2 + (row % 2 ? spacing / 2 : 0); x < w; x += spacing) {
+            ctx.beginPath(); ctx.arc(x, y, spacing * 0.28, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        return;
+      }
+      case "dither": {
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        const c = 6;
+        for (let y = 0; y < h / c; y += 1) for (let x = 0; x < w / c; x += 1) {
+          if ((x + y) % 2 === 0) ctx.fillRect(x * c, y * c, c, c);
+        }
+        return;
+      }
+      case "crosshatch": {
+        ctx.strokeStyle = "rgba(0,0,0,0.28)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = -h; x < w; x += 8) { ctx.moveTo(x, 0); ctx.lineTo(x + h, h); }
+        for (let x = 0; x < w + h; x += 8) { ctx.moveTo(x, 0); ctx.lineTo(x - h, h); }
+        ctx.stroke();
+        return;
+      }
+      case "lightleak": {
+        const g1 = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.75);
+        g1.addColorStop(0, "rgba(255,140,40,0.55)");
+        g1.addColorStop(1, "rgba(255,140,40,0)");
+        ctx.fillStyle = g1; ctx.fillRect(0, 0, w, h);
+        const g2 = ctx.createRadialGradient(w, h * 0.75, 0, w, h * 0.75, w * 0.6);
+        g2.addColorStop(0, "rgba(255,60,110,0.4)");
+        g2.addColorStop(1, "rgba(255,60,110,0)");
+        ctx.fillStyle = g2; ctx.fillRect(0, 0, w, h);
+        return;
+      }
+      case "gradient": {
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "rgba(88,28,135,0.5)");
+        g.addColorStop(1, "rgba(88,28,135,0)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        return;
+      }
+      case "background": {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.75);
+        g.addColorStop(0, "rgba(255,255,255,0.16)");
+        g.addColorStop(0.75, "rgba(0,0,0,0)");
+        g.addColorStop(1, "rgba(0,0,0,0.4)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        return;
+      }
+      case "timecode": {
+        const fr = Math.floor((t % 1) * 24);
+        const sec = Math.floor(t);
+        const label = `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor(sec / 60) % 60).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}:${String(fr).padStart(2, "0")}`;
+        ctx.font = "600 13px 'Share Tech Mono', monospace";
+        const tw = ctx.measureText(label).width + 14;
+        ctx.fillStyle = "rgba(0,0,0,0.55)";
+        ctx.fillRect(w - tw - 10, h - 30, tw, 22);
+        ctx.fillStyle = "#fff";
+        ctx.fillText(label, w - tw - 3, h - 14);
+        return;
+      }
+      case "rain": {
+        ctx.strokeStyle = "rgba(175,205,255,0.5)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let i = 0; i < 90; i += 1) {
+          const x = fxRand(i, 1) * w;
+          const y = ((fxRand(i, 2) * h + t * (520 + fxRand(i, 3) * 260)) % (h + 30)) - 15;
+          const len = 12 + fxRand(i, 4) * 12;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 3, y + len);
+        }
+        ctx.stroke();
+        return;
+      }
+      case "snow": {
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+        for (let i = 0; i < 80; i += 1) {
+          const x = (fxRand(i, 5) * w + Math.sin(t * 0.8 + i) * 14 + w) % w;
+          const y = (fxRand(i, 6) * h + t * (26 + fxRand(i, 7) * 34)) % h;
+          ctx.beginPath(); ctx.arc(x, y, 1 + fxRand(i, 8) * 2.2, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
+      case "dustmotes": {
+        ctx.fillStyle = "rgba(255,240,200,0.35)";
+        for (let i = 0; i < 50; i += 1) {
+          const x = (fxRand(i, 11) * w + Math.sin(t * 0.3 + i * 1.7) * 22 + w) % w;
+          const y = (fxRand(i, 12) * h + Math.cos(t * 0.22 + i) * 16 + h) % h;
+          ctx.beginPath(); ctx.arc(x, y, 0.8 + fxRand(i, 13) * 1.6, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
+      case "sparkle": {
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < 26; i += 1) {
+          const x = fxRand(i, 21) * w;
+          const y = fxRand(i, 22) * h;
+          const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.2 + i * 1.31));
+          const r = (3 + fxRand(i, 23) * 7) * twinkle;
+          ctx.globalAlpha = a * twinkle;
+          ctx.beginPath();
+          ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+          ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+          ctx.stroke();
+        }
+        return;
+      }
+      case "bokeh": {
+        for (let i = 0; i < 14; i += 1) {
+          const x = fxRand(i, 31) * w;
+          const y = fxRand(i, 32) * h;
+          const r = 18 + fxRand(i, 33) * 46;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, "rgba(255,255,255,0.16)");
+          g.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
+      case "fire": {
+        for (let i = 0; i < 42; i += 1) {
+          const rise = (fxRand(i, 41) * h * 0.6 + t * (90 + fxRand(i, 42) * 80)) % (h * 0.6);
+          const y = h - rise;
+          const x = w / 2 + (fxRand(i, 43) - 0.5) * w * 0.55 + Math.sin(t * 3 + i) * 10;
+          const r = Math.max(1.5, (1 - rise / (h * 0.6)) * (10 + fxRand(i, 44) * 16));
+          ctx.fillStyle = rise < h * 0.2 ? "rgba(255,200,60,0.75)" : "rgba(255,110,30,0.55)";
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
+      case "smoke": {
+        for (let i = 0; i < 12; i += 1) {
+          const rise = (fxRand(i, 51) * h + t * 40) % h;
+          const x = fxRand(i, 52) * w + Math.sin(t * 0.5 + i) * 18;
+          const y = h - rise;
+          const r = 30 + fxRand(i, 53) * 60 + rise * 0.12;
+          const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+          g.addColorStop(0, "rgba(180,180,180,0.14)");
+          g.addColorStop(1, "rgba(180,180,180,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
+      case "clouds": {
+        ctx.fillStyle = "rgba(255,255,255,0.16)";
+        for (let i = 0; i < 6; i += 1) {
+          const x = ((fxRand(i, 61) * w + t * (12 + fxRand(i, 62) * 16)) % (w + 260)) - 130;
+          const y = fxRand(i, 63) * h * 0.55 + 20;
+          const r = 34 + fxRand(i, 64) * 50;
+          ctx.beginPath();
+          ctx.ellipse(x, y, r * 1.7, r * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(x + r * 0.8, y + 6, r * 1.2, r * 0.42, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
+      case "lightrays": {
+        ctx.fillStyle = "rgba(255,240,190,0.10)";
+        for (let i = 0; i < 3; i += 1) {
+          const base = 0.25 + i * 0.34 + Math.sin(t * 0.4 + i) * 0.03;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(w * Math.cos(base) * 1.4, h * Math.sin(base) * 1.4);
+          ctx.lineTo(w * Math.cos(base + 0.16) * 1.4, h * Math.sin(base + 0.16) * 1.4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        return;
+      }
+      case "lensflare": {
+        const cx = w * 0.68; const cy = h * 0.32;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.22);
+        g.addColorStop(0, "rgba(190,220,255,0.5)");
+        g.addColorStop(1, "rgba(190,220,255,0)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(160,200,255,0.35)";
+        for (let i = 0; i < 4; i += 1) {
+          const fx2 = cx - (cx - w * 0.1) * (i + 1) * 0.28;
+          const fy2 = cy - (cy - h * 0.08) * (i + 1) * 0.28;
+          ctx.beginPath(); ctx.arc(fx2, fy2, 5 + i * 3, 0, Math.PI * 2); ctx.fill();
+        }
+        return;
+      }
+      case "starflare": {
+        const cx = w * 0.72; const cy = h * 0.28;
+        const pulse = 0.75 + 0.25 * Math.sin(t * 1.6);
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.16 * pulse);
+        g.addColorStop(0, "rgba(255,255,255,0.55)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - w * 0.2 * pulse, cy); ctx.lineTo(cx + w * 0.2 * pulse, cy);
+        ctx.moveTo(cx, cy - h * 0.3 * pulse); ctx.lineTo(cx, cy + h * 0.3 * pulse);
+        ctx.stroke();
+        return;
+      }
+      default: return;
+    }
+  }
+  function updateTextLayer() {
+    const layer = $("cutTextLayer");
+    const span = $("cutTextSpan");
+    if (!layer || !span || !state.project) return;
+    const t = state.playhead;
+    const item = (state.project.texts || []).find((x) => t >= num(x.start, 0) && t < num(x.start, 0) + Math.max(0.1, num(x.duration, 1)));
+    if (!item) { layer.classList.add("hidden"); return; }
+    const stack = document.querySelector(".cut-preview-stack");
+    const h = stack?.clientHeight || 720;
+    const scale = h / Math.max(180, num(state.project.height, 720));
+    const local = t - num(item.start, 0);
+    const dur = Math.max(0.1, num(item.duration, 1));
+    const lp = clamp(local / dur, 0, 1);
+    let text = String(item.text || "");
+    let dx = 0; let dy = 0; let sc2 = 1;
+    let op = clamp(item.opacity ?? 1, 0, 1, 1);
+    const fadeIn = clamp(local / 0.3, 0, 1);
+    const fadeOut = clamp((dur - local) / 0.3, 0, 1);
+    op *= Math.min(fadeIn, fadeOut, 1);
+    switch (item.animation) {
+      case "rise": dy = (1 - fadeIn) * 24; break;
+      case "slide": dx = (1 - fadeIn) * 70; break;
+      case "pop": sc2 = 0.6 + 0.4 * fadeIn; break;
+      case "pulse": sc2 = 1 + 0.05 * Math.sin(t * 6); break;
+      case "shake": dx = Math.sin(t * 40) * 3 * (1 - lp); break;
+      case "typewriter": text = text.slice(0, Math.max(1, Math.round(text.length * lp))); break;
+      default: break;
+    }
+    span.textContent = text;
+    span.style.left = `${clamp(item.x ?? 0.5, 0, 1) * 100}%`;
+    span.style.top = `${clamp(item.y ?? (item.position === "top" ? 0.18 : item.position === "bottom" ? 0.82 : 0.5), 0, 1) * 100}%`;
+    span.style.fontSize = `${Math.max(8, num(item.size, 42) * scale)}px`;
+    span.style.fontFamily = item.font || "Arial Black, sans-serif";
+    span.style.fontWeight = item.bold === false ? "400" : "700";
+    span.style.fontStyle = item.italic ? "italic" : "normal";
+    span.style.color = item.color || "#ffffff";
+    span.style.webkitTextStroke = `${Math.max(0, num(item.outline, 1) * scale)}px ${item.outlineColor || "#000000"}`;
+    span.style.textShadow = num(item.shadow, 0) > 0 ? `${num(item.shadow, 1) * scale}px ${num(item.shadow, 1) * scale}px 0 rgba(0,0,0,0.85)` : "none";
+    span.style.background = num(item.backgroundAlpha, 0) > 0 ? `rgba(0,0,0,${clamp(item.backgroundAlpha, 0, 1, 0)})` : "transparent";
+    span.style.padding = num(item.backgroundAlpha, 0) > 0 ? `${Math.round(6 * scale)}px ${Math.round(12 * scale)}px` : "0";
+    span.style.opacity = String(op);
+    span.style.transform = `translate(-50%, -50%) translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sc2.toFixed(3)})`;
+    layer.classList.remove("hidden");
   }
 
   function select(kind, id) {
@@ -2112,10 +2863,8 @@
   }
 
   function togglePlay() {
-    const video = $("cutPreview");
-    if (!video.src) return;
-    if (video.paused) video.play().catch(() => {});
-    else video.pause();
+    if (liveState.playing) stopLivePlayback();
+    else startLivePlayback();
   }
 
   function openExport() {
@@ -2296,10 +3045,14 @@
   function normalizePanelLayout() {
     const compact = window.innerWidth <= 900;
     const otherMinimum = compact ? 0 : 220;
-    const centerMinimum = compact ? 240 : 320;
+    const centerMinimum = 240;
     const maxLibrary = Math.max(112, window.innerWidth - otherMinimum - (compact ? 7 : 14) - centerMinimum);
     panelLayout.library = clamp(panelLayout.library, 112, Math.min(480, maxLibrary));
-    if (!compact) {
+    if (compact) {
+      // Compact inspector is an overlay tab; still clamp its drag width so
+      // the preview center always keeps a usable minimum beside it.
+      panelLayout.inspector = clamp(panelLayout.inspector, 200, Math.max(200, window.innerWidth - 170));
+    } else {
       const maxInspector = Math.max(220, window.innerWidth - panelLayout.library - 14 - centerMinimum);
       panelLayout.inspector = clamp(panelLayout.inspector, 220, Math.min(480, maxInspector));
     }
@@ -2387,7 +3140,7 @@
 
   function openProjectMenu() {
     persist();
-    $("cutPreview").pause();
+    stopLivePlayback();
     cancelAnimationFrame(playheadFrame);
     playheadFrame = 0;
     renderProjectMenu();
@@ -2880,7 +3633,7 @@
     $("cutTimelineInner").classList.remove("scrubbing");
     document.body.classList.remove("cut-scrubbing");
     try { $("cutTimelineInner").releasePointerCapture(pointerId); } catch { /* already released */ }
-    if (resume && scrubResume && $("cutPreview").src) $("cutPreview").play().catch(() => {});
+    if (resume && scrubResume) resumeLivePlayback();
     scrubResume = false;
   };
   // Clicking the playhead itself starts a scrub; also select whatever
@@ -2923,8 +3676,8 @@
     event.preventDefault();
     timelineScrubbing = true;
     scrubPointerId = event.pointerId;
-    scrubResume = Boolean($("cutPreview").src) && !$("cutPreview").paused;
-    if (scrubResume) $("cutPreview").pause();
+    scrubResume = liveState.playing;
+    if (scrubResume) pauseLiveMedia();
     $("cutPlayhead").classList.toggle("dragging", Boolean(event.target.closest(".cut-playhead")));
     $("cutTimelineInner").classList.add("scrubbing");
     document.body.classList.add("cut-scrubbing");
@@ -3395,11 +4148,9 @@
   const syncPlayheadTicker = () => {
     cancelAnimationFrame(playheadFrame);
     playheadFrame = 0;
-    const video = $("cutPreview");
-    if (!video.src || video.paused || video.ended) { renderPlayhead(); return; }
+    if (!liveState.playing) { renderPlayhead(); return; }
     const tick = () => {
-      if (video.paused || video.ended) { playheadFrame = 0; renderPlayhead(); return; }
-      state.playhead = num(video.currentTime);
+      if (!liveState.playing) { playheadFrame = 0; renderPlayhead(); return; }
       renderPlayhead();
       renderActiveLook();
       playheadFrame = requestAnimationFrame(tick);
@@ -3407,7 +4158,7 @@
     playheadFrame = requestAnimationFrame(tick);
   };
   $("cutPreview").addEventListener("timeupdate", () => {
-    state.playhead = num($("cutPreview").currentTime);
+    if (liveState.playing) return;
     renderPlayhead();
     renderActiveLook();
   });
