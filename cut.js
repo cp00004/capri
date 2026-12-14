@@ -9,7 +9,7 @@
     "16:9": [1280, 720], "9:16": [720, 1280], "1:1": [960, 960],
     "4:5": [864, 1080], "3:4": [810, 1080], "21:9": [1680, 720],
   };
-  const FONTS = ["Arial", "Arial Black", "Algerian", "Bahnschrift", "Baskerville Old Face", "Bodoni MT", "Book Antiqua", "Bookman Old Style", "Brush Script MT", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas", "Constantia", "Cooper Black", "Corbel", "Courier New", "Ebrima", "Franklin Gothic", "Gadugi", "Garamond", "Georgia", "Gill Sans", "Impact", "Lucida Console", "Lucida Sans", "Magneto", "Malgun Gothic", "Microsoft YaHei", "Mistral", "Nirmala UI", "Palatino Linotype", "Papyrus", "Perpetua", "Playbill", "Rage Italic", "Rockwell", "Segoe Print", "Segoe UI", "SimSun", "Snap ITC", "Stencil", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana", "Wide Latin", "Yu Gothic"];
+  const FONTS = ["Inter", "Chakra Petch", "JetBrains Mono", "Montserrat", "Bebas Neue", "Oswald", "Poppins", "Roboto", "Roboto Mono", "Space Grotesk", "Anton", "Archivo Black", "Cinzel", "DM Sans", "Fira Code", "Lato", "Merriweather", "Nunito", "Open Sans", "Outfit", "Playfair Display", "Raleway", "Rubik", "Source Sans 3", "Syne", "Work Sans", "Arial", "Arial Black", "Algerian", "Bahnschrift", "Baskerville Old Face", "Bodoni MT", "Book Antiqua", "Bookman Old Style", "Brush Script MT", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas", "Constantia", "Cooper Black", "Corbel", "Courier New", "Ebrima", "Franklin Gothic", "Gadugi", "Garamond", "Georgia", "Gill Sans", "Impact", "Lucida Console", "Lucida Sans", "Magneto", "Malgun Gothic", "Microsoft YaHei", "Mistral", "Nirmala UI", "Palatino Linotype", "Papyrus", "Perpetua", "Playbill", "Rage Italic", "Rockwell", "Segoe Print", "Segoe UI", "SimSun", "Snap ITC", "Stencil", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana", "Wide Latin", "Yu Gothic"];
   const EFFECTS = [
     { id: "none", label: "Clean", swatch: "linear-gradient(135deg,#202a34,#9aaab5)" },
     { id: "cinematic", label: "Cinematic", swatch: "linear-gradient(135deg,#101a26,#d7a75c)" },
@@ -28,6 +28,51 @@
     { id: "ice", label: "Ice", swatch: "linear-gradient(135deg,#163c63,#d8fbff)" },
     { id: "sunset", label: "Sunset", swatch: "linear-gradient(135deg,#5f1948,#ff985c)" },
     { id: "arctic", label: "Arctic", swatch: "linear-gradient(135deg,#14334d,#b9f4ff)" },
+    { id: "bv_unsharp", label: "Unsharp Mask", category: "blur", swatch: "linear-gradient(135deg,#0f172a,#38bdf8)" },
+    { id: "bv_colorbalance", label: "Color Balance", category: "color", swatch: "linear-gradient(135deg,#1e3a8a,#f59e0b)" },
+    { id: "bv_colorcorrector", label: "Color Corrector", category: "color", swatch: "linear-gradient(135deg,#312e81,#34d399)" },
+    { id: "bv_curves", label: "S-Curve", category: "color", swatch: "linear-gradient(135deg,#18181b,#e4e4e7)" },
+    { id: "bv_levels", label: "Levels Stretch", category: "color", swatch: "linear-gradient(135deg,#09090b,#fafafa)" },
+    { id: "bv_wb_warm", label: "WB Daylight", category: "color", swatch: "linear-gradient(135deg,#7c2d12,#fde047)" },
+    { id: "bv_wb_cool", label: "WB Tungsten", category: "color", swatch: "linear-gradient(135deg,#0c4a6e,#7dd3fc)" },
+    { id: "bv_hsl_pop", label: "HSL Pop", category: "color", swatch: "linear-gradient(135deg,#be123c,#2dd4bf)" },
+    { id: "bv_hsl_pastel", label: "HSL Pastel", category: "color", swatch: "linear-gradient(135deg,#fbcfe8,#bae6fd)" },
+    { id: "bv_bw_highkey", label: "B&W High Key", category: "color", swatch: "linear-gradient(135deg,#27272a,#ffffff)" },
+    { id: "bv_invert", label: "Invert", category: "stylize", swatch: "linear-gradient(135deg,#ffffff,#09090b)" },
+    { id: "bv_duotone", label: "Duotone Map", category: "color", swatch: "linear-gradient(135deg,#1d4ed8,#fb923c)" },
+    { id: "bv_vibrance", label: "Rich Vibrance", category: "color", swatch: "linear-gradient(135deg,#e11d48,#facc15)" },
+    { id: "bv_muted_film", label: "Muted Film", category: "color", swatch: "linear-gradient(135deg,#3f3f46,#d6d3d1)" },
+    { id: "bv_aces_film", label: "ACES Filmic", category: "color", swatch: "linear-gradient(135deg,#111827,#d97706)" },
+    { id: "bv_bleach_bypass", label: "Bleach Bypass Pro", category: "color", swatch: "linear-gradient(135deg,#1f2937,#9ca3af)" },
+    { id: "bv_teal_amber", label: "Teal & Amber", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "bv_split_tone", label: "Split Tone", category: "color", swatch: "linear-gradient(135deg,#7f1d1d,#2563eb)" },
+    { id: "bv_solarize", label: "Solarize", category: "stylize", swatch: "linear-gradient(135deg,#4c1d95,#fef08a)" },
+    { id: "bv_gaussian_blur", label: "Gaussian Blur", category: "blur", swatch: "linear-gradient(135deg,#334155,#cbd5e1)" },
+    { id: "bv_box_blur", label: "Box Blur", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#94a3b8)" },
+    { id: "bv_motion_blur", label: "Motion Trails", category: "blur", swatch: "linear-gradient(135deg,#0f172a,#2dd4bf)" },
+    { id: "bv_glow_bloom", label: "Glow Bloom", category: "blur", swatch: "linear-gradient(135deg,#f59e0b,#fef3c7)" },
+    { id: "bv_halation", label: "Halation", category: "blur", swatch: "linear-gradient(135deg,#7f1d1d,#fca5a5)" },
+    { id: "bv_sharpen_crisp", label: "Crisp Detail", category: "blur", swatch: "linear-gradient(135deg,#0284c7,#e0f2fe)" },
+    { id: "bv_denoise", label: "HQ Denoise", category: "blur", swatch: "linear-gradient(135deg,#27272a,#a1a1aa)" },
+    { id: "bv_deflicker", label: "Flicker Control", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#64748b)" },
+    { id: "bv_pixelate_fine", label: "Fine Pixelate", category: "stylize", swatch: "linear-gradient(135deg,#0ea5e9,#10b981)" },
+    { id: "bv_pixelate_chunky", label: "Chunky 8-Bit", category: "stylize", swatch: "linear-gradient(135deg,#ec4899,#8b5cf6)" },
+    { id: "bv_mirror_h", label: "Mirror Horiz", category: "stylize", swatch: "linear-gradient(135deg,#14b8a6,#0f172a)" },
+    { id: "bv_mirror_v", label: "Mirror Vert", category: "stylize", swatch: "linear-gradient(135deg,#3b82f6,#0f172a)" },
+    { id: "bv_border_frame", label: "Studio Frame", category: "stylize", swatch: "linear-gradient(135deg,#f4f4f5,#27272a)" },
+    { id: "bv_vignette_deep", label: "Deep Vignette", category: "color", swatch: "linear-gradient(135deg,#000000,#52525b)" },
+    { id: "bv_film_grain", label: "Film Grain", category: "stylize", swatch: "linear-gradient(135deg,#292524,#a8a29e)" },
+    { id: "bv_color_noise", label: "Sensor Noise", category: "stylize", swatch: "linear-gradient(135deg,#dc2626,#2563eb)" },
+    { id: "bv_fisheye", label: "Fisheye Lens", category: "stylize", swatch: "linear-gradient(135deg,#0369a1,#38bdf8)" },
+    { id: "bv_barrel", label: "Barrel Lens", category: "stylize", swatch: "linear-gradient(135deg,#047857,#6ee7b7)" },
+    { id: "bv_chromatic", label: "Chroma Shift", category: "stylize", swatch: "linear-gradient(135deg,#f43f5e,#06b6d4)" },
+    { id: "bv_emboss", label: "Relief Emboss", category: "stylize", swatch: "linear-gradient(135deg,#3f3f46,#d4d4d8)" },
+    { id: "bv_edge_neon", label: "Neon Edges", category: "stylize", swatch: "linear-gradient(135deg,#09090b,#2dd4bf)" },
+    { id: "bv_halftone", label: "Halftone Grid", category: "stylize", swatch: "linear-gradient(135deg,#18181b,#f4f4f5)" },
+    { id: "bv_crt_tube", label: "CRT Tube", category: "stylize", swatch: "linear-gradient(135deg,#064e3b,#34d399)" },
+    { id: "bv_vhs_tape", label: "VHS Tape", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "bv_posterize_4", label: "4-Bit Poster", category: "stylize", swatch: "linear-gradient(135deg,#f59e0b,#ef4444)" },
+    { id: "bv_ghost_echo", label: "Ghost Echo", category: "blur", swatch: "linear-gradient(135deg,#1e1b4b,#a5b4fc)" },
     { id: "sepia", label: "Sepia", swatch: "linear-gradient(135deg,#352414,#d8b277)" },
     { id: "faded", label: "Faded", swatch: "linear-gradient(135deg,#6f777c,#e8d9cf)" },
     { id: "highcontrast", label: "Punch", swatch: "linear-gradient(135deg,#000,#fff)" },
@@ -95,6 +140,16 @@
     ["zoomin", "Zoom In", "zoom"], ["distance", "Distance", "zoom"], ["radial", "Radial", "zoom"], ["squeezeh", "Squeeze Horizontal", "zoom"], ["squeezev", "Squeeze Vertical", "zoom"], ["pixelize", "Pixelize", "zoom"], ["hblur", "Horizontal Blur", "zoom"],
     ["glcube", "3D Cube", "shape"], ["gldoorway", "Doorway", "shape"], ["glpagecurl", "Page Curl", "shape"],
     ["pixelpulse", "Pixel Pulse", "digital"], ["motionslide", "Motion Slide", "digital"], ["signalglitch", "Signal Glitch", "digital"],
+    ["crosszoom", "Cross Zoom", "zoom"], ["ripple", "Water Ripple", "zoom"], ["wind", "Wind Sweep", "wind"],
+    ["swap", "Swap", "slide"], ["burn", "Film Burn", "fade"], ["dreamy", "Dreamy Fade", "fade"],
+    ["swirl", "Swirl", "zoom"], ["mosaic", "Mosaic", "digital"], ["pinwheel", "Pinwheel", "zoom"],
+    ["heart", "Heart Iris", "shape"], ["linearblur", "Linear Blur", "zoom"], ["polkadots", "Polka Dots", "digital"],
+    ["windowblinds", "Blinds", "slice"], ["gridflip", "Grid Flip", "shape"], ["directional", "Directional", "slide"],
+    ["bowtieh", "Bow Tie H", "shape"], ["bowtiev", "Bow Tie V", "shape"], ["flyeye", "Fly Eye", "digital"],
+    ["morph", "Morph", "basic"], ["simplezoom", "Simple Zoom", "zoom"], ["squeeze", "Squeeze", "zoom"],
+    ["waterdrop", "Water Drop", "zoom"], ["windowslice", "Window Slice", "slice"], ["colorfade", "Color Fade", "fade"],
+    ["flashwhite", "Flash White", "fade"], ["flashblack", "Flash Black", "fade"],
+    ["panleft", "Pan Left", "wipe"], ["panright", "Pan Right", "wipe"], ["panup", "Pan Up", "wipe"], ["pandown", "Pan Down", "wipe"],
   ].map(([id, label, group]) => ({ id, label, group, swatch: TRANSITION_TONES[group] }));
   const TRANSITION_IDS = new Set(TRANSITIONS.map((item) => item.id));
   const TEXT_ANIMATIONS = ["none", "fade", "rise", "pop", "slide", "typewriter", "blur", "bounce", "spin", "pulse", "wipe", "shake", "zoom"];
@@ -106,6 +161,17 @@
     { id: "none", label: "Clean" }, { id: "voice", label: "Voice Balance" }, { id: "bass", label: "Bass Boost" }, { id: "treble", label: "Treble Lift" },
     { id: "warm", label: "Warmth" }, { id: "bright", label: "Bright" }, { id: "radio", label: "Radio" }, { id: "echo", label: "Echo" },
     { id: "reverb", label: "Reverb" }, { id: "compress", label: "Compress" }, { id: "normalize", label: "Normalize" },
+    { id: "denoise", label: "Denoise" }, { id: "chorus", label: "Chorus" }, { id: "flanger", label: "Flanger" },
+    { id: "phaser", label: "Phaser" }, { id: "tremolo", label: "Tremolo" }, { id: "vibrato", label: "Vibrato" },
+    { id: "telephone", label: "Telephone" }, { id: "underwater", label: "Underwater" }, { id: "megaphone", label: "Megaphone" },
+    { id: "sub_bass", label: "Sub Bass" }, { id: "crisp_air", label: "Crisp Air" }, { id: "de_ess", label: "De-Esser" },
+    { id: "gate", label: "Noise Gate" }, { id: "stereo_wide", label: "Stereo Wide" }, { id: "dynaudnorm", label: "Auto Level" },
+  ];
+  const GENERATORS = [
+    { id: "gen_bars", label: "SMPTE Bars" }, { id: "gen_test", label: "Test Pattern" },
+    { id: "gen_gradient_mint", label: "Mint Gradient" }, { id: "gen_gradient_sunset", label: "Sunset Gradient" },
+    { id: "gen_noise", label: "Film Noise" }, { id: "gen_checker", label: "Checkerboard" },
+    { id: "gen_solid_black", label: "Solid Black" }, { id: "gen_solid_white", label: "Solid White" },
   ];
   const AUDIO_EFFECT_IDS = new Set(AUDIO_EFFECTS.map((item) => item.id));
   const AUDIO_TOOLS = [
@@ -543,24 +609,62 @@
     }).join("");
   }
 
+  const FAV_KEY = "capri-cut-favs-v1";
+  const readFavs = () => new Set(readStored(FAV_KEY) || []);
+  const writeFavs = (set) => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...set])); } catch { /* quota */ } };
+  const inferCategory = (item) => {
+    if (item.category) return item.category;
+    const id = item.id || "";
+    if (/blur|dream|soft|sharp|unsharp|glow|deband|halation/.test(id)) return "blur";
+    if (/glitch|pixel|poster|sketch|scanlines|vhs|chroma|silhouette|thermal|nightvision|invert|solarize|mirror|fisheye|barrel|emboss|edge|halftone|crt|border|noise/.test(id)) return "stylize";
+    return "color";
+  };
+  const inferTransCat = (item) => {
+    const g = item.group || "basic";
+    if (g === "basic" || g === "fade") return "basic";
+    if (g === "wipe" || g === "diagonal" || g === "slice" || g === "wind") return "wipe";
+    if (g === "slide") return "slide";
+    return "zoom";
+  };
+  function filterPresetPane(pane) {
+    if (!pane) return;
+    const query = (pane.querySelector("[data-preset-search]")?.value || "").trim().toLowerCase();
+    const cat = pane.querySelector(".cut-cat-pill.active")?.dataset.cat || "all";
+    const favs = readFavs();
+    pane.querySelectorAll("[data-preset-card]").forEach((el) => {
+      const id = el.dataset.effect || el.dataset.filter || el.dataset.transition || "";
+      const matchText = el.dataset.search.toLowerCase().includes(query);
+      const matchCat = cat === "all" || (cat === "fav" ? favs.has(id) : el.dataset.cat === cat);
+      el.hidden = !(matchText && matchCat);
+    });
+  }
+
   function renderPresetLibraries() {
+    const favs = readFavs();
     const card = (item, attribute) => {
       const draggable = attribute === "effect" || attribute === "filter" || attribute === "transition";
       const hint = attribute === "transition" ? "Drag onto the preview or a timeline join" : "Drag onto the preview or a timeline clip";
-      return `<button class="cut-preset cut-look" type="button" data-${attribute}="${esc(item.id)}" data-preset-card data-search="${esc(item.label)}" style="--swatch:${item.swatch}"${draggable ? ` draggable="true" title="${hint}"` : ""}><i></i><span>${esc(item.label)}</span></button>`;
+      const cat = attribute === "transition" ? inferTransCat(item) : inferCategory(item);
+      const isFav = favs.has(item.id);
+      return `<button class="cut-preset cut-look" type="button" data-${attribute}="${esc(item.id)}" data-cat="${esc(cat)}" data-preset-card data-search="${esc(item.label)}" style="--swatch:${item.swatch}"${draggable ? ` draggable="true" title="${hint}"` : ""}><i></i><span>${esc(item.label)}</span><span class="cut-fav-star${isFav ? " on" : ""}" data-fav-id="${esc(item.id)}" role="button" tabindex="0" title="Favorite" aria-label="Favorite ${esc(item.label)}">★</span></button>`;
     };
     $("cutEffectsGrid").innerHTML = EFFECTS.map((item) => card(item, "effect")).join("");
     $("cutFiltersGrid").innerHTML = FILTERS.map((item) => card(item, "filter")).join("");
     $("cutTransitionsGrid").innerHTML = TRANSITIONS.map((item) => card(item, "transition")).join("");
+    if ($("cutGeneratorGrid")) {
+      $("cutGeneratorGrid").innerHTML = GENERATORS.map((item) => `<button class="cut-preset" type="button" data-generator="${esc(item.id)}">${esc(item.label.toUpperCase())}</button>`).join("");
+    }
     $("cutTextPresetGrid").innerHTML = TEXT_PRESETS.map((item) => `<button class="cut-preset" type="button" data-text-preset="${esc(item.id)}">${esc(item.label.toUpperCase())}</button>`).join("");
     $("cutAudioToolGrid").innerHTML = AUDIO_TOOLS.map((item) => `<button class="cut-preset" type="button" data-audio-tool="${esc(item.id)}">${esc(item.label.toUpperCase())}</button>`).join("");
     document.querySelectorAll("[data-preset-search]").forEach((input) => {
-      input.addEventListener("input", () => {
-        const query = input.value.trim().toLowerCase();
-        const pane = input.closest(".cut-tool-pane");
-        pane.querySelectorAll("[data-preset-card]").forEach((item) => {
-          item.hidden = !item.dataset.search.toLowerCase().includes(query);
-        });
+      input.addEventListener("input", () => filterPresetPane(input.closest(".cut-tool-pane")));
+    });
+    document.querySelectorAll("[data-cat-bar]").forEach((bar) => {
+      bar.addEventListener("click", (event) => {
+        const pill = event.target.closest("[data-cat]");
+        if (!pill) return;
+        bar.querySelectorAll("[data-cat]").forEach((p) => p.classList.toggle("active", p === pill));
+        filterPresetPane(bar.closest(".cut-tool-pane"));
       });
     });
   }
@@ -1521,6 +1625,32 @@
   }
 
   screen.addEventListener("click", (event) => {
+    const fav = event.target.closest("[data-fav-id]");
+    if (fav) {
+      event.stopPropagation();
+      const set = readFavs();
+      const id = fav.dataset.favId;
+      if (set.has(id)) set.delete(id); else set.add(id);
+      writeFavs(set);
+      document.querySelectorAll(`[data-fav-id="${CSS.escape(id)}"]`).forEach((el) => el.classList.toggle("on", set.has(id)));
+      filterPresetPane(fav.closest(".cut-tool-pane"));
+      return;
+    }
+    const gen = event.target.closest("[data-generator]");
+    if (gen && window.capriCut?.generate) {
+      const id = gen.dataset.generator;
+      $("cutTimelineStatus").textContent = "GENERATING CLIP...";
+      window.capriCut.generate(id, 4, state.project.width || 1280, state.project.height || 720).then(async (res) => {
+        if (!res?.ok) return;
+        const thumb = await window.capriCut.thumbnail(res.path).catch(() => ({ dataUrl: "" }));
+        const asset = { id: uid("asset"), ...res, thumbnail: thumb.dataUrl || "" };
+        state.assets.push(asset);
+        const clip = makeClip(asset);
+        commit(() => state.project.clips.push(clip));
+        select("clip", clip.id);
+      }).catch(() => { $("cutTimelineStatus").textContent = "GENERATOR FAILED"; });
+      return;
+    }
     const tool = event.target.closest("[data-cut-tool]");
     if (tool) {
       document.querySelectorAll("[data-cut-tool]").forEach((el) => el.classList.toggle("active", el === tool));

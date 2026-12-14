@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld("capriCut", {
   pickMedia: () => ipcRenderer.invoke("capri-cut-pick-media"),
   probe: (p) => ipcRenderer.invoke("capri-cut-probe", String(p || "")),
   thumbnail: (p) => ipcRenderer.invoke("capri-cut-thumbnail", String(p || "")),
+  generate: (kind, dur, w, h) => ipcRenderer.invoke("capri-cut-generate", String(kind || ""), Number(dur || 4), Number(w || 1280), Number(h || 720)),
   outputRoot: () => ipcRenderer.invoke("capri-cut-output-root"),
   pickOutputRoot: () => ipcRenderer.invoke("capri-cut-pick-output-root"),
   preview: (project) => ipcRenderer.invoke("capri-cut-preview", project || {}),
