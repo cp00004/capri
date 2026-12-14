@@ -5759,45 +5759,59 @@ function initUpdates() {
       window.capriNative.openTarget("https://github.com/cp00004/capri/releases/download/capri-v4/Capri-v4-Setup.exe");
     return;
   }
-  if (!IS_NATIVE || updateUi.checked) return;
-  updateUi.checked = true;
-  // The APK's real version lives in its bundled version.json, which ships with
-  // every build - the APP_VERSION constant is only a fallback for old shells.
-  const localVersion = fetch(`version.json?t=${Date.now()}`, { cache: "no-store" })
-    .then((res) => (res.ok ? res.json() : null))
-    .then((data) => data?.version || APP_VERSION)
-    .catch(() => APP_VERSION);
-  Promise.all([
-    fetch(`${UPDATE_FEED}?t=${Date.now()}`, { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)),
-    localVersion,
-  ])
-    .then(([feed, current]) => {
-      if (!feed?.version || !newerVersion(feed.version, current)) return;
-      const bridge = window.CapriDevice?.installUpdate && feed.apk ? window.CapriDevice : null;
-      showUpdateScreen({
-        kicker: `CAPRI v${feed.version} IS OUT`,
-        title: bridge ? "UPDATING CAPRI" : "NEW BUILD READY",
-        note: bridge
-          ? "Capri is fetching it now. Android asks once to allow installs; after that she updates herself."
-          : "Download the APK and install it over this one - your sign-in and memory stay.",
-        percent: -1,
-        action: bridge ? null : { label: "DOWNLOAD APK" },
-      });
-      if (bridge) {
-        // No download button on Android: ask the shell once and it downloads,
-        // verifies and opens the installer on its own.
-        localStorage.setItem(`capri.apk.auto.${feed.version}`, "1");
-        const reply = String(bridge.installUpdate(feed.apk) || "");
-        if (reply && reply !== "ok") showNotice("Allow Capri to install apps, then tap update again.", null, null, 10000);
-        return;
-      }
-      el.updateAction.onclick = () => {
-        const url = feed.apk || feed.page || STORE_URL;
-        if (window.CapriDevice?.open) window.CapriDevice.open(url);
-        else window.open(url, "_system");
-      };
-    })
-    .catch(() => { /* offline: try again next launch */ });
+  if (!IS_NATIVE) return;
+  const runNativeUpdateCheck = () => {
+    if (updateUi.inProgress || (updateUi.lastCheckAt && Date.now() - updateUi.lastCheckAt < 60_000)) return;
+    updateUi.lastCheckAt = Date.now();
+    // The APK's real version lives in its bundled version.json, which ships with
+    // every build - the APP_VERSION constant is only a fallback for old shells.
+    const localVersion = fetch(`version.json?t=${Date.now()}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => data?.version || APP_VERSION)
+      .catch(() => APP_VERSION);
+    Promise.all([
+      fetch(`${UPDATE_FEED}?t=${Date.now()}`, { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)),
+      localVersion,
+    ])
+      .then(([feed, current]) => {
+        if (!feed?.version || !newerVersion(feed.version, current)) return;
+        updateUi.inProgress = true;
+        const bridge = window.CapriDevice?.installUpdate && feed.apk ? window.CapriDevice : null;
+        showUpdateScreen({
+          kicker: `CAPRI v${feed.version} IS OUT`,
+          title: bridge ? "UPDATING CAPRI" : "NEW BUILD READY",
+          note: bridge
+            ? "Capri is fetching it now. Android asks once to allow installs; after that she updates herself."
+            : "Download the APK and install it over this one - your sign-in and memory stay.",
+          percent: -1,
+          action: bridge ? null : { label: "DOWNLOAD APK" },
+        });
+        if (bridge) {
+          // No download button on Android: ask the shell once and it downloads,
+          // verifies and opens the installer on its own.
+          localStorage.setItem(`capri.apk.auto.${feed.version}`, "1");
+          const reply = String(bridge.installUpdate(feed.apk) || "");
+          if (reply && reply !== "ok") {
+            updateUi.inProgress = false;
+            showNotice("Allow Capri to install apps, then tap update again.", null, null, 10000);
+          }
+          return;
+        }
+        el.updateAction.onclick = () => {
+          const url = feed.apk || feed.page || STORE_URL;
+          if (window.CapriDevice?.open) window.CapriDevice.open(url);
+          else window.open(url, "_system");
+        };
+      })
+      .catch(() => { /* offline: try again next check */ });
+  };
+  if (!updateUi.wired) {
+    updateUi.wired = true;
+    setInterval(runNativeUpdateCheck, 2 * 60_000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) runNativeUpdateCheck(); });
+    window.addEventListener("focus", runNativeUpdateCheck);
+  }
+  runNativeUpdateCheck();
 }
 
 /* ---------------------------------------------------------------- lost link */

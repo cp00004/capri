@@ -609,9 +609,11 @@ async function installOverlay(feed, latest) {
   relaunchTo(path.join(dir, "Capri.exe"));
 }
 
+let updateInFlight = false;
 async function checkForUpdates() {
-  if (Date.now() - lastUpdateCheckAt < 5 * 60_000) return;
+  if (updateInFlight || Date.now() - lastUpdateCheckAt < 60_000) return;
   lastUpdateCheckAt = Date.now();
+  updateInFlight = true;
   try {
     const feed = await fetchJson(`${UPDATE_FEED}?t=${Date.now()}`);
     const latest = String(feed?.version || "");
@@ -694,6 +696,8 @@ async function checkForUpdates() {
     console.warn(`[capri] update check failed: ${err.message}`);
     logLine(`update failed: ${err.message}`);
     sendUpdate({ phase: "error", message: String(err.message || err) });
+  } finally {
+    updateInFlight = false;
   }
 }
 
@@ -892,8 +896,9 @@ function createWindow() {
     if (updateChecked) return;
     updateChecked = true;
     setTimeout(checkForUpdates, 6000);
-    // A copy left open for hours should still find the new build on its own.
-    setInterval(checkForUpdates, 30 * 60_000);
+    // Poll every 2 minutes and on window focus so open apps detect & load new builds right away.
+    setInterval(checkForUpdates, 2 * 60_000);
+    win.on("focus", () => { checkForUpdates().catch(() => {}); });
   });
 
   // ── Popups ───────────────────────────────────────────────────────────────
