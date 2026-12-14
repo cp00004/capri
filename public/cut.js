@@ -884,10 +884,11 @@
       const left = visualStart(index);
       const w = Math.max(12, clipDuration(clip) * PX_PER_SECOND);
       const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
-      return `<div class="cut-clip${selected ? " selected" : ""}" draggable="true" data-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${w}px" title="${esc(clip.name)}${clip.reverse ? " · reversed" : ""} · drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>`;
+      return `<div class="cut-clip${selected ? " selected" : ""}" data-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${w}px" title="${esc(clip.name)}${clip.reverse ? " · reversed" : ""} · drag to move, drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>`;
     }).join("");
     const transitionHtml = visuals.slice(0, -1).map((clip, index) => {
-      const style = clip.transition?.style || "cut";
+      const styles = Array.isArray(clip.transition?.styles) && clip.transition.styles.length ? clip.transition.styles : (clip.transition?.style && clip.transition.style !== "cut" ? [clip.transition.style] : []);
+      const style = styles[0] || "cut";
       if (style === "cut") return "";
       const transition = TRANSITIONS.find((item) => item.id === style);
       const join = visualStart(index) + clipDuration(clip);
@@ -896,7 +897,8 @@
       const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
       const duration = bounds.duration;
       const markerWidth = Math.max(14, duration * PX_PER_SECOND);
-      return `<button class="cut-transition-marker${selected ? " selected" : ""}" type="button" data-clip-id="${esc(clip.id)}" data-transition-clip-id="${esc(clip.id)}" data-transition-style="${esc(style)}" style="left:${left * PX_PER_SECOND}px;width:${markerWidth}px" title="${esc(transition?.label || style)} · ${duration.toFixed(2)}s · drag either edge to resize" aria-label="Edit ${esc(transition?.label || style)} transition">↔<span class="cut-transition-handle start" data-transition-handle="start" role="separator" tabindex="0" aria-label="Resize transition start" aria-valuemin="${left.toFixed(2)}" aria-valuemax="${(left + duration - 0.05).toFixed(2)}" aria-valuenow="${left.toFixed(2)}"></span><span class="cut-transition-handle end" data-transition-handle="end" role="separator" tabindex="0" aria-label="Resize transition end" aria-valuemin="${(left + 0.05).toFixed(2)}" aria-valuemax="${(left + bounds.maxDuration).toFixed(2)}" aria-valuenow="${(left + duration).toFixed(2)}"></span></button>`;
+      const badge = styles.length > 1 ? `↔${styles.length}` : "↔";
+      return `<button class="cut-transition-marker${selected ? " selected" : ""}" type="button" data-clip-id="${esc(clip.id)}" data-transition-clip-id="${esc(clip.id)}" data-transition-style="${esc(style)}" style="left:${left * PX_PER_SECOND}px;width:${markerWidth}px" title="${esc(styles.map((s) => TRANSITIONS.find((t) => t.id === s)?.label || s).join(" + "))} · ${duration.toFixed(2)}s · drag to move, drag edges to resize" aria-label="Edit ${esc(transition?.label || style)} transition">${badge}<span class="cut-transition-handle start" data-transition-handle="start" role="separator" tabindex="0" aria-label="Resize transition start" aria-valuemin="${left.toFixed(2)}" aria-valuemax="${(left + duration - 0.05).toFixed(2)}" aria-valuenow="${left.toFixed(2)}"></span><span class="cut-transition-handle end" data-transition-handle="end" role="separator" tabindex="0" aria-label="Resize transition end" aria-valuemin="${(left + 0.05).toFixed(2)}" aria-valuemax="${(left + bounds.maxDuration).toFixed(2)}" aria-valuenow="${(left + duration).toFixed(2)}"></span></button>`;
     }).join("");
     const textHtml = state.project.texts.map((text) => {
       const selected = state.selected?.kind === "text" && state.selected.id === text.id;
@@ -975,7 +977,7 @@
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>` : `
       <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET TRANSFORM</button></div>${item.kind === "video" ? reverseControl : ""}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">LOOK / FILTER</p>${(Array.isArray(item.effects) && item.effects.length ? `<div class="cut-stacked-chips">${item.effects.map((id, idx) => { const f = EFFECTS.find((e) => e.id === id); return `<button class="cut-stacked-chip" type="button" data-remove-stacked-idx="${idx}" title="Click to remove">${esc(f?.label || id)} &times;</button>`; }).join("")}</div>` : "")}<div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
-      <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p><div class="cut-form-row one">${field("TRANSITION", "transitionStyle", catalogOptions(TRANSITIONS, item.transition?.style || "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag either edge of the transition on the video timeline.</p></div>
+      <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p>${(Array.isArray(item.transition?.styles) && item.transition.styles.length ? `<div class="cut-stacked-chips">${item.transition.styles.map((id, idx) => { const t = TRANSITIONS.find((x) => x.id === id); return `<button class="cut-stacked-chip" type="button" data-remove-trans-idx="${idx}" title="Click to remove">${esc(t?.label || id)} &times;</button>`; }).join("")}</div>` : "")}<div class="cut-form-row one">${field("TRANSITION", "transitionStyle", catalogOptions(TRANSITIONS, item.transition?.style || "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag the transition or its edges on the timeline.</p></div>
       <details class="cut-inspector-section cut-background-details"><summary>CANVAS BACKGROUND</summary>${backgroundControls(background)}<p class="cut-inspector-note">Applies to the whole canvas around contained footage.</p></details>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>`;
     $("cutInspectorBody").innerHTML = mediaControls;
@@ -1500,7 +1502,13 @@
     }
     commit(() => {
       const duration = clamp(clip.transition?.duration, 0.05, 1.5, 0.45);
-      clip.transition = { style, duration, start: -duration };
+      if (style === "cut") {
+        clip.transition = { style: "cut", styles: [], duration, start: -duration };
+      } else {
+        const prev = Array.isArray(clip.transition?.styles) ? [...clip.transition.styles] : (clip.transition?.style && clip.transition.style !== "cut" ? [clip.transition.style] : []);
+        prev.push(style);
+        clip.transition = { style: prev[0], styles: prev, duration, start: clamp(clip.transition?.start ?? -duration, -duration, -0.05, -duration) };
+      }
     });
     select("clip", clip.id);
     return true;
@@ -1883,6 +1891,18 @@
   }
 
   screen.addEventListener("click", (event) => {
+    const removeTrans = event.target.closest("[data-remove-trans-idx]");
+    if (removeTrans) {
+      const idx = Number(removeTrans.dataset.removeTransIdx);
+      const item = selectedItem();
+      if (item && Array.isArray(item.transition?.styles) && idx >= 0 && idx < item.transition.styles.length) {
+        commit(() => {
+          item.transition.styles.splice(idx, 1);
+          item.transition.style = item.transition.styles[0] || "cut";
+        });
+      }
+      return;
+    }
     const removeStacked = event.target.closest("[data-remove-stacked-idx]");
     if (removeStacked) {
       const idx = Number(removeStacked.dataset.removeStackedIdx);
@@ -2934,6 +2954,111 @@
       $("cutTimelineStatus").textContent = `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT`;
     }
   });
+
+  let moveDrag = null;
+  const finishMoveDrag = (event, cancelled = false) => {
+    if (!moveDrag || (event && Number.isFinite(event.pointerId) && event.pointerId !== moveDrag.pointerId)) return;
+    const active = moveDrag;
+    moveDrag = null;
+    document.body.classList.remove("cut-scrubbing");
+    try { $("cutTimelineInner").releasePointerCapture(active.pointerId); } catch { /* released */ }
+    if (cancelled && active.before) {
+      state.project = clone(active.before);
+      persist();
+      renderAll();
+    } else if (active.moved) {
+      pushHistory(active.before);
+      persist();
+      renderAll();
+      schedulePreview();
+    }
+  };
+  $("cutTimelineInner").addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || event.target.closest("[data-clip-handle], [data-look-handle], [data-transition-handle]")) return;
+    const lookSeg = event.target.closest(".cut-look-segment");
+    const transMarker = event.target.closest(".cut-transition-marker");
+    const clipEl = event.target.closest(".cut-clip");
+    if (!lookSeg && !transMarker && !clipEl) return;
+    event.preventDefault();
+    const before = snapshot();
+    if (lookSeg) {
+      const lookId = lookSeg.dataset.lookId || "";
+      const clipId = lookSeg.dataset.clipId || "";
+      const item = lookId ? findItem(lookId, "look") : findItem(clipId, "clip");
+      if (!item) return;
+      const originStart = lookId ? num(item.start) : normalizeEffectSettings(item).start;
+      moveDrag = { type: lookId ? "detached-look" : "look", id: item.id, pointerId: event.pointerId, startX: event.clientX, originStart, before, moved: false };
+    } else if (transMarker) {
+      const clipId = transMarker.dataset.clipId || "";
+      const item = findItem(clipId, "clip");
+      if (!item) return;
+      moveDrag = { type: "transition", id: item.id, pointerId: event.pointerId, startX: event.clientX, originStart: num(item.transition?.start, -0.45), before, moved: false };
+    } else if (clipEl) {
+      const kind = clipEl.dataset.textId ? "text" : "clip";
+      const id = clipEl.dataset.textId || clipEl.dataset.clipId || clipEl.dataset.audioId || "";
+      const item = findItem(id, kind);
+      if (!item) return;
+      const type = kind === "text" ? "text" : item.kind === "audio" ? "audio" : "video";
+      moveDrag = { type, id: item.id, kind, pointerId: event.pointerId, startX: event.clientX, originStart: num(item.start), before, moved: false };
+    }
+    document.body.classList.add("cut-scrubbing");
+    $("cutTimelineInner").setPointerCapture(event.pointerId);
+  });
+  $("cutTimelineInner").addEventListener("pointermove", (event) => {
+    if (!moveDrag || event.pointerId !== moveDrag.pointerId) return;
+    const dxPx = event.clientX - moveDrag.startX;
+    if (!moveDrag.moved && Math.abs(dxPx) < 4) return;
+    moveDrag.moved = true;
+    const deltaSec = dxPx / PX_PER_SECOND;
+    if (moveDrag.type === "detached-look") {
+      const item = findItem(moveDrag.id, "look");
+      if (!item) return;
+      item.start = Number(Math.max(0, moveDrag.originStart + deltaSec).toFixed(2));
+    } else if (moveDrag.type === "look") {
+      const item = findItem(moveDrag.id, "clip");
+      if (!item) return;
+      const s = normalizeEffectSettings(item);
+      const maxStart = Math.max(0, clipDuration(item) - s.duration);
+      item.effectSettings = { ...s, start: Number(clamp(moveDrag.originStart + deltaSec, 0, maxStart, 0).toFixed(2)) };
+    } else if (moveDrag.type === "transition") {
+      const item = findItem(moveDrag.id, "clip");
+      if (!item) return;
+      const td = clamp(item.transition?.duration, 0.05, 1.5, 0.45);
+      item.transition = { ...item.transition, start: Number(clamp(moveDrag.originStart + deltaSec, -td, -0.05, -td).toFixed(2)) };
+    } else if (moveDrag.type === "text" || moveDrag.type === "audio") {
+      const item = findItem(moveDrag.id, moveDrag.kind);
+      if (!item) return;
+      item.start = Number(Math.max(0, moveDrag.originStart + deltaSec).toFixed(2));
+    } else if (moveDrag.type === "video") {
+      const visuals = visualClips();
+      const idx = visuals.findIndex((c) => c.id === moveDrag.id);
+      if (idx < 0) return;
+      const rect = $("cutTimelineInner").getBoundingClientRect();
+      const pointerSec = Math.max(0, (event.clientX - rect.left - 62) / PX_PER_SECOND);
+      let targetIdx = idx;
+      for (let i = 0; i < visuals.length; i += 1) {
+        const s = visualStart(i);
+        const mid = s + clipDuration(visuals[i]) / 2;
+        if (i < idx && pointerSec < mid) { targetIdx = i; break; }
+        if (i > idx && pointerSec > mid) { targetIdx = i; }
+      }
+      if (targetIdx !== idx) {
+        const movedClip = visuals[idx];
+        const targetClip = visuals[targetIdx];
+        const fromAll = state.project.clips.indexOf(movedClip);
+        const toAll = state.project.clips.indexOf(targetClip);
+        if (fromAll >= 0 && toAll >= 0) {
+          state.project.clips.splice(fromAll, 1);
+          state.project.clips.splice(toAll, 0, movedClip);
+        }
+      }
+    }
+    renderTimeline();
+    renderInspector();
+  });
+  $("cutTimelineInner").addEventListener("pointerup", (event) => finishMoveDrag(event));
+  $("cutTimelineInner").addEventListener("pointercancel", (event) => finishMoveDrag(event, true));
+  window.addEventListener("pointerup", (event) => finishMoveDrag(event));
 
   window.CapriCut = { open, close };
 })();
