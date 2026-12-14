@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.0.0" />
-<link rel="stylesheet" href="cut.css?v=6.0.0" />
+<link rel="stylesheet" href="styles.css?v=6.0.1" />
+<link rel="stylesheet" href="cut.css?v=6.0.1" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -935,14 +935,14 @@
     <div class="cut-brand"><span class="cut-brand-mark"></span><b>CAPRI CUT</b><span class="cut-version">LOCAL STUDIO</span></div>
     <input id="cutProjectName" class="cut-project-name" aria-label="Project name" value="Untitled edit" maxlength="80" />
     <div class="cut-top-actions">
-      <button id="cutMenuOpen" class="cut-btn quiet cut-menu-trigger" type="button" aria-controls="cutProjectMenu" aria-expanded="false"><span aria-hidden="true">☰</span> PROJECTS</button>
-      <button id="cutUndo" class="cut-btn cut-icon-btn" type="button" title="Undo" aria-label="Undo"><span aria-hidden="true">↶</span></button>
-      <button id="cutRedo" class="cut-btn cut-icon-btn" type="button" title="Redo" aria-label="Redo"><span aria-hidden="true">↷</span></button>
-      <button id="cutInspectorToggle" class="cut-btn quiet cut-inspector-toggle" type="button" aria-controls="cutInspectorBody" aria-expanded="false">INSPECTOR</button>
+      <button id="cutMenuOpen" class="cut-btn quiet cut-menu-trigger" type="button" aria-controls="cutProjectMenu" aria-expanded="false"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Projects</button>
+      <button id="cutUndo" class="cut-btn cut-icon-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+      <button id="cutRedo" class="cut-btn cut-icon-btn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+      <button id="cutInspectorToggle" class="cut-btn quiet cut-inspector-toggle" type="button" aria-controls="cutInspectorBody" aria-expanded="false">Inspector</button>
       <span class="cut-top-sep"></span>
-      <button id="cutOutput" class="cut-btn quiet" type="button">OUTPUT FOLDER</button>
-      <button id="cutExportOpen" class="cut-btn accent" type="button"><span aria-hidden="true">↗</span> EXPORT</button>
-      <button id="cutClose" class="cut-btn quiet cut-icon-btn" type="button" aria-label="Return to Capri" title="Return to Capri">&times;</button>
+      <button id="cutOutput" class="cut-btn quiet" type="button">Output Folder</button>
+      <button id="cutExportOpen" class="cut-btn accent" type="button"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Export</button>
+      <button id="cutClose" class="cut-btn quiet cut-icon-btn" type="button" aria-label="Return to Capri" title="Return to Capri"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     </div>
   </header>
 
@@ -1030,30 +1030,30 @@
             <button class="cut-reaction-btn" type="button" data-reaction="🎉" aria-label="Celebration reaction">🎉</button>
           </div>
           <div class="cut-playback-controls" aria-label="Playback controls">
-            <button id="cutPlayToggle" class="cut-playback-btn" type="button" data-playback="toggle" aria-label="Play video" aria-pressed="false">▶︎</button>
+            <button id="cutPlayToggle" class="cut-playback-btn" type="button" data-playback="toggle" aria-label="Play video" aria-pressed="false"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg></button>
           </div>
         </div>
         <div id="cutEffectDrop" class="cut-effect-drop hidden" aria-hidden="true"><b>DROP EFFECT HERE</b><span>Applies to the selected video or image clip</span></div>
       </div>
       <div class="cut-playbar">
         <div class="cut-transport" role="group" aria-label="Transport controls">
-          <button id="cutJumpStart" class="cut-mini quiet" type="button" title="Jump to start (Home)" aria-label="Jump to start">⏮</button>
-          <button id="cutStepBack" class="cut-mini quiet" type="button" title="Step back (Left Arrow)" aria-label="Step back">◀</button>
-          <button id="cutPlayToggle2" class="cut-mini accent" type="button" data-playback="toggle" title="Play / Pause (Space)" aria-label="Play or pause">▶</button>
-          <button id="cutStepFwd" class="cut-mini quiet" type="button" title="Step forward (Right Arrow)" aria-label="Step forward">▶|</button>
-          <button id="cutJumpEnd" class="cut-mini quiet" type="button" title="Jump to end (End)" aria-label="Jump to end">⏭</button>
+          <button id="cutJumpStart" class="cut-mini quiet" type="button" title="Jump to start (Home)" aria-label="Jump to start"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-9 7 9 7V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="cutStepBack" class="cut-mini quiet" type="button" title="Step back (Left Arrow)" aria-label="Step back"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="cutPlayToggle2" class="cut-mini accent" type="button" data-playback="toggle" title="Play / Pause (Space)" aria-label="Play or pause"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg></button>
+          <button id="cutStepFwd" class="cut-mini quiet" type="button" title="Step forward (Right Arrow)" aria-label="Step forward"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="cutJumpEnd" class="cut-mini quiet" type="button" title="Jump to end (End)" aria-label="Jump to end"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
         <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
         <input id="cutSeek" class="cut-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek video" />
-        <button id="cutMuteToggle" class="cut-mini quiet" type="button" title="Mute / Unmute preview" aria-label="Mute preview">🔊</button>
+        <button id="cutMuteToggle" class="cut-mini quiet" type="button" title="Mute / Unmute preview" aria-label="Mute preview"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
         <span id="cutRatioLabel" class="cut-ratio-label">16:9</span>
       </div>
       <section id="cutCoach" class="cut-coach collapsed" aria-label="AI editing suggestions">
         <div class="cut-coach-head">
-          <div><span class="cut-live-dot"></span><b>CAPRI'S EDIT READ</b></div>
+          <div><span class="cut-live-dot"></span><b>Capri Edit Read</b></div>
           <div class="cut-coach-actions">
-            <button id="cutAnalyse" class="cut-mini" type="button">ANALYZE VIDEO</button>
-            <button id="cutCoachToggle" class="cut-mini quiet" type="button" aria-expanded="false" title="Expand or collapse AI coach">▾</button>
+            <button id="cutAnalyse" class="cut-mini" type="button">Analyze Video</button>
+            <button id="cutCoachToggle" class="cut-mini quiet" type="button" aria-expanded="false" title="Expand or collapse AI coach"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </div>
         </div>
         <p id="cutAnalysisText" class="cut-analysis">Import a video and I'll read the picture, pacing and sound, then suggest effects, transitions, fonts and audio finishing.</p>
@@ -1070,18 +1070,18 @@
 
   <section class="cut-timeline" aria-label="Timeline">
     <div class="cut-timeline-tools">
-      <button id="cutSplit" class="cut-mini" type="button" title="Split at playhead (Ctrl+B / S)"><span aria-hidden="true">✂</span> SPLIT</button>
-      <button id="cutReverse" class="cut-mini" type="button" disabled><span aria-hidden="true">↺</span> REVERSE</button>
-      <button id="cutDuplicate" class="cut-mini" type="button" title="Duplicate selected (Ctrl+D)"><span aria-hidden="true">⧉</span> DUPLICATE</button>
-      <button id="cutDelete" class="cut-mini quiet cut-delete-btn" type="button" aria-label="Delete selected item" title="Delete (Del)"><span aria-hidden="true">🗑️</span></button>
+      <button id="cutSplit" class="cut-mini" type="button" title="Split at playhead (Ctrl+B / S)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M20 4 8.2 15.8M14.5 14.5 20 20M8.2 8.2 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Split</button>
+      <button id="cutReverse" class="cut-mini" type="button" disabled><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg> Reverse</button>
+      <button id="cutDuplicate" class="cut-mini" type="button" title="Duplicate selected (Ctrl+D)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Duplicate</button>
+      <button id="cutDelete" class="cut-mini quiet cut-delete-btn" type="button" aria-label="Delete selected item" title="Delete (Del)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m-9 0 1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <span class="cut-top-sep"></span>
-      <button id="cutSnapToggle" class="cut-mini active" type="button" aria-pressed="true" title="Snap playhead & clips">🧲 SNAP</button>
+      <button id="cutSnapToggle" class="cut-mini active" type="button" aria-pressed="true" title="Snap playhead & clips"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15-4-4 7-7 4 4M14 7l4 4-7 7-4-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12a3 3 0 1 0 0-4.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Snap</button>
       <span class="cut-timeline-status" id="cutTimelineStatus">0 CLIPS</span>
       <div class="cut-zoom-cluster" role="group" aria-label="Timeline zoom">
-        <button id="cutZoomOut" class="cut-mini quiet" type="button" title="Zoom out (-)">−</button>
+        <button id="cutZoomOut" class="cut-mini quiet" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         <input id="cutZoom" class="cut-zoom-slider" type="range" min="10" max="120" step="2" value="26" aria-label="Timeline zoom" />
-        <button id="cutZoomIn" class="cut-mini quiet" type="button" title="Zoom in (+)">+</button>
-        <button id="cutZoomFit" class="cut-mini quiet" type="button" title="Fit timeline to window">FIT</button>
+        <button id="cutZoomIn" class="cut-mini quiet" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button id="cutZoomFit" class="cut-mini quiet" type="button" title="Fit timeline to window">Fit</button>
       </div>
     </div>
     <div class="cut-timeline-scroll">
@@ -1208,12 +1208,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.0.0"></script>
-<script src="stt-cache.js?v=6.0.0"></script>
-<script src="toon.js?v=6.0.0"></script>
-<script src="zdf.js?v=6.0.0"></script>
-<script src="dev.js?v=6.0.0"></script>
-<script src="cut.js?v=6.0.0"></script>
-<script src="app.js?v=6.0.0"></script>
+<script src="clip-math.js?v=6.0.1"></script>
+<script src="stt-cache.js?v=6.0.1"></script>
+<script src="toon.js?v=6.0.1"></script>
+<script src="zdf.js?v=6.0.1"></script>
+<script src="dev.js?v=6.0.1"></script>
+<script src="cut.js?v=6.0.1"></script>
+<script src="app.js?v=6.0.1"></script>
 </body>
 </html>

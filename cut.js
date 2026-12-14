@@ -705,8 +705,10 @@
     $("cutPlayhead").setAttribute("aria-valuetext", `${formatTime(state.playhead)} of ${formatTime(duration)}`);
     const hasPreview = Boolean($("cutPreview").src);
     const playing = hasPreview && !$("cutPreview").paused && !$("cutPreview").ended;
+    const playSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg>`;
+    const pauseSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/></svg>`;
     document.querySelectorAll("[data-playback]").forEach((toggle) => {
-      toggle.textContent = playing ? "❚❚" : "▶︎";
+      toggle.innerHTML = playing ? pauseSvg : playSvg;
       toggle.classList.toggle("active", playing);
       toggle.setAttribute("aria-pressed", String(playing));
       toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
@@ -2092,14 +2094,18 @@
     const video = $("cutPreview");
     if (!video) return;
     video.muted = !video.muted;
-    $("cutMuteToggle").textContent = video.muted ? "🔇" : "🔊";
+    $("cutMuteToggle").innerHTML = video.muted
+      ? `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="m22 9-6 6M16 9l6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`
+      : `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`;
     $("cutMuteToggle").classList.toggle("active", video.muted);
   });
+  const chevronDown = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const chevronUp = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   $("cutCoachToggle")?.addEventListener("click", () => {
     const coach = $("cutCoach");
     if (!coach) return;
     const collapsed = coach.classList.toggle("collapsed");
-    $("cutCoachToggle").textContent = collapsed ? "▾" : "▴";
+    $("cutCoachToggle").innerHTML = collapsed ? chevronDown : chevronUp;
     $("cutCoachToggle").setAttribute("aria-expanded", String(!collapsed));
   });
   $("cutAnalyse")?.addEventListener("click", () => {
@@ -2107,7 +2113,7 @@
     if (coach?.classList.contains("collapsed")) {
       coach.classList.remove("collapsed");
       if ($("cutCoachToggle")) {
-        $("cutCoachToggle").textContent = "▴";
+        $("cutCoachToggle").innerHTML = chevronUp;
         $("cutCoachToggle").setAttribute("aria-expanded", "true");
       }
     }
