@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.0.3" />
-<link rel="stylesheet" href="cut.css?v=6.0.3" />
+<link rel="stylesheet" href="styles.css?v=6.0.4" />
+<link rel="stylesheet" href="cut.css?v=6.0.4" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -959,6 +959,15 @@
 
       <div class="cut-tool-pane active" data-cut-pane="media">
         <button id="cutImport" class="cut-btn wide accent" type="button">IMPORT MEDIA</button>
+        <div class="cut-media-toolbar">
+          <input id="cutMediaSearch" class="cut-preset-search" type="search" placeholder="Search media..." aria-label="Search media" />
+          <select id="cutMediaSort" class="cut-field cut-media-sort" aria-label="Sort media">
+            <option value="recent">Recent</option>
+            <option value="name">Name</option>
+            <option value="duration">Duration</option>
+            <option value="type">Type</option>
+          </select>
+        </div>
         <p class="cut-hint">Video, images and audio. Files stay on this PC.</p>
         <div id="cutMediaList" class="cut-media-list"><p class="cut-empty">Your media bin is empty.</p></div>
       </div>
@@ -1015,6 +1024,7 @@
             <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
           </div>
           <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
+          <div id="cutGuidesOverlay" class="cut-guides-overlay hidden" aria-hidden="true"></div>
           <div id="cutCanvasOverlay" class="cut-canvas-overlay hidden">
             <div id="cutTransformBox" class="cut-transform-box">
               <span class="cut-transform-label" id="cutTransformLabel"></span>
@@ -1039,6 +1049,7 @@
         </div>
         <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
         <input id="cutSeek" class="cut-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek video" />
+        <button id="cutGuidesToggle" class="cut-mini quiet" type="button" aria-pressed="false" title="Toggle safe-zone & grid guides"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" fill="none" stroke="currentColor" stroke-width="1.35"/></svg></button>
         <button id="cutMuteToggle" class="cut-mini quiet" type="button" title="Mute / Unmute preview" aria-label="Mute preview"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
         <div class="cut-ratio-picker" id="cutRatioPicker">
           <button id="cutRatioBtn" class="cut-mini cut-ratio-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="Change canvas aspect ratio">
@@ -1131,6 +1142,7 @@
       <div id="cutExportResult" class="cut-export-result hidden"><p id="cutExportResultText"></p><button id="cutExportOpenFile" class="cut-mini" type="button">OPEN FILE</button><button id="cutExportRevealFile" class="cut-mini" type="button">SHOW IN FOLDER</button></div>
     </div>
   </div>
+  <div id="cutContextMenu" class="cut-context-menu hidden" role="menu" aria-label="Clip actions"></div>
 </section>
 
 <section id="osApps" class="sheet hidden" aria-label="Capri apps">
@@ -1209,12 +1221,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.0.3"></script>
-<script src="stt-cache.js?v=6.0.3"></script>
-<script src="toon.js?v=6.0.3"></script>
-<script src="zdf.js?v=6.0.3"></script>
-<script src="dev.js?v=6.0.3"></script>
-<script src="cut.js?v=6.0.3"></script>
-<script src="app.js?v=6.0.3"></script>
+<script src="clip-math.js?v=6.0.4"></script>
+<script src="stt-cache.js?v=6.0.4"></script>
+<script src="toon.js?v=6.0.4"></script>
+<script src="zdf.js?v=6.0.4"></script>
+<script src="dev.js?v=6.0.4"></script>
+<script src="cut.js?v=6.0.4"></script>
+<script src="app.js?v=6.0.4"></script>
 </body>
 </html>

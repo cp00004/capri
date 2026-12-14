@@ -115,6 +115,7 @@
   ];
   let PX_PER_SECOND = 26;
   let snapEnabled = true;
+  let cutClipboard = null;
   const STORAGE_KEY = "capri-cut-project-v1";
   const PROJECT_INDEX_KEY = "capri-cut-projects-v1";
   const LAYOUT_STORAGE_KEY = "capri-cut-panel-layout-v1";
@@ -510,7 +511,8 @@
     const selected = selectedItem();
     $("cutReverse").disabled = !selected || !["audio", "video"].includes(selected.kind);
     $("cutReverse").classList.toggle("active", Boolean(selected?.reverse));
-    $("cutReverse").textContent = selected?.reverse ? "↺ UNREVERSE" : "↺ REVERSE";
+    const revSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    $("cutReverse").innerHTML = `${revSvg} ${selected?.reverse ? "Unreverse" : "Reverse"}`;
     renderMedia();
     renderTimeline();
     renderInspector();
@@ -522,15 +524,22 @@
 
   function renderMedia() {
     const list = $("cutMediaList");
-    if (!state.assets.length) {
-      list.innerHTML = '<p class="cut-empty">Your media bin is empty.</p>';
+    const query = ($("cutMediaSearch")?.value || "").trim().toLowerCase();
+    const sortBy = $("cutMediaSort")?.value || "recent";
+    let items = [...state.assets];
+    if (query) items = items.filter((a) => String(a.name || "").toLowerCase().includes(query));
+    if (sortBy === "name") items.sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    else if (sortBy === "duration") items.sort((a, b) => num(b.duration) - num(a.duration));
+    else if (sortBy === "type") items.sort((a, b) => String(a.kind || "").localeCompare(String(b.kind || "")));
+    if (!items.length) {
+      list.innerHTML = `<p class="cut-empty">${state.assets.length ? "No matching media." : "Your media bin is empty."}</p>`;
       return;
     }
-    list.innerHTML = state.assets.map((asset) => {
+    list.innerHTML = items.map((asset) => {
       const ext = String(asset.path).split(".").pop().slice(0, 4).toUpperCase();
       const meta = asset.kind === "audio" ? "AUDIO" : `${num(asset.width) || "—"}×${num(asset.height) || "—"} · ${formatTime(asset.duration)}`;
       const thumb = asset.thumbnail ? `<img class="cut-media-thumb" src="${esc(asset.thumbnail)}" alt="" />` : `<div class="cut-media-thumb" aria-hidden="true">${esc(ext)}</div>`;
-      return `<div class="cut-media-item" data-asset-id="${esc(asset.id)}">${thumb}<div class="cut-media-info"><span class="cut-media-name">${esc(asset.name)}</span><span class="cut-media-meta">${esc(meta)}</span></div><button class="cut-media-add cut-mini" type="button" data-add-asset="${esc(asset.id)}" title="Add to timeline">+</button></div>`;
+      return `<div class="cut-media-item" data-asset-id="${esc(asset.id)}">${thumb}<div class="cut-media-info"><span class="cut-media-name">${esc(asset.name)}</span><span class="cut-media-meta">${esc(meta)}</span></div><button class="cut-media-add cut-mini" type="button" data-add-asset="${esc(asset.id)}" title="Add to timeline">+</button><button class="cut-media-del cut-mini quiet" type="button" data-remove-asset="${esc(asset.id)}" title="Remove from media bin" aria-label="Remove media">&times;</button></div>`;
     }).join("");
   }
 
@@ -606,7 +615,7 @@
       const left = visualStart(index);
       const w = Math.max(12, clipDuration(clip) * PX_PER_SECOND);
       const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
-      return `<div class="cut-clip${selected ? " selected" : ""}" draggable="true" data-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${w}px" title="${esc(clip.name)}${clip.reverse ? " · reversed" : ""}"><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span></div>`;
+      return `<div class="cut-clip${selected ? " selected" : ""}" draggable="true" data-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${w}px" title="${esc(clip.name)}${clip.reverse ? " · reversed" : ""} · drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>`;
     }).join("");
     const transitionHtml = visuals.slice(0, -1).map((clip, index) => {
       const style = clip.transition?.style || "cut";
@@ -622,11 +631,11 @@
     }).join("");
     const textHtml = state.project.texts.map((text) => {
       const selected = state.selected?.kind === "text" && state.selected.id === text.id;
-      return `<div class="cut-clip text-clip${selected ? " selected" : ""}" data-text-id="${esc(text.id)}" style="left:${num(text.start) * PX_PER_SECOND}px;width:${Math.max(12, clipDuration(text) * PX_PER_SECOND)}px"><span class="cut-clip-name">${esc(text.text || "TEXT")}</span><span class="cut-clip-duration">${formatTime(clipDuration(text))}</span></div>`;
+      return `<div class="cut-clip text-clip${selected ? " selected" : ""}" data-text-id="${esc(text.id)}" style="left:${num(text.start) * PX_PER_SECOND}px;width:${Math.max(12, clipDuration(text) * PX_PER_SECOND)}px" title="${esc(text.text || "TEXT")} · drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">${esc(text.text || "TEXT")}</span><span class="cut-clip-duration">${formatTime(clipDuration(text))}</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>`;
     }).join("");
     const audioHtml = audioClips().map((clip) => {
       const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
-      return `<div class="cut-clip audio-clip${selected ? " selected" : ""}" data-audio-id="${esc(clip.id)}" style="left:${num(clip.start) * PX_PER_SECOND}px;width:${Math.max(12, clipDuration(clip) * PX_PER_SECOND)}px"><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span></div>`;
+      return `<div class="cut-clip audio-clip${selected ? " selected" : ""}" data-audio-id="${esc(clip.id)}" style="left:${num(clip.start) * PX_PER_SECOND}px;width:${Math.max(12, clipDuration(clip) * PX_PER_SECOND)}px" title="${esc(clip.name)} · drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>`;
     }).join("");
     $("cutLookTrack").innerHTML = lookHtml;
     $("cutVideoTrack").innerHTML = videoHtml + transitionHtml;
@@ -669,7 +678,7 @@
       $("cutInspectorKind").textContent = String(item.animation || "none").toUpperCase();
       $("cutInspectorBody").innerHTML = `
         <div class="cut-inspector-section">${field("WORDING", "text", item.text, "textarea", 'maxlength="500"')}<div class="cut-form-row">${field("FONT", "font", options(FONTS, item.font), "select")}${field("SIZE", "size", item.size, "number", 'min="12" max="160"')}</div><div class="cut-form-row">${field("COLOUR", "color", item.color, "color")}${field("OUTLINE", "outlineColor", item.outlineColor, "color")}</div><div class="cut-form-row"><label class="cut-preset${item.bold ? " active" : ""}"><input type="checkbox" data-prop="bold" ${item.bold ? "checked" : ""} /> BOLD</label><label class="cut-preset${item.italic ? " active" : ""}"><input type="checkbox" data-prop="italic" ${item.italic ? "checked" : ""} /> ITALIC</label></div><button class="cut-btn wide${num(item.backgroundAlpha) === 0 ? " accent" : " quiet"}" type="button" data-action="clear-text-bg">${num(item.backgroundAlpha) === 0 ? "NO BACKGROUND (ACTIVE)" : "REMOVE TEXT BACKGROUND"}</button></div>
-        <div class="cut-inspector-section"><p class="cut-kicker">TIMING & POSITION</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="600" step="0.1"')}</div><div class="cut-form-row">${field("POS X", "x", num(item.x, 0.5).toFixed(2), "number", 'min="0.05" max="0.95" step="0.01"')}${field("POS Y", "y", num(item.y, 0.5).toFixed(2), "number", 'min="0.05" max="0.95" step="0.01"')}</div><div class="cut-form-row">${field("ANCHOR", "position", options(["top", "middle", "bottom"], item.position), "select")}${field("ANIMATION", "animation", options(TEXT_ANIMATIONS, item.animation), "select")}</div>${range("OUTLINE", "outline", item.outline, 0, 10, 0.1)}${range("SHADOW", "shadow", item.shadow, 0, 10, 0.1)}${range("OPACITY", "opacity", item.opacity, 0, 1)}${range("BG OPACITY", "backgroundAlpha", item.backgroundAlpha, 0, 1)}</div>`;
+        <div class="cut-inspector-section"><p class="cut-kicker">TIMING & POSITION</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="600" step="0.1"')}</div><div class="cut-form-row">${field("POS X", "x", num(item.x, 0.5).toFixed(2), "number", 'min="0.05" max="0.95" step="0.01"')}${field("POS Y", "y", num(item.y, 0.5).toFixed(2), "number", 'min="0.05" max="0.95" step="0.01"')}</div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET POS</button></div><div class="cut-form-row">${field("ANCHOR", "position", options(["top", "middle", "bottom"], item.position), "select")}${field("ANIMATION", "animation", options(TEXT_ANIMATIONS, item.animation), "select")}</div>${range("OUTLINE", "outline", item.outline, 0, 10, 0.1)}${range("SHADOW", "shadow", item.shadow, 0, 10, 0.1)}${range("OPACITY", "opacity", item.opacity, 0, 1)}${range("BG OPACITY", "backgroundAlpha", item.backgroundAlpha, 0, 1)}</div>`;
       return;
     }
 
@@ -695,7 +704,7 @@
     const mediaControls = item.kind === "audio" ? `
       <div class="cut-inspector-section"><p class="cut-kicker">TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${reverseControl}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>` : `
-      <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div>${item.kind === "video" ? reverseControl : ""}</div>
+      <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET TRANSFORM</button></div>${item.kind === "video" ? reverseControl : ""}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">LOOK / FILTER</p><div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p><div class="cut-form-row one">${field("TRANSITION", "transitionStyle", catalogOptions(TRANSITIONS, item.transition?.style || "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag either edge of the transition on the video timeline.</p></div>
       <details class="cut-inspector-section cut-background-details"><summary>CANVAS BACKGROUND</summary>${backgroundControls(background)}<p class="cut-inspector-note">Applies to the whole canvas around contained footage.</p></details>
@@ -1519,6 +1528,15 @@
     }
     const add = event.target.closest("[data-add-asset]");
     if (add) { event.stopPropagation(); addAsset(add.dataset.addAsset); return; }
+    const rem = event.target.closest("[data-remove-asset]");
+    if (rem) {
+      event.stopPropagation();
+      const id = rem.dataset.removeAsset;
+      state.assets = state.assets.filter((a) => a.id !== id);
+      persist();
+      renderMedia();
+      return;
+    }
     const asset = event.target.closest("[data-asset-id]");
     if (asset) { addAsset(asset.dataset.assetId); return; }
     const textPreset = event.target.closest("[data-text-preset]");
@@ -1550,6 +1568,26 @@
     if (action?.dataset.action === "clear-text-bg") {
       const item = selectedItem();
       if (item && state.selected?.kind === "text") commit(() => { item.backgroundAlpha = 0; });
+    }
+    if (action?.dataset.action === "center-item") {
+      const item = selectedItem();
+      if (!item) return;
+      commit(() => {
+        if (state.selected?.kind === "text") { item.x = 0.5; item.y = 0.5; item.position = "middle"; }
+        else if (item.kind !== "audio") {
+          item.effectSettings = normalizeEffectSettings({ ...item, effectSettings: { ...normalizeEffectSettings(item), x: 0, y: 0 } });
+        }
+      });
+    }
+    if (action?.dataset.action === "reset-transform") {
+      const item = selectedItem();
+      if (!item) return;
+      commit(() => {
+        if (state.selected?.kind === "text") { item.x = 0.5; item.y = 0.5; item.position = "middle"; item.size = 44; }
+        else if (item.kind !== "audio") {
+          item.effectSettings = normalizeEffectSettings({ ...item, effectSettings: { ...normalizeEffectSettings(item), x: 0, y: 0, scale: 1, rotation: 0 } });
+        }
+      });
     }
     if (action?.dataset.action === "attach-look") {
       const target = action.closest("#cutInspectorBody").querySelector("[data-look-target]")?.value;
@@ -1667,7 +1705,7 @@
     scrubResume = false;
   };
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || event.target.closest(".cut-clip, .cut-look-segment, .cut-transition-marker")) return;
+    if (event.button !== 0 || event.target.closest(".cut-clip, .cut-look-segment, .cut-transition-marker, .cut-clip-handle")) return;
     event.preventDefault();
     timelineScrubbing = true;
     scrubPointerId = event.pointerId;
@@ -1770,6 +1808,36 @@
   };
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    const clipHandle = event.target.closest("[data-clip-handle]");
+    if (clipHandle) {
+      const edge = clipHandle.dataset.clipHandle;
+      const clipEl = clipHandle.closest("[data-clip-id], [data-text-id], [data-audio-id]");
+      const kind = clipEl?.dataset.textId ? "text" : "clip";
+      const id = clipEl?.dataset.textId || clipEl?.dataset.clipId || clipEl?.dataset.audioId || "";
+      const item = findItem(id, kind);
+      if (!item) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!state.editBefore) state.editBefore = snapshot();
+      rangeDrag = {
+        clipId: kind === "clip" ? item.id : "",
+        textId: kind === "text" ? item.id : "",
+        lookId: "",
+        kind,
+        type: "trim",
+        edge,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        originStart: num(item.start),
+        originSourceStart: num(item.sourceStart),
+        originDuration: num(item.duration, 5),
+      };
+      state.selected = { kind, id: item.id };
+      document.body.classList.add("cut-range-dragging");
+      $("cutTimelineInner").setPointerCapture(event.pointerId);
+      renderInspector();
+      return;
+    }
     const handle = event.target.closest("[data-look-handle], [data-transition-handle]");
     if (!handle) return;
     const type = handle.dataset.lookHandle ? "look" : "transition";
@@ -1791,6 +1859,40 @@
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
     if (!rangeDrag || event.pointerId !== rangeDrag.pointerId) return;
     event.preventDefault();
+    if (rangeDrag.type === "trim") {
+      const item = rangeDrag.textId ? findItem(rangeDrag.textId, "text") : findItem(rangeDrag.clipId, "clip");
+      if (!item) return;
+      const deltaSec = (event.clientX - rangeDrag.startX) / PX_PER_SECOND;
+      if (rangeDrag.kind === "text" || item.kind === "audio") {
+        const speed = item.kind === "audio" ? clamp(item.speed, 0.25, 4, 1) : 1;
+        const maxDur = item.kind === "audio" && item.sourceDuration ? Math.max(0.2, (num(item.sourceDuration) - num(item.sourceStart)) / speed) : 600;
+        if (rangeDrag.edge === "start") {
+          const end = rangeDrag.originStart + rangeDrag.originDuration / speed;
+          const nextStart = clamp(rangeDrag.originStart + deltaSec, 0, end - 0.2);
+          item.start = Number(nextStart.toFixed(2));
+          item.duration = Number(((end - nextStart) * speed).toFixed(2));
+        } else {
+          item.duration = Number(clamp(rangeDrag.originDuration + deltaSec * speed, 0.2, maxDur * speed).toFixed(2));
+        }
+      } else {
+        const speed = clamp(item.speed, 0.25, 4, 1);
+        const maxSource = item.kind === "video" && item.sourceDuration ? Math.max(num(item.sourceDuration), rangeDrag.originSourceStart + rangeDrag.originDuration) : 3600;
+        if (rangeDrag.edge === "start") {
+          const shift = clamp(deltaSec * speed, -rangeDrag.originSourceStart, rangeDrag.originDuration - 0.1 * speed);
+          item.sourceStart = Number((rangeDrag.originSourceStart + shift).toFixed(2));
+          item.duration = Number((rangeDrag.originDuration - shift).toFixed(2));
+        } else {
+          const nextDur = clamp(rangeDrag.originDuration + deltaSec * speed, 0.1 * speed, Math.max(0.1 * speed, maxSource - rangeDrag.originSourceStart));
+          item.duration = Number(nextDur.toFixed(2));
+        }
+        item.effectSettings = normalizeEffectSettings(item);
+      }
+      renderTimeline();
+      renderInspector();
+      renderPlayhead();
+      $("cutTimelineStatus").textContent = `TRIM · IN ${formatTime(num(item.sourceStart ?? item.start))} · DUR ${formatTime(clipDuration(item))}`;
+      return;
+    }
     const item = rangeDrag.lookId ? findItem(rangeDrag.lookId, "look") : findItem(rangeDrag.clipId, "clip");
     if (!item) return;
     resizeRangeAt(item, rangeDrag.type, rangeDrag.edge, rangeDrag.origin + (event.clientX - rangeDrag.startX) / PX_PER_SECOND);
@@ -2114,6 +2216,14 @@
       event.preventDefault();
       duplicateSelected();
     }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
+      event.preventDefault();
+      copySelected();
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") {
+      event.preventDefault();
+      pasteClipboard();
+    }
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       seekTo(state.playhead - (event.shiftKey ? 1 : 0.1));
@@ -2286,6 +2396,97 @@
       $("cutRatioMenu")?.classList.add("hidden");
       $("cutRatioBtn")?.setAttribute("aria-expanded", "false");
     }
+  });
+
+  function copySelected() {
+    const item = selectedItem();
+    if (!item || state.selected?.kind === "look") return;
+    cutClipboard = { kind: state.selected.kind, data: clone(item) };
+    $("cutTimelineStatus").textContent = "COPIED TO CLIPBOARD";
+  }
+
+  function pasteClipboard() {
+    if (!cutClipboard?.data) return;
+    const copy = clone(cutClipboard.data);
+    copy.id = uid(cutClipboard.kind === "text" ? "text" : "clip");
+    if (cutClipboard.kind === "text" || copy.kind === "audio") copy.start = Number(state.playhead.toFixed(2));
+    commit(() => {
+      if (cutClipboard.kind === "text") state.project.texts.push(copy);
+      else state.project.clips.push(copy);
+    });
+    select(cutClipboard.kind, copy.id);
+  }
+
+  $("cutMediaSearch")?.addEventListener("input", renderMedia);
+  $("cutMediaSort")?.addEventListener("change", renderMedia);
+  $("cutGuidesToggle")?.addEventListener("click", () => {
+    const overlay = $("cutGuidesOverlay");
+    if (!overlay) return;
+    const on = overlay.classList.toggle("hidden") === false;
+    $("cutGuidesToggle").classList.toggle("active", on);
+    $("cutGuidesToggle").setAttribute("aria-pressed", String(on));
+  });
+
+  function closeContextMenu() {
+    $("cutContextMenu")?.classList.add("hidden");
+  }
+  $("cutTimelineInner")?.addEventListener("contextmenu", (event) => {
+    const clipEl = event.target.closest("[data-clip-id], [data-text-id], [data-audio-id]");
+    if (!clipEl) return;
+    event.preventDefault();
+    const kind = clipEl.dataset.textId ? "text" : "clip";
+    const id = clipEl.dataset.textId || clipEl.dataset.clipId || clipEl.dataset.audioId;
+    select(kind, id);
+    const item = selectedItem();
+    const menu = $("cutContextMenu");
+    if (!menu || !item) return;
+    const isText = kind === "text";
+    const isVisual = !isText && item.kind !== "audio";
+    menu.innerHTML = `
+      <button class="cut-context-item" type="button" data-ctx="split"><span>Split at Playhead</span><kbd>Ctrl+B</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="paste" ${cutClipboard ? "" : "disabled"}><span>Paste</span><kbd>Ctrl+V</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="duplicate"><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+      ${isVisual || isText ? '<button class="cut-context-item" type="button" data-ctx="center"><span>Center in Canvas</span></button>' : ""}
+      ${isVisual || isText ? '<button class="cut-context-item" type="button" data-ctx="reset"><span>Reset Transform</span></button>' : ""}
+      ${isText ? '<button class="cut-context-item" type="button" data-ctx="nobg"><span>Remove Text Background</span></button>' : ""}
+      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>Delete</span><kbd>Del</kbd></button>
+    `;
+    menu.style.left = `${Math.min(window.innerWidth - 190, event.clientX)}px`;
+    menu.style.top = `${Math.min(window.innerHeight - 260, event.clientY)}px`;
+    menu.classList.remove("hidden");
+  });
+  $("cutContextMenu")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-ctx]");
+    if (!btn || btn.disabled) return;
+    const action = btn.dataset.ctx;
+    closeContextMenu();
+    if (action === "split") splitSelected();
+    else if (action === "copy") copySelected();
+    else if (action === "paste") pasteClipboard();
+    else if (action === "duplicate") duplicateSelected();
+    else if (action === "delete") deleteSelected();
+    else if (action === "nobg") {
+      const item = selectedItem();
+      if (item && state.selected?.kind === "text") commit(() => { item.backgroundAlpha = 0; });
+    } else if (action === "center") {
+      const item = selectedItem();
+      if (!item) return;
+      commit(() => {
+        if (state.selected?.kind === "text") { item.x = 0.5; item.y = 0.5; item.position = "middle"; }
+        else { item.effectSettings = normalizeEffectSettings({ ...item, effectSettings: { ...normalizeEffectSettings(item), x: 0, y: 0 } }); }
+      });
+    } else if (action === "reset") {
+      const item = selectedItem();
+      if (!item) return;
+      commit(() => {
+        if (state.selected?.kind === "text") { item.x = 0.5; item.y = 0.5; item.position = "middle"; item.size = 44; }
+        else { item.effectSettings = normalizeEffectSettings({ ...item, effectSettings: { ...normalizeEffectSettings(item), x: 0, y: 0, scale: 1, rotation: 0 } }); }
+      });
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#cutContextMenu")) closeContextMenu();
   });
 
   window.CapriCut = { open, close };
