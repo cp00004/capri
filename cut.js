@@ -1786,6 +1786,108 @@
     });
   }
 
+  // CapCut Desktop (verified): Alt+Left/Right nudges the selected object
+  // one frame; Q/W ripple-trim everything left/right of the playhead.
+  function nudgeSelected(dir) {
+    const item = selectedItem();
+    if (!item) return;
+    const frame = 1 / 30;
+    let feasible = true;
+    if (state.selected.kind === "look-seg") feasible = Boolean(selectedEffectInstance(item));
+    else if (state.selected.kind === "transition") feasible = normalizeTransitionInstances(item).length > 0;
+    else if (item.kind !== "audio" && state.selected.kind === "clip") {
+      const visuals = visualClips();
+      const idx = visuals.indexOf(item);
+      feasible = idx >= 0 && Boolean(visuals[idx + dir]);
+    }
+    if (!feasible) return;
+    commit(() => {
+      if (state.selected.kind === "text" || state.selected.kind === "look") {
+        item.start = Number(Math.max(0, num(item.start) + dir * frame).toFixed(3));
+      } else if (state.selected.kind === "look-seg") {
+        const inst = selectedEffectInstance(item);
+        if (inst) {
+          inst.start = Number(clamp(inst.start + dir * frame, 0, Math.max(0, clipDuration(item) - inst.duration), 0).toFixed(3));
+          syncEffectMirror(item);
+        }
+      } else if (state.selected.kind === "transition") {
+        const list = normalizeTransitionInstances(item);
+        const inst = list.find((t) => t.enabled !== false) || list[0];
+        if (inst) {
+          inst.start = Number(clamp(inst.start + dir * frame, -inst.duration, -0.05, -inst.duration).toFixed(3));
+          item.transitions = list;
+          syncTransitionMirror(item);
+        }
+      } else if (item.kind === "audio") {
+        item.start = Number(Math.max(0, num(item.start) + dir * frame).toFixed(3));
+      } else {
+        // Main-track visuals derive start from order (always-magnetic
+        // track), so nudging a visual clip swaps it with its neighbour.
+        const visuals = visualClips();
+        const idx = visuals.indexOf(item);
+        const other = visuals[idx + dir];
+        if (idx < 0 || !other) return;
+        const a = state.project.clips.indexOf(item);
+        const b = state.project.clips.indexOf(other);
+        if (a < 0 || b < 0) return;
+        [state.project.clips[a], state.project.clips[b]] = [state.project.clips[b], state.project.clips[a]];
+      }
+    });
+  }
+
+  function rippleTrimSelected(side) {
+    const item = selectedItem();
+    if (!item) return;
+    if (state.selected.kind === "look-seg") {
+      const inst = selectedEffectInstance(item);
+      const visuals = visualClips();
+      const index = visuals.indexOf(item);
+      if (!inst || index < 0) return;
+      const local = state.playhead - visualStart(index);
+      if (local <= inst.start + 0.05 || local >= inst.start + inst.duration - 0.05) return;
+      commit(() => {
+        if (side === "right") {
+          inst.duration = Number(Math.max(0.1, local - inst.start).toFixed(2));
+        } else {
+          const delta = local - inst.start;
+          inst.sourceIn = num(inst.sourceIn) + delta;
+          inst.start = Number(local.toFixed(2));
+          inst.duration = Number(Math.max(0.1, inst.duration - delta).toFixed(2));
+        }
+        syncEffectMirror(item);
+      });
+      return;
+    }
+    if (state.selected.kind === "look") {
+      const start = num(item.start);
+      const end = start + num(item.duration, 5);
+      if (state.playhead <= start + 0.05 || state.playhead >= end - 0.05) return;
+      commit(() => {
+        if (side === "right") item.duration = Number(Math.max(0.1, state.playhead - start).toFixed(2));
+        else {
+          item.start = Number(state.playhead.toFixed(2));
+          item.duration = Number(Math.max(0.1, end - state.playhead).toFixed(2));
+        }
+        item.effectSettings = { ...normalizeEffectSettings(item), duration: item.duration };
+      });
+      return;
+    }
+    if (state.selected.kind === "transition") return;
+    const beforeIds = new Set([...state.project.clips, ...state.project.texts].map((x) => x.id));
+    splitSelected();
+    const pool = state.selected.kind === "text" ? state.project.texts : state.project.clips;
+    const right = pool.find((x) => !beforeIds.has(x.id));
+    if (!right) return;
+    const drop = side === "right" ? right : item;
+    const keep = side === "right" ? item : right;
+    const kind = state.selected.kind;
+    commit(() => {
+      if (kind === "text") state.project.texts = state.project.texts.filter((t) => t.id !== drop.id);
+      else state.project.clips = state.project.clips.filter((c) => c.id !== drop.id);
+      state.selected = { kind, id: keep.id };
+    });
+  }
+
   function applyEffect(effect, clipId = null, kind = "effect", atTime = null) {
     if (!EFFECT_IDS.has(effect)) return false;
     let item = clipId ? findItem(clipId, "clip") : selectedItem();
@@ -1802,7 +1904,14 @@
       });
       return true;
     }
-    if (!item || (!clipId && !["clip", "look-seg"].includes(state.selected?.kind)) || item.kind === "audio") {
+    if (!clipId && !(item && item.kind !== "audio" && ["clip", "look-seg", "transition"].includes(state.selected?.kind))) {
+      // No usable clip selection (text/look/transition/none/stale): fall
+      // back to the clip under the playhead instead of silently doing
+      // nothing — the preset click must never feel dead.
+      const atPlayhead = visualAt(state.playhead);
+      if (atPlayhead && atPlayhead.kind !== "audio") { item = atPlayhead; clipId = atPlayhead.id; }
+    }
+    if (!item || item.kind === "audio") {
       $("cutAnalysisText").textContent = "Select a video or image clip on the timeline first.";
       return false;
     }
@@ -1865,7 +1974,14 @@
     if (!TRANSITION_IDS.has(style)) return false;
     const visuals = visualClips();
     const item = clipId ? findItem(clipId, "clip") : selectedItem();
-    let clip = item && item.kind !== "audio" ? item : visuals[Math.max(0, visuals.length - 2)];
+    let clip = null;
+    if (item && item.kind !== "audio" && visuals.includes(item)) clip = item;
+    if (!clip && !clipId) {
+      const atPlayhead = visualAt(state.playhead);
+      if (atPlayhead && atPlayhead.kind !== "audio") clip = atPlayhead;
+    }
+    if (!clip) clip = visuals[Math.max(0, visuals.length - 2)] || null;
+    if (clip && visuals.indexOf(clip) === visuals.length - 1) clip = visuals[visuals.length - 2] || null;
     if (!clip || visuals.indexOf(clip) === visuals.length - 1) {
       $("cutAnalysisText").textContent = "A transition belongs after a clip. Add at least two clips, then drop it on the first clip or a timeline join.";
       return false;
@@ -3304,7 +3420,11 @@
       event.preventDefault();
       splitSelected();
     }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      deleteSelected();
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "d") {
       event.preventDefault();
       duplicateSelected();
     }
@@ -3316,6 +3436,21 @@
       event.preventDefault();
       pasteClipboard();
     }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "x") {
+      event.preventDefault();
+      copySelected();
+      deleteSelected();
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "e") {
+      event.preventDefault();
+      openExport();
+    }
+    if (!event.ctrlKey && !event.metaKey && event.altKey && event.key === "ArrowLeft") { event.preventDefault(); nudgeSelected(-1); return; }
+    if (!event.ctrlKey && !event.metaKey && event.altKey && event.key === "ArrowRight") { event.preventDefault(); nudgeSelected(1); return; }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); $("cutZoomFit")?.click(); return; }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "q") { event.preventDefault(); rippleTrimSelected("left"); }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "w") { event.preventDefault(); rippleTrimSelected("right"); }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "n") { event.preventDefault(); $("cutSnapToggle")?.click(); }
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       seekTo(state.playhead - (event.shiftKey ? 1 : 0.1));
@@ -3572,24 +3707,38 @@
     $("cutContextMenu")?.classList.add("hidden");
   }
   $("cutTimelineInner")?.addEventListener("contextmenu", (event) => {
-    const clipEl = event.target.closest("[data-look-clip-id], [data-transition-clip-id], [data-clip-id], [data-text-id], [data-audio-id]");
+    const clipEl = event.target.closest("[data-look-id], [data-look-clip-id], [data-transition-clip-id], [data-clip-id], [data-text-id], [data-audio-id]");
     if (!clipEl) return;
     event.preventDefault();
-    const kind = clipEl.dataset.lookClipId
-      ? "look-seg"
-      : clipEl.dataset.transitionClipId
-        ? "transition"
-        : (clipEl.dataset.textId ? "text" : "clip");
-    const id = clipEl.dataset.lookClipId || clipEl.dataset.transitionClipId || clipEl.dataset.textId || clipEl.dataset.clipId || clipEl.dataset.audioId;
-    select(kind, id);
+    const isDetachedLook = Boolean(clipEl.dataset.lookId && !clipEl.dataset.lookClipId);
+    const kind = isDetachedLook
+      ? "look"
+      : clipEl.dataset.lookClipId || clipEl.classList.contains("cut-look-segment")
+        ? "look-seg"
+        : clipEl.dataset.transitionClipId
+          ? "transition"
+          : (clipEl.dataset.textId ? "text" : "clip");
+    const id = isDetachedLook ? clipEl.dataset.lookId : clipEl.dataset.lookClipId || clipEl.dataset.transitionClipId || clipEl.dataset.textId || clipEl.dataset.clipId || clipEl.dataset.audioId;
+    // Right-click selects the exact object under the pointer (instance uid
+    // included) so menu actions — especially Delete — hit what was clicked.
+    if (kind === "look-seg") state.selected = { kind, id, effectUid: clipEl.dataset.effectUid || "" };
+    else state.selected = { kind, id };
+    renderAll();
     const item = selectedItem();
     const menu = $("cutContextMenu");
     if (!menu || !item) return;
     const isText = kind === "text";
     const isSeg = kind === "look-seg" || kind === "transition";
-    const isVisual = !isText && !isSeg && item.kind !== "audio";
+    const isVisual = !isText && !isSeg && kind !== "look" && item.kind !== "audio";
+    const playheadClip = visualAt(state.playhead);
+    const canAttach = kind === "look" && playheadClip && playheadClip.kind !== "audio";
     menu.innerHTML = isSeg ? `
+      <button class="cut-context-item" type="button" data-ctx="selectclip"><span>Select Clip</span></button>
       <button class="cut-context-item danger" type="button" data-ctx="delete"><span>${kind === "transition" ? "Delete Transition" : "Delete Effect Instance"}</span><kbd>Del</kbd></button>
+    ` : kind === "look" ? `
+      <button class="cut-context-item" type="button" data-ctx="attach" ${canAttach ? "" : "disabled"}><span>Attach to Clip at Playhead</span></button>
+      <button class="cut-context-item" type="button" data-ctx="duplicate"><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
+      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>Delete Look</span><kbd>Del</kbd></button>
     ` : `
       <button class="cut-context-item" type="button" data-ctx="split"><span>Split at Playhead</span><kbd>Ctrl+B</kbd></button>
       <button class="cut-context-item" type="button" data-ctx="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
@@ -3609,7 +3758,9 @@
     if (!btn || btn.disabled) return;
     const action = btn.dataset.ctx;
     closeContextMenu();
-    if (action === "split") splitSelected();
+    if (action === "selectclip") { const clip = selectedItem(); if (clip) select("clip", clip.id); }
+    else if (action === "attach") { const clip = visualAt(state.playhead); const look = selectedItem(); if (clip && look && clip.kind !== "audio") attachLook(look.id, clip.id); }
+    else if (action === "split") splitSelected();
     else if (action === "copy") copySelected();
     else if (action === "paste") pasteClipboard();
     else if (action === "duplicate") duplicateSelected();
@@ -3637,6 +3788,22 @@
     if (!event.target.closest("#cutContextMenu")) closeContextMenu();
   });
 
+  // CapCut Desktop previews a transition on hover before applying it;
+  // effects/filters preview live on the player while hovered as well.
+  function testTransitionPreview(transId) {
+    const video = $("cutPreview");
+    if (!video || !transId) return;
+    const cls = /zoom|radial|distance|squeeze|swirl|pinwheel/.test(transId) ? "test-trans-zoom"
+      : /slide|cover|reveal|swap|directional/.test(transId) ? "test-trans-slide"
+      : /wipe|smooth|slice|wind|blinds|pan/.test(transId) ? "test-trans-wipe"
+      : /blur|hblur/.test(transId) ? "test-trans-blur"
+      : "test-trans-fade";
+    video.classList.remove("test-trans-fade", "test-trans-zoom", "test-trans-slide", "test-trans-wipe", "test-trans-blur");
+    void video.offsetWidth;
+    video.classList.add(cls);
+    setTimeout(() => video.classList.remove(cls), 700);
+  }
+
   document.querySelector(".cut-library")?.addEventListener("contextmenu", (event) => {
     const card = event.target.closest("[data-effect], [data-filter], [data-transition]");
     if (!card) return;
@@ -3654,18 +3821,36 @@
       return;
     }
     if (transId && video) {
-      const cls = /zoom|radial|distance|squeeze|swirl|pinwheel/.test(transId) ? "test-trans-zoom"
-        : /slide|cover|reveal|swap|directional/.test(transId) ? "test-trans-slide"
-        : /wipe|smooth|slice|wind|blinds|pan/.test(transId) ? "test-trans-wipe"
-        : /blur|hblur/.test(transId) ? "test-trans-blur"
-        : "test-trans-fade";
-      video.classList.remove("test-trans-fade", "test-trans-zoom", "test-trans-slide", "test-trans-wipe", "test-trans-blur");
-      void video.offsetWidth;
-      video.classList.add(cls);
+      testTransitionPreview(transId);
       const label = TRANSITIONS.find((t) => t.id === transId)?.label || transId;
       $("cutTimelineStatus").textContent = `TESTING TRANSITION: ${label.toUpperCase()} · LEFT-CLICK TO APPLY`;
-      setTimeout(() => video.classList.remove(cls), 700);
     }
+  });
+  // Hover previews (CapCut-verified): effect/filter hover tests the look on
+  // the player and clears on leave; transition hover plays the test anim.
+  let hoverTestId = "";
+  let hoverTransId = "";
+  let presetDragging = false;
+  const libraryEl = document.querySelector(".cut-library");
+  libraryEl?.addEventListener("dragstart", () => { presetDragging = true; });
+  libraryEl?.addEventListener("dragend", () => { presetDragging = false; });
+  libraryEl?.addEventListener("mouseover", (event) => {
+    if (presetDragging) return;
+    const fxCard = event.target.closest("[data-effect], [data-filter]");
+    const fxId = fxCard ? (fxCard.dataset.effect || fxCard.dataset.filter || "") : "";
+    if (fxId !== hoverTestId) {
+      hoverTestId = fxId;
+      if (fxId && EFFECT_IDS.has(fxId)) { previewTestEffect = fxId; applyLivePreviewStyle(); }
+    }
+    const trCard = event.target.closest("[data-transition]");
+    const trId = trCard ? (trCard.dataset.transition || "") : "";
+    if (trId && trId !== hoverTransId) { hoverTransId = trId; testTransitionPreview(trId); }
+    if (!trId) hoverTransId = "";
+  });
+  libraryEl?.addEventListener("mouseleave", () => {
+    if (hoverTestId && previewTestEffect === hoverTestId) { previewTestEffect = ""; applyLivePreviewStyle(); }
+    hoverTestId = "";
+    hoverTransId = "";
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && previewTestEffect) {
@@ -3710,12 +3895,21 @@
       const inst = !lookId && effectUid ? normalizeEffectStack(item).find((e) => e.uid === effectUid) : null;
       const originStart = lookId ? num(item.start) : inst ? inst.start : normalizeEffectSettings(item).start;
       moveDrag = { type: lookId ? "detached-look" : inst ? "effect" : "look", id: item.id, effectUid, pointerId: event.pointerId, startX: event.clientX, originStart, before, moved: false };
-      if (!lookId && (effectUid || inst)) state.selected = { kind: "look-seg", id: item.id, effectUid: inst ? inst.uid : effectUid };
+      // Select synchronously on pointerdown. Selection used to rely on the
+      // trailing click event, which preventDefault + timeline re-renders
+      // during drags intermittently swallowed — segments felt unselectable
+      // and Delete then hit the wrong (or no) object.
+      if (lookId) state.selected = { kind: "look", id: item.id };
+      else {
+        const prim = inst || primaryEffectInstance(item);
+        state.selected = { kind: "look-seg", id: item.id, effectUid: prim ? prim.uid : effectUid };
+      }
     } else if (transMarker) {
       const clipId = transMarker.dataset.clipId || "";
       const item = findItem(clipId, "clip");
       if (!item) return;
       moveDrag = { type: "transition", id: item.id, pointerId: event.pointerId, startX: event.clientX, originStart: num(item.transition?.start, -0.45), before, moved: false };
+      state.selected = { kind: "transition", id: item.id };
     } else if (clipEl) {
       const kind = clipEl.dataset.textId ? "text" : "clip";
       const id = clipEl.dataset.textId || clipEl.dataset.clipId || clipEl.dataset.audioId || "";
@@ -3723,7 +3917,10 @@
       if (!item) return;
       const type = kind === "text" ? "text" : item.kind === "audio" ? "audio" : "video";
       moveDrag = { type, id: item.id, kind, pointerId: event.pointerId, startX: event.clientX, originStart: num(item.start), before, moved: false };
+      state.selected = { kind, id: item.id };
     }
+    renderTimeline();
+    renderInspector();
     document.body.classList.add("cut-scrubbing");
     $("cutTimelineInner").setPointerCapture(event.pointerId);
   });
