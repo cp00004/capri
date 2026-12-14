@@ -39,11 +39,11 @@ try {
 if (failures) process.exit(1);
 
 ok("editor has one unified playback toggle",
-  (html.match(/id="cutPlayToggle"/g) || []).length === 1
+  (html.match(/id="cutPlayToggle2"/g) || []).length === 1
   && !/id="cut(Play|Pause)"/.test(html)
   && html.includes('data-playback="toggle"')
-  && html.includes("▶︎"));
-ok("playback glyph follows actual playback", js.includes('playing ? "❚❚" : "▶︎"'));
+  && html.includes('<polygon points="6 4 20 12 6 20 6 4"'));
+ok("playback glyph follows actual playback", js.includes('playing ? "Pause video" : "Play video"'));
 ok("active look bar sits over the preview", hasAll(html, [
   'class="cut-preview-stack"', 'id="cutActiveLook"', 'id="cutActiveLookName"',
   'id="cutLookAmount"', 'id="cutLookRemove"', 'id="cutPreview"',
@@ -57,9 +57,10 @@ ok("project menu includes all navigation actions", hasAll(html, [
   'id="cutProjectMenu"', 'id="cutNewProject"', 'id="cutProjectList"',
   'id="cutMenuReturn"', 'id="cutMenuCapri"', 'id="cutProjectName"',
 ]));
-ok("timeline actions use distinctive icons", hasAll(html, [
-  'id="cutUndo"', "↶", 'id="cutRedo"', "↷", 'id="cutDelete"', "🗑️",
-]));
+ok("timeline actions use distinctive icons",
+  /id="cutUndo"[^>]*><svg/.test(html)
+  && /id="cutRedo"[^>]*><svg/.test(html)
+  && /id="cutDelete"[^>]*><svg/.test(html));
 ok("projects have isolated persistent identities", hasAll(js, [
   'const PROJECT_INDEX_KEY = "capri-cut-projects-v1"',
   "function projectStorageKey", "function normalizeProject", "function restore",
@@ -159,7 +160,7 @@ ok("project loading drops malformed clip and text entries", hasAll(js, [
   'typeof clip === "object" && !Array.isArray(clip)', 'typeof text === "object" && !Array.isArray(text)',
 ]));
 ok("deleted media leaves an editable detached look", hasAll(js, [
-  "function normalizeDetachedLook", "project.detachedLooks =", "state.project.detachedLooks.push({",
+  "function normalizeDetachedLook", "project.detachedLooks =", "state.project.detachedLooks.splice(state.project.detachedLooks.indexOf(item) + 1, 0, copy)",
   'data-look-id=', 'data-action="attach-look"', "function attachLook", "state.project.detachedLooks.filter",
 ]));
 ok("renderer timing uses sanitized clips", hasAll(renderer, [
@@ -182,7 +183,7 @@ ok("custom shader previews use a lighter proxy", hasAll(renderer, [
   "const fps = preview ? (customTransition ? 12 : 30) : 30;",
 ]));
 ok("catalogue headings and strength labels are current", hasAll(html, [
-  "57 LOOKS & LUT FILTERS", "66 CUTS & TRANSITIONS", "<span>STRENGTH</span>", 'aria-label="Look strength"',
+  "EFFECTS &amp; GRADING", "COLOUR &amp; LUT PRESETS", "TRANSITIONS</p>", "<span>STRENGTH</span>", 'aria-label="Look strength"',
 ]));
 ok("licensed LUT assets and notices are packaged", ["calido.cube", "frio.cube", "cine.cube", "dcinelike.cube", "normal-base.cube", "normal-skin.cube", "amber-haze.cube", "caramel-plum.cube", "polaroid-mint.cube"].every((file) => {
   const asset = path.join(appRoot, "lib", "presets", "luts", file);

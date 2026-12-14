@@ -126,6 +126,16 @@
     { id: "sparkle", label: "Sparkle", category: "stylize", swatch: "linear-gradient(135deg,#27272a,#a1a1aa)" },
     { id: "lumakey", label: "Luma Key", category: "stylize", swatch: "linear-gradient(135deg,#065f46,#34d399)" },
     { id: "spill", label: "Spill Suppression", category: "stylize", swatch: "linear-gradient(135deg,#065f46,#34d399)" },
+    // Licensed LUT presets (rodaje-filtros .cube files, renderer EFFECT_LUTS)
+    { id: "calido", label: "Cálido", category: "color", swatch: "linear-gradient(135deg,#92400e,#f59e0b)" },
+    { id: "frio", label: "Frío", category: "color", swatch: "linear-gradient(135deg,#1e3a8a,#7dd3fc)" },
+    { id: "cine", label: "Cine", category: "color", swatch: "linear-gradient(135deg,#111827,#d97706)" },
+    { id: "dcinelike", label: "DCinelike", category: "color", swatch: "linear-gradient(135deg,#172554,#38bdf8)" },
+    { id: "normalbase", label: "Normal Base", category: "color", swatch: "linear-gradient(135deg,#52525b,#d4d4d8)" },
+    { id: "normalskin", label: "Normal Skin", category: "color", swatch: "linear-gradient(135deg,#9a3412,#fdba74)" },
+    { id: "amberhaze", label: "Amber Haze", category: "color", swatch: "linear-gradient(135deg,#92400e,#fbbf24)" },
+    { id: "caramelplum", label: "Caramel Plum", category: "color", swatch: "linear-gradient(135deg,#701a75,#e879f9)" },
+    { id: "polarmint", label: "Polar Mint", category: "color", swatch: "linear-gradient(135deg,#134e4a,#5eead4)" },
     // Kadro Filters & Effects (separated into Kadro tab)
     { id: "kadro_vivid", label: "Vivid", source: "kadro", category: "color", swatch: "linear-gradient(135deg,#dc2626,#facc15)" },
     { id: "kadro_warm", label: "Warm", source: "kadro", category: "color", swatch: "linear-gradient(135deg,#9a3412,#fdba74)" },
@@ -1237,12 +1247,17 @@
   }
 
   // Append-only: adding an instance never modifies any existing instance.
-  function addEffectInstance(clip, effectId, kind = "effect") {
+  function addEffectInstance(clip, effectId, kind = "effect", timing = null) {
     if (!clip || clip.kind === "audio" || !EFFECT_IDS.has(effectId) || effectId === "none") return null;
     const stack = normalizeEffectStack(clip);
+    const total = Math.max(0.1, clipDuration(clip));
+    const start = timing && Number.isFinite(timing.start) ? clamp(timing.start, 0, Math.max(0, total - 0.1), 0) : 0;
+    const duration = timing && Number.isFinite(timing.duration)
+      ? clamp(timing.duration, 0.1, Math.max(0.1, total - start), Math.max(0.1, total - start))
+      : Math.max(0.1, total - start);
     const inst = {
       uid: uid("fx"), id: effectId, kind: kind === "filter" ? "filter" : "effect",
-      amount: 1, enabled: true, start: 0, duration: Math.max(0.1, clipDuration(clip)),
+      amount: 1, enabled: true, start, duration,
       order: stack.length, parameters: {},
     };
     stack.push(inst);
@@ -1771,7 +1786,7 @@
     });
   }
 
-  function applyEffect(effect, clipId = null, kind = "effect") {
+  function applyEffect(effect, clipId = null, kind = "effect", atTime = null) {
     if (!EFFECT_IDS.has(effect)) return false;
     let item = clipId ? findItem(clipId, "clip") : selectedItem();
     if (!clipId && state.selected?.kind === "look") {
@@ -1802,7 +1817,11 @@
     } else {
       // Append a new independent instance. Existing instances (including
       // duplicates of this same preset) are never replaced or modified.
-      addEffectInstance(item, effect, kind);
+      // When dropped at a timeline/preview position (atTime), the instance
+      // starts exactly there and runs to the clip end — it lands where the
+      // mouse dropped it, merged with nothing.
+      const timing = typeof atTime === "number" && Number.isFinite(atTime) ? { start: atTime } : null;
+      addEffectInstance(item, effect, kind, timing);
     }
     pushHistory(before);
     persist();
@@ -2912,7 +2931,44 @@
   let draggedEffectKind = "effect";
   let draggedTransition = "";
   const previewShell = document.querySelector(".cut-preview-shell");
+  // Drop placement: an effect/filer dragged onto the timeline lands where
+  // the mouse lets go — its own segment starting at that point and running
+  // to the end of that clip, shown live as a ghost segment while dragging
+  // ("like it's already loaded") instead of merging into the stack.
+  const dropGhost = document.createElement("div");
+  dropGhost.className = "cut-look-segment cut-drop-ghost hidden";
+  dropGhost.innerHTML = "<span></span>";
+  const hideDropGhost = () => dropGhost.classList.add("hidden");
+  const trackTimeAt = (trackEl, clientX) => {
+    const rect = trackEl.getBoundingClientRect();
+    return Math.max(0, (clientX - rect.left) / PX_PER_SECOND);
+  };
+  const dropPlacement = (trackEl, clientX) => {
+    const time = trackTimeAt(trackEl, clientX);
+    const clip = visualAt(time);
+    if (!clip) return null;
+    const visuals = visualClips();
+    const index = visuals.indexOf(clip);
+    if (index < 0) return null;
+    const total = clipDuration(clip);
+    const start = clamp(time - visualStart(index), 0, Math.max(0, total - 0.1), 0);
+    return { clip, index, start, duration: Math.max(0.1, total - start) };
+  };
+  const updateDropGhost = (trackEl, clientX) => {
+    if (!draggedEffect) { hideDropGhost(); return; }
+    const placement = dropPlacement(trackEl, clientX);
+    if (!placement) { hideDropGhost(); return; }
+    const lane = $("cutLookTrack");
+    if (!lane) { hideDropGhost(); return; }
+    if (!dropGhost.isConnected) lane.appendChild(dropGhost);
+    const preset = EFFECTS.find((entry) => entry.id === draggedEffect);
+    dropGhost.querySelector("span").textContent = preset?.label || draggedEffect;
+    dropGhost.style.left = `${(visualStart(placement.index) + placement.start) * PX_PER_SECOND}px`;
+    dropGhost.style.width = `${Math.max(14, placement.duration * PX_PER_SECOND)}px`;
+    dropGhost.classList.remove("hidden");
+  };
   const clearDropFeedback = () => {
+    hideDropGhost();
     $("cutEffectDrop").classList.add("hidden");
     $("cutEffectDrop").setAttribute("aria-hidden", "true");
     previewShell.classList.remove("effect-drop-target");
@@ -2926,7 +2982,7 @@
     $("cutEffectDrop").setAttribute("aria-hidden", "false");
     previewShell.classList.add("effect-drop-target");
   };
-  const dropEffectOnPreview = (effect) => {
+  const dropEffectOnPreview = (effect, fraction = null) => {
     const selected = selectedItem();
     if (state.selected?.kind === "look") { applyEffect(effect); return; }
     const clip = selected && selected.kind !== "audio" && ["clip", "look-seg", "transition"].includes(state.selected?.kind) ? selected : visualAt(state.playhead) || visualClips()[0];
@@ -2934,7 +2990,13 @@
       $("cutAnalysisText").textContent = "Add a video or image clip, then drop an effect on the preview.";
       return;
     }
-    applyEffect(effect, clip.id, draggedEffectKind);
+    // Dropped on the preview: land at the matching point inside the clip
+    // (left edge = clip start, right edge = clip end), not merged into a
+    // full-clip instance.
+    const atTime = typeof fraction === "number" && Number.isFinite(fraction)
+      ? clamp(fraction, 0, 1, 0) * clipDuration(clip)
+      : null;
+    applyEffect(effect, clip.id, draggedEffectKind, atTime);
   };
   const dropTransitionOnPreview = (style) => {
     const visuals = visualClips();
@@ -3003,7 +3065,11 @@
     const transition = draggedTransition || event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
     clearDropFeedback();
     if (transition) dropTransitionOnPreview(transition);
-    else if (effect) dropEffectOnPreview(effect);
+    else if (effect) {
+      const rect = $("cutPreview")?.getBoundingClientRect();
+      const fraction = rect && rect.width ? (event.clientX - rect.left) / rect.width : null;
+      dropEffectOnPreview(effect, fraction);
+    }
     draggedEffect = "";
     draggedTransition = "";
   });
@@ -3028,6 +3094,7 @@
       if (acceptsLookDrag()) {
         const target = event.target.closest("[data-transition-clip-id], [data-clip-id]");
         target?.classList.add("effect-drop-target");
+        updateDropGhost(track, event.clientX);
       }
     });
     track.addEventListener("dragleave", (event) => {
@@ -3045,8 +3112,19 @@
           if (targetId) applyTransition(transition, targetId);
           else dropTransitionOnPreview(transition);
         } else if (effect) {
-          if (targetId) applyEffect(effect, targetId, draggedEffectKind);
-          else dropEffectOnPreview(effect);
+          // Place the new instance exactly where the mouse let go: its own
+          // segment starting at the drop point (never merged into, or
+          // replacing, the instances already on the clip).
+          const onTransitionMarker = event.target.closest("[data-transition-clip-id]");
+          const placement = dropPlacement(track, event.clientX);
+          if (targetId && !onTransitionMarker) {
+            const atTime = placement && placement.clip.id === targetId ? placement.start : null;
+            applyEffect(effect, targetId, draggedEffectKind, atTime);
+          } else if (targetId) {
+            applyEffect(effect, targetId, draggedEffectKind);
+          } else if (placement) {
+            applyEffect(effect, placement.clip.id, draggedEffectKind, placement.start);
+          } else dropEffectOnPreview(effect);
         }
         draggedEffect = "";
         draggedTransition = "";

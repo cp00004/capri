@@ -159,10 +159,10 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-look-segment { position: absolute; top: 5px; display: flex; align-items: center; gap: 5px; height: 20px; min-width: 14px; padding: 0 9px; border: 1px solid rgba(112,245,193,.5); border-radius: 4px; background: linear-gradient(90deg, rgba(28,88,65,.96), rgba(22,51,61,.96)); color: #baffdf; font: 8px "Share Tech Mono", monospace; cursor: pointer; box-shadow: 0 0 10px rgba(112,245,193,.08); }
 .cut-look-segment::before { content: "✦"; color: var(--cut-mint); }
 .cut-look-segment > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-.cut-look-handle { position: absolute; top: -3px; bottom: -3px; z-index: 3; width: 9px; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: ew-resize; touch-action: none; }
-.cut-look-handle::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: 2px; border-radius: 2px; background: rgba(112,245,193,.75); opacity: .45; transition: opacity .15s, box-shadow .15s; }
-.cut-look-handle.start { left: -4px; }
-.cut-look-handle.end { right: -4px; }
+.cut-look-handle { position: absolute; top: -3px; bottom: -3px; z-index: 3; width: 14px; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: ew-resize; touch-action: none; }
+.cut-look-handle::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 6px; width: 2px; border-radius: 2px; background: rgba(112,245,193,.75); opacity: .45; transition: opacity .15s, box-shadow .15s; }
+.cut-look-handle.start { left: -7px; }
+.cut-look-handle.end { right: -7px; }
 .cut-look-handle:hover::after, .cut-look-handle:focus-visible::after { opacity: 1; box-shadow: 0 0 8px var(--cut-mint); }
 .cut-look-segment.selected { outline: 1px solid var(--cut-mint); outline-offset: 1px; }
 .cut-look-segment.detached { border-style: dashed; background: linear-gradient(90deg, rgba(62,45,91,.96), rgba(31,40,66,.96)); color: #e4d9ff; }
@@ -170,10 +170,11 @@ input[type="color"].cut-field { padding: 3px; height: 36px; }
 .cut-look-segment.effect-drop-target { outline: 2px solid var(--cut-cyan); outline-offset: 1px; }
 .cut-transition-marker { position: absolute; top: 4px; z-index: 4; display: flex; align-items: center; justify-content: center; min-width: 14px; height: 39px; padding: 0; overflow: hidden; border: 1px solid rgba(255,197,110,.72); border-radius: 4px; background: linear-gradient(145deg, #5a3517, #231b2d); color: #ffe3ad; font-family: inherit; font-size: 13px; text-align: center; cursor: pointer; box-shadow: 0 0 13px rgba(255,197,110,.2); transition: transform .15s, box-shadow .15s; }
 .cut-transition-marker:hover, .cut-transition-marker.selected { transform: translateY(-1px) scale(1.06); border-color: var(--cut-amber); box-shadow: 0 0 18px rgba(255,197,110,.36); }
-.cut-transition-handle { position: absolute; top: -3px; bottom: -3px; z-index: 3; width: 10px; cursor: ew-resize; touch-action: none; }
-.cut-transition-handle::after { content: ""; position: absolute; top: 7px; bottom: 7px; left: 4px; width: 2px; border-radius: 2px; background: rgba(255,227,173,.8); opacity: .35; }
-.cut-transition-handle.start { left: -5px; }
-.cut-transition-handle.end { right: -5px; }
+.cut-transition-handle { position: absolute; top: -3px; bottom: -3px; z-index: 3; width: 14px; cursor: ew-resize; touch-action: none; }
+.cut-transition-handle::after { content: ""; position: absolute; top: 7px; bottom: 7px; left: 6px; width: 2px; border-radius: 2px; background: rgba(255,227,173,.8); opacity: .35; }
+.cut-transition-handle.start { left: -7px; }
+.cut-transition-handle.end { right: -7px; }
+.cut-drop-ghost { border-style: dashed; border-color: var(--cut-cyan); background: rgba(99,217,255,.20); color: #bdefff; pointer-events: none; z-index: 6; }
 .cut-transition-handle:hover::after, .cut-transition-handle:focus-visible::after { opacity: 1; box-shadow: 0 0 8px var(--cut-amber); }
 .cut-background-details > summary { padding: 2px 0 10px; color: var(--cut-mint); font: 700 10px "Share Tech Mono", monospace; letter-spacing: .1em; cursor: pointer; }
 .cut-background-details[open] > summary { margin-bottom: 4px; }
@@ -704,8 +705,8 @@ html.is-electron .cut-project-menu {
 }
 .cut-transform-handle {
   position: absolute;
-  width: 11px;
-  height: 11px;
+  width: 16px;
+  height: 16px;
   padding: 0;
   border-radius: 50%;
   border: 2px solid var(--cut-mint);
@@ -713,14 +714,15 @@ html.is-electron .cut-project-menu {
   pointer-events: auto;
   touch-action: none;
 }
-.cut-transform-handle.nw { top: -6px; left: -6px; cursor: nwse-resize; }
-.cut-transform-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
-.cut-transform-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
-.cut-transform-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
-.cut-transform-handle.n { top: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
-.cut-transform-handle.s { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
-.cut-transform-handle.e { right: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
-.cut-transform-handle.w { left: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.cut-transform-handle::before { content: ""; position: absolute; inset: -6px; }
+.cut-transform-handle.nw { top: -8px; left: -8px; cursor: nwse-resize; }
+.cut-transform-handle.ne { top: -8px; right: -8px; cursor: nesw-resize; }
+.cut-transform-handle.sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+.cut-transform-handle.se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+.cut-transform-handle.n { top: -8px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.cut-transform-handle.s { bottom: -8px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.cut-transform-handle.e { right: -8px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.cut-transform-handle.w { left: -8px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
 .cut-look-segment.disabled { opacity: 0.45; }
 .cut-look-segment.disabled span { text-decoration: line-through; }
 button.cut-stack-name { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
