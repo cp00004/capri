@@ -496,7 +496,17 @@
     $("cutProjectName").value = state.project.name || "Untitled edit";
     $("cutUndo").disabled = !state.history.length;
     $("cutRedo").disabled = !state.future.length;
-    $("cutRatioLabel").textContent = state.project.ratio || "CUSTOM";
+    const ratioKey = state.project.ratio || "CUSTOM";
+    $("cutRatioLabel").textContent = ratioKey;
+    const activeDims = RATIOS[ratioKey] || [state.project.width || 1280, state.project.height || 720];
+    const shapeEl = $("cutRatioShape");
+    if (shapeEl) {
+      const rw = activeDims[0] >= activeDims[1] ? 16 : Math.max(8, Math.round(16 * (activeDims[0] / activeDims[1])));
+      const rh = activeDims[1] > activeDims[0] ? 16 : Math.max(8, Math.round(16 * (activeDims[1] / activeDims[0])));
+      shapeEl.style.width = `${rw}px`;
+      shapeEl.style.height = `${rh}px`;
+    }
+    renderRatioMenu();
     const selected = selectedItem();
     $("cutReverse").disabled = !selected || !["audio", "video"].includes(selected.kind);
     $("cutReverse").classList.toggle("active", Boolean(selected?.reverse));
@@ -848,12 +858,25 @@
     renderAll();
   }
 
+  function renderRatioMenu() {
+    const menu = $("cutRatioMenu");
+    if (!menu) return;
+    menu.innerHTML = Object.entries(RATIOS).map(([ratio, [w, h]]) => {
+      const sw = w >= h ? 18 : Math.max(8, Math.round(18 * (w / h)));
+      const sh = h > w ? 18 : Math.max(8, Math.round(18 * (h / w)));
+      const active = state.project.ratio === ratio;
+      return `<button class="cut-ratio-option${active ? " active" : ""}" type="button" role="menuitem" data-ratio="${ratio}"><span class="cut-ratio-shape-wrap"><span class="cut-ratio-shape" style="width:${sw}px;height:${sh}px"></span></span><span>${ratio}</span><span class="cut-ratio-option-size">${w}×${h}</span></button>`;
+    }).join("");
+  }
+
   function setRatio(ratio) {
     if (!RATIOS[ratio]) return;
     commit(() => {
       state.project.ratio = ratio;
       [state.project.width, state.project.height] = RATIOS[ratio];
     });
+    $("cutRatioMenu")?.classList.add("hidden");
+    $("cutRatioBtn")?.setAttribute("aria-expanded", "false");
   }
 
   async function importMedia() {
@@ -2249,6 +2272,21 @@
   $("cutTransformBox")?.addEventListener("pointerup", finishCanvasDrag);
   $("cutTransformBox")?.addEventListener("pointercancel", finishCanvasDrag);
   window.addEventListener("resize", renderCanvasOverlay);
+
+  $("cutRatioBtn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const menu = $("cutRatioMenu");
+    if (!menu) return;
+    renderRatioMenu();
+    const open = menu.classList.toggle("hidden") === false;
+    $("cutRatioBtn").setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#cutRatioPicker")) {
+      $("cutRatioMenu")?.classList.add("hidden");
+      $("cutRatioBtn")?.setAttribute("aria-expanded", "false");
+    }
+  });
 
   window.CapriCut = { open, close };
 })();

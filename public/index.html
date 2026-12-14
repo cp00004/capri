@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.0.2" />
-<link rel="stylesheet" href="cut.css?v=6.0.2" />
+<link rel="stylesheet" href="styles.css?v=6.0.3" />
+<link rel="stylesheet" href="cut.css?v=6.0.3" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1040,7 +1040,14 @@
         <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
         <input id="cutSeek" class="cut-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek video" />
         <button id="cutMuteToggle" class="cut-mini quiet" type="button" title="Mute / Unmute preview" aria-label="Mute preview"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
-        <span id="cutRatioLabel" class="cut-ratio-label">16:9</span>
+        <div class="cut-ratio-picker" id="cutRatioPicker">
+          <button id="cutRatioBtn" class="cut-mini cut-ratio-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="Change canvas aspect ratio">
+            <span class="cut-ratio-shape" id="cutRatioShape" aria-hidden="true"></span>
+            <span id="cutRatioLabel" class="cut-ratio-label">16:9</span>
+            <svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="cutRatioMenu" class="cut-ratio-menu hidden" role="menu" aria-label="Aspect ratio options"></div>
+        </div>
       </div>
       <section id="cutCoach" class="cut-coach collapsed" aria-label="AI editing suggestions">
         <div class="cut-coach-head">
@@ -1202,12 +1209,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.0.2"></script>
-<script src="stt-cache.js?v=6.0.2"></script>
-<script src="toon.js?v=6.0.2"></script>
-<script src="zdf.js?v=6.0.2"></script>
-<script src="dev.js?v=6.0.2"></script>
-<script src="cut.js?v=6.0.2"></script>
-<script src="app.js?v=6.0.2"></script>
+<script src="clip-math.js?v=6.0.3"></script>
+<script src="stt-cache.js?v=6.0.3"></script>
+<script src="toon.js?v=6.0.3"></script>
+<script src="zdf.js?v=6.0.3"></script>
+<script src="dev.js?v=6.0.3"></script>
+<script src="cut.js?v=6.0.3"></script>
+<script src="app.js?v=6.0.3"></script>
 </body>
 </html>
