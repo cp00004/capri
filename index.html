@@ -81,8 +81,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.1.1" />
-<link rel="stylesheet" href="cut.css?v=6.1.1" />
+<link rel="stylesheet" href="styles.css?v=6.2.0" />
+<link rel="stylesheet" href="cut.css?v=6.2.0" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1055,9 +1055,13 @@
             <div id="cutTransformBox" class="cut-transform-box">
               <span class="cut-transform-label" id="cutTransformLabel"></span>
               <button class="cut-transform-handle nw" type="button" data-canvas-handle="nw" aria-label="Resize top-left"></button>
+              <button class="cut-transform-handle n" type="button" data-canvas-handle="n" aria-label="Resize top edge"></button>
               <button class="cut-transform-handle ne" type="button" data-canvas-handle="ne" aria-label="Resize top-right"></button>
-              <button class="cut-transform-handle sw" type="button" data-canvas-handle="sw" aria-label="Resize bottom-left"></button>
+              <button class="cut-transform-handle e" type="button" data-canvas-handle="e" aria-label="Resize right side"></button>
               <button class="cut-transform-handle se" type="button" data-canvas-handle="se" aria-label="Resize bottom-right"></button>
+              <button class="cut-transform-handle s" type="button" data-canvas-handle="s" aria-label="Resize bottom edge"></button>
+              <button class="cut-transform-handle sw" type="button" data-canvas-handle="sw" aria-label="Resize bottom-left"></button>
+              <button class="cut-transform-handle w" type="button" data-canvas-handle="w" aria-label="Resize left side"></button>
             </div>
           </div>
         </div>
@@ -1247,12 +1251,12 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.1.1"></script>
-<script src="stt-cache.js?v=6.1.1"></script>
-<script src="toon.js?v=6.1.1"></script>
-<script src="zdf.js?v=6.1.1"></script>
-<script src="dev.js?v=6.1.1"></script>
-<script src="cut.js?v=6.1.1"></script>
-<script src="app.js?v=6.1.1"></script>
+<script src="clip-math.js?v=6.2.0"></script>
+<script src="stt-cache.js?v=6.2.0"></script>
+<script src="toon.js?v=6.2.0"></script>
+<script src="zdf.js?v=6.2.0"></script>
+<script src="dev.js?v=6.2.0"></script>
+<script src="cut.js?v=6.2.0"></script>
+<script src="app.js?v=6.2.0"></script>
 </body>
 </html>

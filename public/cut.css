@@ -717,6 +717,14 @@ html.is-electron .cut-project-menu {
 .cut-transform-handle.ne { top: -6px; right: -6px; cursor: nesw-resize; }
 .cut-transform-handle.sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
 .cut-transform-handle.se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+.cut-transform-handle.n { top: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.cut-transform-handle.s { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.cut-transform-handle.e { right: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.cut-transform-handle.w { left: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.cut-look-segment.disabled { opacity: 0.45; }
+.cut-look-segment.disabled span { text-decoration: line-through; }
+button.cut-stack-name { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+button.cut-stack-name:hover { color: var(--cut-mint); text-decoration: underline; }
 
 /* Interactive Aspect Ratio Dropdown */
 .cut-ratio-picker { position: relative; display: inline-flex; align-items: center; }

@@ -118,11 +118,11 @@ ok("editor shortcuts do not reach the app microphone handler", js.includes('even
   && js.includes('event.stopPropagation(); deleteSelected()'));
 ok("renderer composites timed and transformed looks", hasAll(renderer, [
   "function pushLook", "function effectRange", "clean.effectAmount = clamp(clean.effectAmount, 0, 1, 1)",
-  "split=2[lookbase", "format=yuva420p", "colorchannelmixer=aa=", "overlay=x=", "enable='between(t,",
+  "split=2${base}${src}", "format=yuva420p", "colorchannelmixer=aa=", "overlay=x=", "overlay=0:0:eval=frame", "enable='between(t,",
   "scale=${width}:${height}", "pushLook(filters,",
 ]) && !renderer.includes("blend=all_expr="));
 ok("manual adjustments remain independent of preset strength", hasAll(renderer, [
-  "function adjustmentChain", "[lookmerged${id}]${adjustments || \"null\"}${output}",
+  "function adjustmentChain", "[txbase${id}][txdone${id}]overlay=x='", "${adjustments ? `,${adjustments}` : \"\"}${output}",
 ]));
 ok("effect settings normalize geometry, motion, and range", hasAll(js, [
   "const EFFECT_SETTING_DEFAULTS", "function normalizeEffectSettings", "clip.effectSettings = normalizeEffectSettings(clip)",
@@ -148,8 +148,8 @@ ok("transition ranges use shared contextual bounds in editor and renderer", hasA
 ok("transition marker width follows duration", js.includes("Math.max(14, duration * PX_PER_SECOND)")
   && !/\.cut-transition-marker\s*\{[^}]*margin-left:\s*-/s.test(css));
 ok("split preserves every intersecting look range", hasAll(js, [
-  "const lookEnd = look.start + look.duration", 'if (look.start >= relative || lookEnd <= relative)',
-  'if (lookEnd <= relative) right.effect = "none"', 'right.effectSettings = { ...look, start, duration:',
+  "const instEnd = inst.start + inst.duration", "if (inst.start < relative)", "if (instEnd > relative)",
+  "rightInstances.push({", "item.effects = leftInstances;", "right.effects = rightInstances;",
 ]));
 const splitBody = js.match(/function splitSelected\(\) \{([\s\S]*?)\n  \}/)?.[1] || "";
 ok("split removes fades from the new hard boundary", (splitBody.match(/item\.fadeOut = 0;/g) || []).length === 2

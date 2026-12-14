@@ -585,13 +585,18 @@
       clip.effect = EFFECT_IDS.has(clip.effect) ? clip.effect : "none";
       clip.effectAmount = clamp(clip.effectAmount, 0, 1, 1);
       clip.effectSettings = normalizeEffectSettings(clip);
+      // Canonical multi-instance lists: every stacked effect/filter and
+      // every transition at every join survives save/load, duplicates
+      // included. Legacy single-effect / single-transition clips migrate
+      // to one instance. clip.effect and clip.transition stay as derived
+      // mirrors for older code paths.
+      if (clip.kind !== "audio") {
+        normalizeEffectStack(clip);
+        syncEffectMirror(clip);
+        normalizeTransitionInstances(clip);
+        syncTransitionMirror(clip);
+      }
       clip.audioEffect = AUDIO_EFFECT_IDS.has(clip.audioEffect) ? clip.audioEffect : "none";
-      const duration = clamp(clip.transition?.duration, 0.05, 1.5, 0.45);
-      clip.transition = {
-        style: TRANSITION_IDS.has(clip.transition?.style) ? clip.transition.style : "cut",
-        duration,
-        start: clamp(clip.transition?.start ?? -duration, -duration, -0.05, -duration),
-      };
     });
     project.detachedLooks = (Array.isArray(project.detachedLooks) ? project.detachedLooks : [])
       .filter((look) => look && typeof look === "object" && !Array.isArray(look) && EFFECT_IDS.has(look.effect) && look.effect !== "none")
@@ -903,10 +908,12 @@
     const item = selectedItem();
     document.querySelectorAll("[data-effect], [data-filter]").forEach((button) => {
       const id = button.dataset.effect || button.dataset.filter;
-      button.classList.toggle("active", Boolean(item && item.kind !== "audio" && item.effect === id));
+      const active = Boolean(item && ["video", "image"].includes(item.kind) && normalizeEffectStack(item).some((e) => e.enabled !== false && e.id === id));
+      button.classList.toggle("active", active);
     });
     document.querySelectorAll("[data-transition]").forEach((button) => {
-      button.classList.toggle("active", Boolean(item && item.kind !== "audio" && item.transition?.style === button.dataset.transition));
+      const active = Boolean(item && ["video", "image"].includes(item.kind) && normalizeTransitionInstances(item).some((t) => t.enabled !== false && t.id === button.dataset.transition));
+      button.classList.toggle("active", active);
     });
     document.querySelectorAll("[data-text-style]").forEach((button) => {
       const style = button.dataset.textStyle;
@@ -930,14 +937,18 @@
 
     const visuals = visualClips();
     const lookHtml = visuals.map((clip, index) => {
-      if (!clip.effect || clip.effect === "none") return "";
-      const look = EFFECTS.find((item) => item.id === clip.effect);
-      const selected = state.selected?.kind === "look-seg" && state.selected.id === clip.id;
-      const color = LOOK_COLORS[index % LOOK_COLORS.length];
-      const range = normalizeEffectSettings(clip);
-      const left = visualStart(index) + range.start;
-      const width = Math.max(14, range.duration * PX_PER_SECOND);
-      return `<div class="cut-look-segment${selected ? " selected" : ""}" data-clip-id="${esc(clip.id)}" data-look-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${width}px;--look-color:${color}" title="${esc(look?.label || clip.effect)} · ${Math.round(clamp(clip.effectAmount, 0, 1, 1) * 100)}% strength · drag either edge to resize"><span>${esc(look?.label || clip.effect)}</span><button class="cut-look-handle start" type="button" data-look-handle="start" aria-label="Resize look start"></button><button class="cut-look-handle end" type="button" data-look-handle="end" aria-label="Resize look end"></button></div>`;
+      // One draggable segment per effect/filter instance, each with its own
+      // timing window. Overlapping instances stack in order on the lane.
+      const stack = normalizeEffectStack(clip);
+      const primaryInst = [...stack].reverse().find((e) => e.enabled !== false) || stack[stack.length - 1] || null;
+      return stack.map((inst, instIdx) => {
+        const preset = EFFECTS.find((entry) => entry.id === inst.id);
+        const selected = state.selected?.kind === "look-seg" && state.selected.id === clip.id && (state.selected.effectUid ? state.selected.effectUid === inst.uid : primaryInst?.uid === inst.uid);
+        const color = LOOK_COLORS[(index + instIdx) % LOOK_COLORS.length];
+        const left = visualStart(index) + inst.start;
+        const width = Math.max(14, inst.duration * PX_PER_SECOND);
+        return `<div class="cut-look-segment${selected ? " selected" : ""}${inst.enabled === false ? " disabled" : ""}" data-clip-id="${esc(clip.id)}" data-look-clip-id="${esc(clip.id)}" data-effect-uid="${esc(inst.uid)}" style="left:${left * PX_PER_SECOND}px;width:${width}px;--look-color:${color}" title="${esc(preset?.label || inst.id)} · ${Math.round(clamp(inst.amount, 0, 1, 1) * 100)}% strength · ${inst.start.toFixed(2)}s + ${inst.duration.toFixed(2)}s · drag to move, drag either edge to resize"><span>${esc(preset?.label || inst.id)}</span><button class="cut-look-handle start" type="button" data-effect-handle="start" data-effect-uid="${esc(inst.uid)}" aria-label="Resize effect start"></button><button class="cut-look-handle end" type="button" data-effect-handle="end" data-effect-uid="${esc(inst.uid)}" aria-label="Resize effect end"></button></div>`;
+      }).join("");
     }).join("") + detachedLooks().map((look, index) => {
       const preset = EFFECTS.find((item) => item.id === look.effect);
       const selected = state.selected?.kind === "look" && state.selected.id === look.id;
@@ -952,9 +963,9 @@
       return `<div class="cut-clip${selected ? " selected" : ""}" data-clip-id="${esc(clip.id)}" style="left:${left * PX_PER_SECOND}px;width:${w}px" title="${esc(clip.name)}${clip.reverse ? " · reversed" : ""} · drag to move, drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">${esc(clip.name)}${clip.reverse ? " ↺" : ""}</span><span class="cut-clip-duration">${clip.reverse ? "REV · " : ""}${formatTime(clipDuration(clip))}</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>`;
     }).join("");
     const transitionHtml = visuals.slice(0, -1).map((clip, index) => {
-      const styles = Array.isArray(clip.transition?.styles) && clip.transition.styles.length ? clip.transition.styles : (clip.transition?.style && clip.transition.style !== "cut" ? [clip.transition.style] : []);
-      const style = styles[0] || "cut";
-      if (style === "cut") return "";
+      const styles = normalizeTransitionInstances(clip).filter((t) => t.enabled !== false).map((t) => t.id);
+      const style = styles[0] || "";
+      if (!style) return "";
       const transition = TRANSITIONS.find((item) => item.id === style);
       const join = visualStart(index) + clipDuration(clip);
       const bounds = clipTransitionBounds(clip);
@@ -1053,7 +1064,7 @@
       return `<div class="cut-stack-item${on ? "" : " disabled"}" data-stack-idx="${idx}">
         <div class="cut-stack-head">
           <button class="cut-stack-toggle${on ? " on" : ""}" type="button" data-stack-toggle="${idx}" title="${on ? "Disable" : "Enable"}">${on ? "ON" : "OFF"}</button>
-          <span class="cut-stack-name">${esc(f?.label || entry.id)}</span>
+          <button class="cut-stack-name" type="button" data-stack-select="${idx}" title="Edit this instance">${esc(f?.label || entry.id)}${entry.kind === "filter" ? " · FILTER" : ""} · ${Number(entry.start).toFixed(1)}s/${Number(entry.duration).toFixed(1)}s</button>
           <div class="cut-stack-actions">
             <button class="cut-stack-btn" type="button" data-stack-up="${idx}" ${idx === 0 ? "disabled" : ""} title="Move up">&#8593;</button>
             <button class="cut-stack-btn" type="button" data-stack-down="${idx}" ${idx === effectStack.length - 1 ? "disabled" : ""} title="Move down">&#8595;</button>
@@ -1064,14 +1075,49 @@
         <label class="cut-stack-slider"><input type="range" data-stack-amount="${idx}" min="0" max="100" step="1" value="${pct}" /><output>${pct}%</output></label>
       </div>`;
     }).join("")}</div>` : "";
+    const transInstances = item.kind !== "audio" ? normalizeTransitionInstances(item) : [];
+    const transHtml = transInstances.length ? `<div class="cut-stack-list">${transInstances.map((entry, idx) => {
+      const tr = TRANSITIONS.find((x) => x.id === entry.id);
+      const on = entry.enabled !== false;
+      return `<div class="cut-stack-item${on ? "" : " disabled"}"><div class="cut-stack-head"><button class="cut-stack-toggle${on ? " on" : ""}" type="button" data-trans-toggle="${idx}" title="${on ? "Disable" : "Enable"}">${on ? "ON" : "OFF"}</button><span class="cut-stack-name">${esc(tr?.label || entry.id)}</span><div class="cut-stack-actions"><button class="cut-stack-btn danger" type="button" data-remove-trans-idx="${idx}" title="Remove only this transition">&times;</button></div></div></div>`;
+    }).join("")}</div>` : "";
     const mediaControls = item.kind === "audio" ? `
       <div class="cut-inspector-section"><p class="cut-kicker">TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${reverseControl}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>` : `
       <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET TRANSFORM</button></div>${item.kind === "video" ? reverseControl : ""}</div>
-      <div class="cut-inspector-section"><p class="cut-kicker">EFFECT STACK (${effectStack.length})</p>${stackHtml}<div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
-      <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p>${(Array.isArray(item.transition?.styles) && item.transition.styles.length ? `<div class="cut-stacked-chips">${item.transition.styles.map((id, idx) => { const t = TRANSITIONS.find((x) => x.id === id); return `<button class="cut-stacked-chip" type="button" data-remove-trans-idx="${idx}" title="Click to remove">${esc(t?.label || id)} &times;</button>`; }).join("")}</div>` : "")}<div class="cut-form-row one">${field("TRANSITION", "transitionStyle", catalogOptions(TRANSITIONS, item.transition?.style || "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag the transition or its edges on the timeline.</p></div>
+      <div class="cut-inspector-section"><p class="cut-kicker">EFFECT STACK (${effectStack.length})</p>${stackHtml}<div class="cut-form-row one">${field("ADD EFFECT / FILTER TO STACK", "effect", catalogOptions(EFFECTS, "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
+      <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p>${transHtml}<div class="cut-form-row one">${field("ADD TRANSITION TO THIS JOIN", "transitionStyle", catalogOptions(TRANSITIONS, "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag the transition or its edges on the timeline.</p></div>
       <details class="cut-inspector-section cut-background-details"><summary>CANVAS BACKGROUND</summary>${backgroundControls(background)}<p class="cut-inspector-note">Applies to the whole canvas around contained footage.</p></details>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>`;
+    if (state.selected?.kind === "look-seg" && item.kind !== "audio") {
+      const inst = selectedEffectInstance(item);
+      $("cutInspectorTitle").textContent = "EFFECT INSTANCE";
+      $("cutInspectorKind").textContent = inst ? (inst.kind === "filter" ? "FILTER" : "EFFECT") : "NONE";
+      if (!inst) {
+        $("cutInspectorBody").innerHTML = `<div class="cut-inspector-section"><p class="cut-inspector-note">This clip has no effects or filters yet. Pick one from the EFFECTS or FILTERS panel, or ADD one from the clip inspector.</p></div>`;
+        return;
+      }
+      const preset = EFFECTS.find((e) => e.id === inst.id);
+      const instIdx = effectStack.findIndex((e) => e.uid === inst.uid);
+      const totalDur = Math.max(0.1, clipDuration(item));
+      const on = inst.enabled !== false;
+      $("cutInspectorBody").innerHTML = `
+        <div class="cut-inspector-section"><p class="cut-kicker">${esc(preset?.label || inst.id).toUpperCase()} · INSTANCE ${instIdx + 1} OF ${effectStack.length}</p>
+        <label class="cut-range-row"><span>STRENGTH</span><input type="range" data-effect-instance="amount" min="0" max="100" step="1" value="${Math.round(clamp(inst.amount, 0, 1, 1) * 100)}" /><output data-output="fxInstanceAmount">${Math.round(clamp(inst.amount, 0, 1, 1) * 100)}</output></label>
+        <label class="cut-range-row"><span>START</span><input type="range" data-effect-instance="start" min="0" max="${Math.max(0.1, totalDur - 0.1)}" step="0.1" value="${inst.start}" /><output data-output="fxInstanceStart">${Number(inst.start).toFixed(1)}</output></label>
+        <label class="cut-range-row"><span>LENGTH</span><input type="range" data-effect-instance="duration" min="0.1" max="${Math.max(0.1, totalDur - inst.start)}" step="0.1" value="${inst.duration}" /><output data-output="fxInstanceDuration">${Number(inst.duration).toFixed(1)}</output></label>
+        <div class="cut-form-row">
+          <button class="cut-mini${on ? " accent" : " quiet"}" type="button" data-fxinst-toggle>${on ? "ENABLED" : "DISABLED"}</button>
+          <button class="cut-mini quiet" type="button" data-fxinst-dup>DUPLICATE</button>
+          <button class="cut-mini quiet" type="button" data-fxinst-up ${instIdx === 0 ? "disabled" : ""}>MOVE UP</button>
+          <button class="cut-mini quiet" type="button" data-fxinst-down ${instIdx === effectStack.length - 1 ? "disabled" : ""}>MOVE DOWN</button>
+          <button class="cut-mini quiet" type="button" data-action="select-clip-owner">CLIP SETTINGS</button>
+          <button class="cut-mini cut-no" type="button" data-fxinst-del>DELETE INSTANCE</button>
+        </div>
+        <p class="cut-inspector-note">This instance covers ${inst.start.toFixed(2)}s to ${(inst.start + inst.duration).toFixed(2)}s of the clip. Drag its segment or either edge on the LOOK lane to move and resize it. Clip transform, grade and sound live in CLIP SETTINGS.</p></div>
+        <div class="cut-inspector-section"><p class="cut-kicker">EFFECT STACK (${effectStack.length})</p>${stackHtml}</div>`;
+      return;
+    }
     $("cutInspectorBody").innerHTML = mediaControls;
   }
 
@@ -1131,25 +1177,162 @@
     renderPlayhead();
   }
 
+  // Canonical multi-instance effect stack for a clip. Each entry is an
+  // independent instance with its own uid (never the preset id, so the same
+  // preset can be added twice), amount, enabled flag, clip-relative
+  // start/duration, order and parameters. The normalized list is written
+  // back to clip.effects so uids stay stable across renders and saves.
   function normalizeEffectStack(clip) {
-    if (!clip) return [];
-    if (Array.isArray(clip.effects) && clip.effects.length) {
-      return clip.effects.map((entry) => {
-        if (typeof entry === "string") {
-          return { uid: uid("fx"), id: entry, amount: clamp(clip.effectAmount, 0, 1, 1), enabled: true };
-        }
-        return {
-          uid: entry?.uid || uid("fx"),
-          id: String(entry?.id || "none"),
-          amount: clamp(entry?.amount, 0, 1, 1),
-          enabled: entry?.enabled !== false,
-        };
-      }).filter((e) => e.id && e.id !== "none");
+    if (!clip || clip.kind === "audio") return [];
+    const total = Math.max(0.1, clipDuration(clip));
+    const legacy = normalizeEffectSettings(clip);
+    const seen = new Set();
+    const list = [];
+    const raw = Array.isArray(clip.effects) ? clip.effects : [];
+    for (const entry of raw) {
+      const isStr = typeof entry === "string";
+      const id = String(isStr ? entry : (entry?.id || entry?.filterId || entry?.effectId || ""));
+      if (!id || id === "none" || !EFFECT_IDS.has(id)) continue;
+      let instUid = isStr ? "" : String(entry?.uid || "");
+      if (!instUid || seen.has(instUid)) instUid = uid("fx");
+      seen.add(instUid);
+      const start = clamp(isStr ? undefined : entry?.start, 0, Math.max(0, total - 0.1), legacy.start);
+      const duration = clamp(isStr ? undefined : entry?.duration, 0.1, Math.max(0.1, total - start), legacy.duration);
+      list.push({
+        uid: instUid,
+        id,
+        kind: !isStr && (entry?.kind === "filter" || entry?.filterId) ? "filter" : "effect",
+        amount: clamp(isStr ? clip.effectAmount : entry?.amount, 0, 1, 1),
+        enabled: isStr ? true : entry?.enabled !== false,
+        start,
+        duration,
+        order: list.length,
+        parameters: !isStr && entry?.parameters && typeof entry.parameters === "object" && !Array.isArray(entry.parameters) ? { ...entry.parameters } : {},
+      });
     }
-    if (clip.effect && clip.effect !== "none") {
-      return [{ uid: uid("fx"), id: clip.effect, amount: clamp(clip.effectAmount, 0, 1, 1), enabled: true }];
+    if (!list.length && clip.effect && clip.effect !== "none" && EFFECT_IDS.has(clip.effect)) {
+      list.push({ uid: uid("fx"), id: clip.effect, kind: "effect", amount: clamp(clip.effectAmount, 0, 1, 1), enabled: true, start: legacy.start, duration: legacy.duration, order: 0, parameters: {} });
     }
-    return [];
+    clip.effects = list;
+    return list;
+  }
+
+  function primaryEffectInstance(clip) {
+    const stack = normalizeEffectStack(clip);
+    return [...stack].reverse().find((e) => e.enabled !== false) || stack[stack.length - 1] || null;
+  }
+
+  // clip.effect / effectAmount / effectSettings.start+duration mirror the
+  // primary (last enabled) instance for legacy code paths. The transform
+  // fields inside effectSettings are clip-level and are never reset here.
+  function syncEffectMirror(clip) {
+    if (!clip || clip.kind === "audio") return null;
+    const primary = primaryEffectInstance(clip);
+    clip.effect = primary ? primary.id : "none";
+    if (primary) {
+      clip.effectAmount = primary.amount;
+      clip.effectSettings = { ...normalizeEffectSettings(clip), start: primary.start, duration: primary.duration };
+    }
+    return primary;
+  }
+
+  // Append-only: adding an instance never modifies any existing instance.
+  function addEffectInstance(clip, effectId, kind = "effect") {
+    if (!clip || clip.kind === "audio" || !EFFECT_IDS.has(effectId) || effectId === "none") return null;
+    const stack = normalizeEffectStack(clip);
+    const inst = {
+      uid: uid("fx"), id: effectId, kind: kind === "filter" ? "filter" : "effect",
+      amount: 1, enabled: true, start: 0, duration: Math.max(0.1, clipDuration(clip)),
+      order: stack.length, parameters: {},
+    };
+    stack.push(inst);
+    clip.effects = stack;
+    syncEffectMirror(clip);
+    return inst;
+  }
+
+  function clampEffectInstances(clip) {
+    if (!clip || clip.kind === "audio") return;
+    const total = Math.max(0.1, clipDuration(clip));
+    normalizeEffectStack(clip).forEach((inst, idx) => {
+      inst.start = clamp(inst.start, 0, Math.max(0, total - 0.1), 0);
+      inst.duration = clamp(inst.duration, 0.1, Math.max(0.1, total - inst.start), Math.max(0.1, total - inst.start));
+      inst.order = idx;
+    });
+    syncEffectMirror(clip);
+  }
+
+  function selectedEffectInstance(clip) {
+    const stack = normalizeEffectStack(clip);
+    if (!stack.length) return null;
+    return stack.find((e) => e.uid === state.selected?.effectUid) || primaryEffectInstance(clip);
+  }
+
+  // Canonical transition instances for the join after a clip. Sources in
+  // order: clip.transitions, legacy clip.transition.styles, legacy style.
+  function normalizeTransitionInstances(clip) {
+    if (!clip || clip.kind === "audio") return [];
+    const sharedDuration = clamp(clip.transition?.duration, 0.05, 1.5, 0.45);
+    const seen = new Set();
+    const list = [];
+    const push = (rawId, entry) => {
+      const id = String(rawId || "");
+      if (!id || id === "cut" || !TRANSITION_IDS.has(id)) return;
+      let instUid = String(entry?.uid || "");
+      if (!instUid || seen.has(instUid)) instUid = uid("tr");
+      seen.add(instUid);
+      const duration = clamp(entry?.duration, 0.05, 1.5, sharedDuration);
+      list.push({
+        uid: instUid, id, enabled: entry?.enabled !== false, duration,
+        start: clamp(entry?.start ?? -duration, -duration, -0.05, -duration),
+        order: list.length,
+        parameters: entry?.parameters && typeof entry.parameters === "object" && !Array.isArray(entry.parameters) ? { ...entry.parameters } : {},
+      });
+    };
+    if (Array.isArray(clip.transitions) && clip.transitions.length) {
+      clip.transitions.forEach((entry) => push(typeof entry === "string" ? entry : (entry?.id || entry?.style || entry?.transitionId), typeof entry === "object" && entry ? entry : {}));
+    }
+    if (!list.length && Array.isArray(clip.transition?.styles)) clip.transition.styles.forEach((s) => push(s, {}));
+    if (!list.length) push(clip.transition?.style, {});
+    clip.transitions = list;
+    return list;
+  }
+
+  function syncTransitionMirror(clip) {
+    if (!clip || clip.kind === "audio") return null;
+    const list = normalizeTransitionInstances(clip);
+    const firstEnabled = list.find((t) => t.enabled !== false) || null;
+    const duration = firstEnabled ? firstEnabled.duration : clamp(clip.transition?.duration, 0.05, 1.5, 0.45);
+    clip.transition = {
+      style: firstEnabled ? firstEnabled.id : "cut",
+      styles: list.filter((t) => t.enabled !== false).map((t) => t.id),
+      duration,
+      start: firstEnabled ? firstEnabled.start : -duration,
+    };
+    return firstEnabled;
+  }
+
+  // Append-only: adding a transition touches only this clip's join list.
+  function addTransitionInstance(clip, style) {
+    if (!clip || clip.kind === "audio" || !TRANSITION_IDS.has(style) || style === "cut") return null;
+    const duration = clamp(clip.transition?.duration, 0.05, 1.5, 0.45);
+    const list = normalizeTransitionInstances(clip);
+    list.push({
+      uid: uid("tr"), id: style, enabled: true, duration,
+      start: clamp(clip.transition?.start ?? -duration, -duration, -0.05, -duration),
+      order: list.length, parameters: {},
+    });
+    clip.transitions = list;
+    syncTransitionMirror(clip);
+    return list[list.length - 1];
+  }
+
+  // Duplicated/pasted/split clips must never share instance uids.
+  function reuidClipInstances(clip) {
+    if (!clip || !["video", "image", "audio"].includes(clip.kind)) return;
+    if (clip.kind === "audio") return;
+    normalizeEffectStack(clip).forEach((inst) => { inst.uid = uid("fx"); });
+    normalizeTransitionInstances(clip).forEach((inst) => { inst.uid = uid("tr"); });
   }
 
   const CSS_LOOK_MAP = {
@@ -1227,7 +1410,14 @@
     if (b !== 1) filters.push(`brightness(${b.toFixed(2)})`);
     if (c !== 1) filters.push(`contrast(${c.toFixed(2)})`);
     if (s !== 1) filters.push(`saturate(${s.toFixed(2)})`);
-    const stack = normalizeEffectStack(clip).filter((e) => e.enabled !== false).map((e) => e.id);
+    const visuals = visualClips();
+    const clipIndex = visuals.indexOf(clip);
+    const localTime = clipIndex >= 0 ? state.playhead - visualStart(clipIndex) : -1;
+    const atPlayhead = clipIndex >= 0 && localTime >= 0 && localTime < clipDuration(clip) + 0.001;
+    const stack = normalizeEffectStack(clip)
+      .filter((e) => e.enabled !== false)
+      .filter((e) => !atPlayhead || (localTime >= e.start && localTime < e.start + e.duration))
+      .map((e) => e.id);
     if (previewTestEffect && previewTestEffect !== "none") stack.push(previewTestEffect);
     for (const id of stack) {
       if (CSS_LOOK_MAP[id]) filters.push(CSS_LOOK_MAP[id]);
@@ -1274,8 +1464,8 @@
     }
     const settings = normalizeEffectSettings(item);
     const scale = clamp(settings.scale, 0.25, 3, 1);
-    const bw = Math.max(48, w * Math.min(1.4, scale * 0.8));
-    const bh = Math.max(36, h * Math.min(1.4, scale * 0.8));
+    const bw = Math.max(48, w * scale);
+    const bh = Math.max(36, h * scale);
     const cx = 0.5 + clamp(settings.x, -0.5, 0.5, 0);
     const cy = 0.5 + clamp(settings.y, -0.5, 0.5, 0);
     box.style.left = `${cx * w - bw / 2}px`;
@@ -1402,7 +1592,7 @@
   function makeClip(asset) {
     return {
       id: uid("clip"), assetId: asset.id, path: asset.path, name: asset.name, kind: asset.kind,
-      sourceStart: 0, duration: asset.duration, speed: 1, volume: 1, fit: "contain", effect: "none", effectAmount: 1,
+      sourceStart: 0, duration: asset.duration, speed: 1, volume: 1, fit: "contain", effect: "none", effectAmount: 1, effects: [], transitions: [],
       effectSettings: { ...EFFECT_SETTING_DEFAULTS, duration: Math.max(0.1, num(asset.duration, 5)) },
       brightness: 0, contrast: 1, saturation: 1, fadeIn: 0, fadeOut: 0, muted: false,
       reverse: false, audioEffect: "none", start: 0,
@@ -1486,24 +1676,43 @@
       right.id = uid("clip");
       const used = relative * clamp(item.speed, 0.25, 4, 1);
       const originalDuration = num(item.duration);
-      const look = normalizeEffectSettings(item);
-      const lookEnd = look.start + look.duration;
+      const totalTimeline = clipDuration(item);
+      // Split every effect instance by overlap: each side keeps only the
+      // instances (trimmed to the cut) that actually cover it. The right
+      // half gets fresh uids so no instance uid is ever shared.
+      const leftInstances = [];
+      const rightInstances = [];
+      for (const inst of normalizeEffectStack(item)) {
+        const instEnd = inst.start + inst.duration;
+        if (inst.start < relative) {
+          leftInstances.push({ ...inst, parameters: { ...inst.parameters }, duration: Math.max(0.1, Math.min(instEnd, relative) - inst.start) });
+        }
+        if (instEnd > relative) {
+          const rStart = Math.max(0, inst.start - relative);
+          rightInstances.push({
+            ...inst, uid: uid("fx"), parameters: { ...inst.parameters },
+            start: Number(rStart.toFixed(3)),
+            duration: Math.max(0.1, Math.min(instEnd, totalTimeline) - relative - rStart),
+          });
+        }
+      }
       item.duration = Math.max(0.1, used);
-      item.transition = { style: "cut", duration: 0.45, start: -0.45 };
-      if (look.start >= relative || lookEnd <= relative) item.effect = "none";
-      else item.effectSettings = { ...look, start: look.start, duration: Math.max(0.1, Math.min(relative, lookEnd) - look.start) };
+      // The original outgoing join now belongs after the right half.
+      item.transitions = [];
+      item.transition = { style: "cut", styles: [], duration: 0.45, start: -0.45 };
       right.sourceStart = item.reverse ? num(item.sourceStart) : num(item.sourceStart) + used;
       if (item.reverse) item.sourceStart = num(item.sourceStart) + originalDuration - used;
       right.duration = Math.max(0.1, originalDuration - used);
       item.fadeOut = 0;
       right.fadeIn = 0;
-      const rightLength = clipDuration(right);
-      if (lookEnd <= relative) right.effect = "none";
-      else {
-        const start = Math.max(0, look.start - relative);
-        const duration = Math.min(rightLength, lookEnd - relative) - start;
-        right.effectSettings = { ...look, start, duration: Math.max(0.1, duration) };
-      }
+      item.effects = leftInstances;
+      right.effects = rightInstances;
+      item.effectSettings = normalizeEffectSettings(item);
+      right.effectSettings = normalizeEffectSettings(right);
+      clampEffectInstances(item);
+      clampEffectInstances(right);
+      normalizeTransitionInstances(right).forEach((t) => { t.uid = uid("tr"); });
+      syncTransitionMirror(right);
       state.project.clips.splice(state.project.clips.indexOf(item) + 1, 0, right);
     });
   }
@@ -1518,6 +1727,7 @@
     commit(() => {
       const copy = clone(item);
       copy.id = uid(state.selected.kind === "text" ? "text" : "clip");
+      reuidClipInstances(copy);
       if (state.selected.kind === "text") {
         copy.start = num(item.start) + clipDuration(item);
         state.project.texts.splice(state.project.texts.indexOf(item) + 1, 0, copy);
@@ -1542,10 +1752,18 @@
       if (state.selected.kind === "text") state.project.texts = state.project.texts.filter((t) => t.id !== item.id);
       else if (state.selected.kind === "look") state.project.detachedLooks = state.project.detachedLooks.filter((look) => look.id !== item.id);
       else if (state.selected.kind === "look-seg") {
-        item.effect = "none";
-        item.effects = [];
+        const inst = selectedEffectInstance(item);
+        if (inst) item.effects = normalizeEffectStack(item).filter((e) => e.uid !== inst.uid);
+        syncEffectMirror(item);
       } else if (state.selected.kind === "transition") {
-        item.transition = { style: "cut", styles: [], duration: 0.45, start: -0.45 };
+        // Remove one instance at this join (the first enabled); repeat to clear the rest.
+        const list = normalizeTransitionInstances(item);
+        const at = list.findIndex((t) => t.enabled !== false);
+        if (at >= 0) list.splice(at, 1);
+        else list.shift();
+        list.forEach((t, i) => { t.order = i; });
+        item.transitions = list;
+        syncTransitionMirror(item);
       } else {
         state.project.clips = state.project.clips.filter((c) => c.id !== item.id);
       }
@@ -1553,7 +1771,7 @@
     });
   }
 
-  function applyEffect(effect, clipId = null) {
+  function applyEffect(effect, clipId = null, kind = "effect") {
     if (!EFFECT_IDS.has(effect)) return false;
     let item = clipId ? findItem(clipId, "clip") : selectedItem();
     if (!clipId && state.selected?.kind === "look") {
@@ -1578,16 +1796,13 @@
     const hadPreview = Boolean($("cutPreview")?.src);
     const before = snapshot();
     if (effect === "none") {
-      item.effect = "none";
+      // Explicit "None" preset: deliberate clear-all for this clip only.
       item.effects = [];
+      syncEffectMirror(item);
     } else {
-      const stack = normalizeEffectStack(item);
-      stack.push({ uid: uid("fx"), id: effect, amount: 1, enabled: true });
-      item.effects = stack;
-      item.effect = effect;
-      if (!item.effectSettings || !item.effectSettings.duration) {
-        item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
-      }
+      // Append a new independent instance. Existing instances (including
+      // duplicates of this same preset) are never replaced or modified.
+      addEffectInstance(item, effect, kind);
     }
     pushHistory(before);
     persist();
@@ -1606,12 +1821,21 @@
       const total = clipDuration(clip);
       const start = clamp(num(look.start) - visualStart(index), 0, Math.max(0, total - 0.1), 0);
       const duration = clamp(num(look.duration, 5), 0.1, total - start, total - start);
-      clip.effect = look.effect;
-      clip.effectAmount = look.effectAmount;
-      clip.effectSettings = { ...look.effectSettings, start, duration };
-      clip.brightness = look.brightness;
-      clip.contrast = look.contrast;
-      clip.saturation = look.saturation;
+      // Append the detached look as a new instance instead of replacing
+      // whatever is already stacked on this clip. Its grade only takes
+      // over when the clip is currently neutral, never stomping a grade
+      // the user already set.
+      if (EFFECT_IDS.has(look.effect) && look.effect !== "none") {
+        const stack = normalizeEffectStack(clip);
+        stack.push({ uid: uid("fx"), id: look.effect, kind: "effect", amount: clamp(look.effectAmount, 0, 1, 1), enabled: true, start, duration, order: stack.length, parameters: {} });
+        clip.effects = stack;
+        syncEffectMirror(clip);
+      }
+      if (!num(clip.brightness) && clamp(clip.contrast, 0.5, 2, 1) === 1 && clamp(clip.saturation, 0, 3, 1) === 1) {
+        clip.brightness = look.brightness;
+        clip.contrast = look.contrast;
+        clip.saturation = look.saturation;
+      }
       state.project.detachedLooks = state.project.detachedLooks.filter((item) => item.id !== look.id);
       state.selected = { kind: "clip", id: clip.id };
     });
@@ -1630,11 +1854,12 @@
     commit(() => {
       const duration = clamp(clip.transition?.duration, 0.05, 1.5, 0.45);
       if (style === "cut") {
+        // Explicit Hard Cut at this join only; other joins are untouched.
+        clip.transitions = [];
         clip.transition = { style: "cut", styles: [], duration, start: -duration };
       } else {
-        const prev = Array.isArray(clip.transition?.styles) ? [...clip.transition.styles] : (clip.transition?.style && clip.transition.style !== "cut" ? [clip.transition.style] : []);
-        prev.push(style);
-        clip.transition = { style: prev[0], styles: prev, duration, start: clamp(clip.transition?.start ?? -duration, -duration, -0.05, -duration) };
+        // Append to this join's instance list; other joins keep theirs.
+        addTransitionInstance(clip, style);
       }
     });
     select("clip", clip.id);
@@ -1847,10 +2072,10 @@
     commit(() => {
       if (suggestion.type === "effect") {
         const clip = state.project.clips.find((c) => c.id === suggestion.clipId) || visualClips()[0];
-        if (clip) clip.effect = suggestion.value;
+        if (clip) addEffectInstance(clip, suggestion.value, "effect");
       } else if (suggestion.type === "transition") {
         const clip = state.project.clips.find((c) => c.id === suggestion.clipId) || visualClips()[0];
-        if (clip) clip.transition = { style: suggestion.value, duration: clip.transition?.duration || 0.45 };
+        if (clip) addTransitionInstance(clip, suggestion.value);
       } else if (suggestion.type === "text") {
         state.project.texts.push({
           id: uid("text"), text: suggestion.value.text, start: suggestion.value.start, duration: suggestion.value.duration,
@@ -2022,10 +2247,71 @@
     if (removeTrans) {
       const idx = Number(removeTrans.dataset.removeTransIdx);
       const item = selectedItem();
-      if (item && Array.isArray(item.transition?.styles) && idx >= 0 && idx < item.transition.styles.length) {
+      if (item && item.kind !== "audio") {
         commit(() => {
-          item.transition.styles.splice(idx, 1);
-          item.transition.style = item.transition.styles[0] || "cut";
+          const list = normalizeTransitionInstances(item);
+          if (idx >= 0 && idx < list.length) {
+            list.splice(idx, 1);
+            list.forEach((t, i) => { t.order = i; });
+            item.transitions = list;
+            syncTransitionMirror(item);
+          }
+        });
+      }
+      return;
+    }
+    const transToggle = event.target.closest("[data-trans-toggle]");
+    if (transToggle) {
+      const idx = Number(transToggle.dataset.transToggle);
+      const item = selectedItem();
+      if (item && item.kind !== "audio") {
+        commit(() => {
+          const list = normalizeTransitionInstances(item);
+          if (idx >= 0 && idx < list.length) {
+            list[idx].enabled = list[idx].enabled === false;
+            item.transitions = list;
+            syncTransitionMirror(item);
+          }
+        });
+      }
+      return;
+    }
+    const stackSelect = event.target.closest("[data-stack-select]");
+    if (stackSelect) {
+      const item = selectedItem();
+      if (item && item.kind !== "audio") {
+        const inst = normalizeEffectStack(item)[Number(stackSelect.dataset.stackSelect)];
+        if (inst) {
+          state.selected = { kind: "look-seg", id: item.id, effectUid: inst.uid };
+          renderAll();
+        }
+      }
+      return;
+    }
+    const fxBtn = event.target.closest("[data-fxinst-toggle], [data-fxinst-dup], [data-fxinst-del], [data-fxinst-up], [data-fxinst-down]");
+    if (fxBtn) {
+      const item = selectedItem();
+      if (item && item.kind !== "audio") {
+        const action = fxBtn.hasAttribute("data-fxinst-toggle") ? "toggle" : fxBtn.hasAttribute("data-fxinst-dup") ? "dup" : fxBtn.hasAttribute("data-fxinst-del") ? "del" : fxBtn.hasAttribute("data-fxinst-up") ? "up" : "down";
+        commit(() => {
+          const stack = normalizeEffectStack(item);
+          const idx = stack.findIndex((e) => e.uid === state.selected?.effectUid);
+          if (idx < 0) return;
+          if (action === "toggle") stack[idx].enabled = stack[idx].enabled === false;
+          else if (action === "up" && idx > 0) [stack[idx - 1], stack[idx]] = [stack[idx], stack[idx - 1]];
+          else if (action === "down" && idx < stack.length - 1) [stack[idx + 1], stack[idx]] = [stack[idx], stack[idx + 1]];
+          else if (action === "dup") {
+            const copy = { ...stack[idx], uid: uid("fx"), parameters: { ...stack[idx].parameters } };
+            stack.splice(idx + 1, 0, copy);
+            state.selected.effectUid = copy.uid;
+          } else if (action === "del") {
+            stack.splice(idx, 1);
+            const next = stack[idx] || stack[stack.length - 1] || null;
+            state.selected.effectUid = next ? next.uid : "";
+          }
+          stack.forEach((e, i) => { e.order = i; });
+          item.effects = stack;
+          syncEffectMirror(item);
         });
       }
       return;
@@ -2046,11 +2332,11 @@
           if (stackToggle) stack[idx].enabled = !stack[idx].enabled;
           else if (stackUp && idx > 0) [stack[idx - 1], stack[idx]] = [stack[idx], stack[idx - 1]];
           else if (stackDown && idx < stack.length - 1) [stack[idx + 1], stack[idx]] = [stack[idx], stack[idx + 1]];
-          else if (stackDup) stack.splice(idx + 1, 0, { ...stack[idx], uid: uid("fx") });
+          else if (stackDup) stack.splice(idx + 1, 0, { ...stack[idx], uid: uid("fx"), parameters: { ...stack[idx].parameters } });
           else if (stackDel) stack.splice(idx, 1);
+          stack.forEach((e, i) => { e.order = i; });
           item.effects = stack;
-          const active = stack.filter((e) => e.enabled !== false);
-          item.effect = active[active.length - 1]?.id || stack[stack.length - 1]?.id || "none";
+          syncEffectMirror(item);
           pushHistory(before);
           persist();
           renderAll();
@@ -2108,9 +2394,9 @@
     const textStyle = event.target.closest("[data-text-style]");
     if (textStyle) quickTextStyle(textStyle.dataset.textStyle);
     const effect = event.target.closest("[data-effect]");
-    if (effect) applyEffect(effect.dataset.effect);
+    if (effect) applyEffect(effect.dataset.effect, null, "effect");
     const filter = event.target.closest("[data-filter]");
-    if (filter) applyEffect(filter.dataset.filter);
+    if (filter) applyEffect(filter.dataset.filter, null, "filter");
     const transition = event.target.closest("[data-transition]");
     if (transition) applyTransition(transition.dataset.transition);
     const audioTool = event.target.closest("[data-audio-tool]");
@@ -2120,7 +2406,12 @@
     const look = event.target.closest("[data-look-id]");
     if (look) { select("look", look.dataset.lookId); return; }
     const lookSeg = event.target.closest("[data-look-clip-id]");
-    if (lookSeg) { select("look-seg", lookSeg.dataset.lookClipId); return; }
+    if (lookSeg) {
+      const owner = findItem(lookSeg.dataset.lookClipId, "clip");
+      state.selected = owner ? { kind: "look-seg", id: owner.id, effectUid: lookSeg.dataset.effectUid || "" } : null;
+      renderAll();
+      return;
+    }
     const transMarker = event.target.closest("[data-transition-clip-id]");
     if (transMarker) { select("transition", transMarker.dataset.transitionClipId); return; }
     const clip = event.target.closest("[data-clip-id], [data-text-id], [data-audio-id]");
@@ -2157,6 +2448,10 @@
         }
       });
     }
+    if (action?.dataset.action === "select-clip-owner") {
+      const owner = selectedItem();
+      if (owner) select("clip", owner.id);
+    }
     if (action?.dataset.action === "attach-look") {
       const target = action.closest("#cutInspectorBody").querySelector("[data-look-target]")?.value;
       if (state.selected?.kind === "look") attachLook(state.selected.id, target);
@@ -2167,6 +2462,36 @@
     if (event.target.matches("[data-prop]")) state.editBefore = snapshot();
   });
   $("cutInspectorBody").addEventListener("input", (event) => {
+    const fxInst = event.target.closest("[data-effect-instance]");
+    if (fxInst) {
+      const clip = selectedItem();
+      if (!clip || clip.kind === "audio") return;
+      const inst = selectedEffectInstance(clip);
+      if (!inst) return;
+      if (!state.editBefore) state.editBefore = snapshot();
+      const totalDur = Math.max(0.1, clipDuration(clip));
+      const fieldName = fxInst.dataset.effectInstance;
+      if (fieldName === "amount") inst.amount = clamp(Number(fxInst.value) / 100, 0, 1, 1);
+      else if (fieldName === "start") {
+        const end = inst.start + inst.duration;
+        let start = clamp(Number(fxInst.value), 0, Math.max(0, totalDur - 0.1), 0);
+        let duration = end - start;
+        if (duration < 0.1) { start = clamp(end - 0.1, 0, Math.max(0, totalDur - 0.1), 0); duration = 0.1; }
+        inst.start = Number(start.toFixed(2));
+        inst.duration = Number(duration.toFixed(2));
+      } else if (fieldName === "duration") {
+        inst.duration = clamp(Number(fxInst.value), 0.1, Math.max(0.1, totalDur - inst.start), 0.1);
+      }
+      syncEffectMirror(clip);
+      const out = fxInst.parentElement.querySelector("output");
+      if (out) out.textContent = fieldName === "amount" ? String(Math.round(inst.amount * 100)) : Number(fieldName === "start" ? inst.start : inst.duration).toFixed(1);
+      renderTimeline();
+      renderPlayhead();
+      renderActiveLook();
+      applyLivePreviewStyle();
+      if (!$("cutPreview")?.src) schedulePreview();
+      return;
+    }
     const stackAmount = event.target.closest("[data-stack-amount]");
     if (stackAmount) {
       const item = selectedItem();
@@ -2174,10 +2499,11 @@
       const idx = Number(stackAmount.dataset.stackAmount);
       const stack = normalizeEffectStack(item);
       if (idx >= 0 && idx < stack.length) {
-        if (!inspectorHistorySnapshot) inspectorHistorySnapshot = snapshot();
+        if (!state.editBefore) state.editBefore = snapshot();
         const pct = clamp(Number(stackAmount.value), 0, 100, 100);
         stack[idx].amount = pct / 100;
         item.effects = stack;
+        syncEffectMirror(item);
         const out = stackAmount.parentElement?.querySelector("output");
         if (out) out.textContent = `${Math.round(pct)}%`;
         applyLivePreviewStyle();
@@ -2197,24 +2523,47 @@
       if (prop === "width" || prop === "height") input.value = String(state.project[prop]);
       state.project.ratio = "CUSTOM";
     } else if (prop === "transitionStyle") {
-      const duration = clamp(item.transition?.duration, 0.05, 1.5, 0.45);
-      item.transition = { style: value, duration, start: -duration };
+      // Append-only: picking a transition stacks it on this join. The
+      // select resets to the Hard Cut placeholder, it never replaces.
+      if (value && value !== "cut") addTransitionInstance(item, value);
+      input.value = "cut";
     } else if (prop === "transitionDuration") {
       const bounds = clipTransitionBounds(item);
       const duration = clamp(value, 0.05, bounds.maxDuration || 1.5, 0.05);
+      const start = clamp(item.transition?.start ?? -duration, -duration, -0.05, -duration);
       item.transition = {
         style: item.transition?.style || "cut",
+        styles: Array.isArray(item.transition?.styles) ? item.transition.styles : [],
         duration,
-        start: clamp(item.transition?.start ?? -duration, -duration, -0.05, -duration),
+        start,
       };
+      normalizeTransitionInstances(item).forEach((t) => { t.duration = duration; t.start = start; });
+      syncTransitionMirror(item);
     } else if (prop === "transitionStart") {
       const duration = clipTransitionBounds(item).duration || transitionDuration(item);
-      item.transition = { ...item.transition, duration, start: clamp(value, -duration, -0.05, -duration) };
+      const start = clamp(value, -duration, -0.05, -duration);
+      item.transition = { ...item.transition, duration, start };
+      normalizeTransitionInstances(item).forEach((t) => { t.duration = duration; t.start = start; });
+      syncTransitionMirror(item);
     } else if (prop === "effect") {
-      item.effect = EFFECT_IDS.has(value) ? value : "none";
-      item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
-      if (state.selected.kind === "look") item.duration = clipDuration(item);
-    } else if (prop === "effectAmount") item.effectAmount = clamp(value / 100, 0, 1, 1);
+      if (state.selected.kind === "look") {
+        // A detached look is a single preset by definition.
+        item.effect = EFFECT_IDS.has(value) ? value : "none";
+        item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
+        item.duration = clipDuration(item);
+      } else if (value && value !== "none" && EFFECT_IDS.has(value)) {
+        // Append-only on clips: this select adds to the stack, it must
+        // never replace the instances already there.
+        addEffectInstance(item, value, "effect");
+        input.value = "none";
+      }
+    } else if (prop === "effectAmount") {
+      item.effectAmount = clamp(value / 100, 0, 1, 1);
+      if (state.selected.kind !== "look") {
+        const primary = primaryEffectInstance(item);
+        if (primary) primary.amount = item.effectAmount;
+      }
+    }
     else if (state.selected.kind === "look" && prop === "effectDuration") {
       item.duration = clamp(value, 0.1, 3600, 5);
       item.effectSettings = { ...normalizeEffectSettings(item), duration: item.duration };
@@ -2232,12 +2581,23 @@
       } else if (prop === "effectDuration") patch.duration = clamp(value, 0.1, total - current.start, total - current.start);
       else patch[{ effectScale: "scale", effectX: "x", effectY: "y", effectRotation: "rotation", effectOpacity: "opacity", effectMotion: "motion", effectSpeed: "speed" }[prop]] = value;
       item.effectSettings = normalizeEffectSettings({ ...item, effectSettings: { ...current, ...patch } });
+      if ((prop === "effectStart" || prop === "effectDuration") && state.selected.kind !== "look") {
+        // Legacy timing sliders edit the primary instance (they mirror it).
+        const primary = primaryEffectInstance(item);
+        if (primary) {
+          primary.start = item.effectSettings.start;
+          primary.duration = item.effectSettings.duration;
+        }
+      }
     } else if (prop === "position") { item.position = value; item.y = value === "top" ? 0.18 : value === "middle" ? 0.5 : 0.82; }
     else {
       item[prop] = value;
       if (prop === "duration") item.duration = clamp(value, 0.1, 3600, 5);
       if (prop === "start" && state.selected.kind === "look") item.start = clamp(value, 0, 36000, 0);
-      if (prop === "duration" || prop === "speed") item.effectSettings = normalizeEffectSettings(item);
+      if (prop === "duration" || prop === "speed") {
+        item.effectSettings = normalizeEffectSettings(item);
+        if (state.selected.kind !== "look") clampEffectInstances(item);
+      }
     }
     const output = input.parentElement.parentElement.querySelector(`[data-output="${prop}"]`);
     let displayValue = value;
@@ -2255,7 +2615,7 @@
     if (!liveOnly || !$("cutPreview")?.src) schedulePreview();
   });
   $("cutInspectorBody").addEventListener("change", (event) => {
-    if (event.target.matches("[data-stack-amount]")) { commitInspectorEdit(true); return; }
+    if (event.target.matches("[data-stack-amount]") || event.target.matches("[data-effect-instance]")) { commitInspectorEdit(true); return; }
     if (!event.target.matches("[data-prop]")) return;
     commitInspectorEdit(true);
   });
@@ -2318,7 +2678,7 @@
 
   let rangeDrag = null;
   let rangeKeyboard = null;
-  const rangeEdgeTime = (clip, type, edge) => {
+  const rangeEdgeTime = (clip, type, edge, effectUid = "") => {
     const visuals = visualClips();
     const index = visuals.indexOf(clip);
     if (type === "look") {
@@ -2326,11 +2686,16 @@
       const look = normalizeEffectSettings(clip);
       return visualStart(index) + (edge === "start" ? look.start : look.start + look.duration);
     }
+    if (type === "effect") {
+      const inst = normalizeEffectStack(clip).find((e) => e.uid === effectUid) || primaryEffectInstance(clip);
+      if (!inst || index < 0) return index >= 0 ? visualStart(index) : 0;
+      return visualStart(index) + (edge === "start" ? inst.start : inst.start + inst.duration);
+    }
     const join = visualStart(index) + clipDuration(clip);
     const bounds = clipTransitionBounds(clip);
     return join + bounds.start + (edge === "end" ? bounds.duration : 0);
   };
-  const resizeRangeAt = (clip, type, edge, target) => {
+  const resizeRangeAt = (clip, type, edge, target, effectUid = "") => {
     const visuals = visualClips();
     const index = visuals.indexOf(clip);
     if (type === "look") {
@@ -2360,6 +2725,25 @@
       }
       return;
     }
+    if (type === "effect") {
+      // Resize one instance's own window; only the primary instance also
+      // updates the legacy mirror timing.
+      const inst = normalizeEffectStack(clip).find((e) => e.uid === effectUid) || primaryEffectInstance(clip);
+      if (!inst || index < 0) return;
+      const total = clipDuration(clip);
+      const local = target - visualStart(index);
+      if (edge === "start") {
+        const end = inst.start + inst.duration;
+        const start = clamp(local, 0, end - 0.1, 0);
+        inst.start = Number(start.toFixed(2));
+        inst.duration = Number(Math.max(0.1, end - inst.start).toFixed(2));
+      } else {
+        const end = clamp(local, inst.start + 0.1, total, total);
+        inst.duration = Number(Math.max(0.1, end - inst.start).toFixed(2));
+      }
+      syncEffectMirror(clip);
+      return;
+    }
     if (index < 0 || index >= visuals.length - 1) return;
     const join = visualStart(index) + clipDuration(clip);
     const bounds = clipTransitionBounds(clip);
@@ -2372,6 +2756,8 @@
       const end = clamp(target, start + 0.05, start + bounds.maxDuration, start + bounds.maxDuration);
       clip.transition = { ...clip.transition, start: bounds.start, duration: end - join - bounds.start };
     }
+    normalizeTransitionInstances(clip).forEach((t) => { t.duration = clip.transition.duration; t.start = clip.transition.start; });
+    syncTransitionMirror(clip);
   };
   const refreshRangeEditor = () => {
     renderTimeline();
@@ -2426,10 +2812,11 @@
       renderInspector();
       return;
     }
-    const handle = event.target.closest("[data-look-handle], [data-transition-handle]");
+    const handle = event.target.closest("[data-effect-handle], [data-look-handle], [data-transition-handle]");
     if (!handle) return;
-    const type = handle.dataset.lookHandle ? "look" : "transition";
-    const edge = handle.dataset.lookHandle || handle.dataset.transitionHandle;
+    const type = handle.dataset.effectHandle ? "effect" : handle.dataset.lookHandle ? "look" : "transition";
+    const edge = handle.dataset.effectHandle || handle.dataset.lookHandle || handle.dataset.transitionHandle;
+    const effectUid = handle.dataset.effectUid || handle.closest("[data-effect-uid]")?.dataset.effectUid || "";
     const lookId = handle.closest("[data-look-id]")?.dataset.lookId || "";
     const clipId = handle.closest("[data-clip-id]")?.dataset.clipId || "";
     const item = lookId ? findItem(lookId, "look") : findItem(clipId, "clip");
@@ -2438,8 +2825,8 @@
     event.preventDefault();
     event.stopPropagation();
     if (!state.editBefore) state.editBefore = snapshot();
-    rangeDrag = { clipId: lookId ? "" : item.id, lookId, kind, type, edge, pointerId: event.pointerId, origin: rangeEdgeTime(item, type, edge), startX: event.clientX };
-    state.selected = { kind, id: item.id };
+    rangeDrag = { clipId: lookId ? "" : item.id, lookId, effectUid, kind, type, edge, pointerId: event.pointerId, origin: rangeEdgeTime(item, type, edge, effectUid), startX: event.clientX };
+    state.selected = type === "effect" ? { kind: "look-seg", id: item.id, effectUid } : { kind, id: item.id };
     document.body.classList.add("cut-range-dragging");
     $("cutTimelineInner").setPointerCapture(event.pointerId);
     refreshRangeEditor();
@@ -2474,6 +2861,7 @@
           item.duration = Number(nextDur.toFixed(2));
         }
         item.effectSettings = normalizeEffectSettings(item);
+        clampEffectInstances(item);
       }
       renderTimeline();
       renderInspector();
@@ -2483,7 +2871,7 @@
     }
     const item = rangeDrag.lookId ? findItem(rangeDrag.lookId, "look") : findItem(rangeDrag.clipId, "clip");
     if (!item) return;
-    resizeRangeAt(item, rangeDrag.type, rangeDrag.edge, rangeDrag.origin + (event.clientX - rangeDrag.startX) / PX_PER_SECOND);
+    resizeRangeAt(item, rangeDrag.type, rangeDrag.edge, rangeDrag.origin + (event.clientX - rangeDrag.startX) / PX_PER_SECOND, rangeDrag.effectUid || "");
     refreshRangeEditor();
   });
   $("cutTimelineInner").addEventListener("pointerup", (event) => finishRangeDrag(event));
@@ -2492,22 +2880,23 @@
   window.addEventListener("pointerup", (event) => finishRangeDrag(event));
   window.addEventListener("pointercancel", (event) => finishRangeDrag(event, true));
   $("cutTimelineInner").addEventListener("keydown", (event) => {
-    const handle = event.target.closest("[data-look-handle], [data-transition-handle]");
+    const handle = event.target.closest("[data-effect-handle], [data-look-handle], [data-transition-handle]");
     if (!handle || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     event.preventDefault();
     event.stopPropagation();
-    const type = handle.dataset.lookHandle ? "look" : "transition";
-    const edge = handle.dataset.lookHandle || handle.dataset.transitionHandle;
+    const type = handle.dataset.effectHandle ? "effect" : handle.dataset.lookHandle ? "look" : "transition";
+    const edge = handle.dataset.effectHandle || handle.dataset.lookHandle || handle.dataset.transitionHandle;
+    const effectUid = handle.dataset.effectUid || handle.closest("[data-effect-uid]")?.dataset.effectUid || "";
     const lookId = handle.closest("[data-look-id]")?.dataset.lookId || "";
     const clipId = handle.closest("[data-clip-id]")?.dataset.clipId || "";
     const item = lookId ? findItem(lookId, "look") : findItem(clipId, "clip");
     const kind = lookId ? "look" : "clip";
     if (!item) return;
     if (!state.editBefore) state.editBefore = snapshot();
-    state.selected = { kind, id: item.id };
+    state.selected = type === "effect" ? { kind: "look-seg", id: item.id, effectUid } : { kind, id: item.id };
     rangeKeyboard = { clipId: lookId ? "" : item.id, lookId, type, edge };
     const step = (event.shiftKey ? 0.5 : 0.1) * (event.key === "ArrowLeft" ? -1 : 1);
-    resizeRangeAt(item, type, edge, rangeEdgeTime(item, type, edge) + step);
+    resizeRangeAt(item, type, edge, rangeEdgeTime(item, type, edge, effectUid) + step, effectUid);
     refreshRangeEditor();
     const selector = lookId ? `[data-look-id="${CSS.escape(item.id)}"]` : `[data-clip-id="${CSS.escape(item.id)}"]`;
     $(type === "look" ? "cutLookTrack" : "cutVideoTrack").querySelector(`${selector} [data-${type}-handle="${edge}"]`)?.focus();
@@ -2520,6 +2909,7 @@
 
   let draggedClip = "";
   let draggedEffect = "";
+  let draggedEffectKind = "effect";
   let draggedTransition = "";
   const previewShell = document.querySelector(".cut-preview-shell");
   const clearDropFeedback = () => {
@@ -2539,12 +2929,12 @@
   const dropEffectOnPreview = (effect) => {
     const selected = selectedItem();
     if (state.selected?.kind === "look") { applyEffect(effect); return; }
-    const clip = selected && state.selected?.kind === "clip" && selected.kind !== "audio" ? selected : visualAt(state.playhead) || visualClips()[0];
+    const clip = selected && selected.kind !== "audio" && ["clip", "look-seg", "transition"].includes(state.selected?.kind) ? selected : visualAt(state.playhead) || visualClips()[0];
     if (!clip) {
       $("cutAnalysisText").textContent = "Add a video or image clip, then drop an effect on the preview.";
       return;
     }
-    applyEffect(effect, clip.id);
+    applyEffect(effect, clip.id, draggedEffectKind);
   };
   const dropTransitionOnPreview = (style) => {
     const visuals = visualClips();
@@ -2564,12 +2954,14 @@
     if (!card) return;
     draggedClip = "";
     draggedEffect = "";
+    draggedEffectKind = "effect";
     draggedTransition = "";
     if (card.dataset.transition) {
       draggedTransition = card.dataset.transition;
       event.dataTransfer.setData(TRANSITION_DRAG_TYPE, draggedTransition);
     } else {
       draggedEffect = card.dataset.effect || card.dataset.filter;
+      draggedEffectKind = card.dataset.filter ? "filter" : "effect";
       event.dataTransfer.setData(EFFECT_DRAG_TYPE, draggedEffect);
     }
     const payload = draggedTransition || draggedEffect;
@@ -2653,7 +3045,7 @@
           if (targetId) applyTransition(transition, targetId);
           else dropTransitionOnPreview(transition);
         } else if (effect) {
-          if (targetId) applyEffect(effect, targetId);
+          if (targetId) applyEffect(effect, targetId, draggedEffectKind);
           else dropEffectOnPreview(effect);
         }
         draggedEffect = "";
@@ -2697,6 +3089,10 @@
   $("cutPreview").addEventListener("play", syncPlayheadTicker);
   $("cutPreview").addEventListener("pause", syncPlayheadTicker);
   $("cutPreview").addEventListener("ended", syncPlayheadTicker);
+  $("cutPreview").addEventListener("pointerdown", () => {
+    const current = visualAt(state.playhead);
+    if (current && state.selected?.id !== current.id) select("clip", current.id);
+  });
   $("cutPreview").addEventListener("click", togglePlay);
   $("cutSeek").addEventListener("input", (event) => seekTo(Number(event.target.value)));
   document.querySelectorAll("[data-playback]").forEach((button) => button.addEventListener("click", togglePlay));
@@ -2706,6 +3102,10 @@
     const look = state.lookId ? findItem(state.lookId, "look") : findItem(state.lookClipId, "clip");
     if (!look) return;
     look.effectAmount = clamp(Number(event.target.value) / 100, 0, 1, 1);
+    if (!state.lookId) {
+      const inst = selectedEffectInstance(look) || primaryEffectInstance(look);
+      if (inst) inst.amount = look.effectAmount;
+    }
     renderTimeline();
     renderActiveLook();
     schedulePreview();
@@ -2720,7 +3120,16 @@
     }
     const clip = findItem(state.lookClipId, "clip");
     if (!clip) return;
-    commit(() => { clip.effect = "none"; });
+    commit(() => {
+      const stack = normalizeEffectStack(clip);
+      const target = selectedEffectInstance(clip) || primaryEffectInstance(clip);
+      if (target) {
+        const idx = stack.indexOf(target);
+        if (idx >= 0) stack.splice(idx, 1);
+        clip.effects = stack;
+      }
+      syncEffectMirror(clip);
+    });
   });
   $("cutPlayhead").addEventListener("keydown", (event) => {
     const step = event.shiftKey ? 5 : 1;
@@ -2914,6 +3323,9 @@
     const before = snapshot();
     const startX = event.clientX;
     const startY = event.clientY;
+    const boxEl = $("cutTransformBox");
+    const originBoxW = boxEl?.clientWidth || video.clientWidth;
+    const originBoxH = boxEl?.clientHeight || video.clientHeight;
     if (state.selected.kind === "text") {
       canvasDrag = {
         kind: "text",
@@ -2924,6 +3336,8 @@
         originX: clamp(item.x ?? 0.5, 0.05, 0.95, 0.5),
         originY: clamp(item.y ?? 0.5, 0.05, 0.95, 0.5),
         originSize: clamp(item.size, 12, 160, 42),
+        originBoxW,
+        originBoxH,
       };
     } else {
       const settings = normalizeEffectSettings(item);
@@ -2936,6 +3350,8 @@
         originX: clamp(settings.x, -0.5, 0.5, 0),
         originY: clamp(settings.y, -0.5, 0.5, 0),
         originScale: clamp(settings.scale, 0.25, 3, 1),
+        originBoxW,
+        originBoxH,
       };
     }
     $("cutTransformBox").setPointerCapture(event.pointerId);
@@ -2948,15 +3364,53 @@
     const dx = (event.clientX - canvasDrag.startX) / video.clientWidth;
     const dy = (event.clientY - canvasDrag.startY) / video.clientHeight;
     if (canvasDrag.handle) {
-      const signX = canvasDrag.handle.includes("w") ? -1 : 1;
-      const signY = canvasDrag.handle.includes("n") ? -1 : 1;
-      const delta = (dx * signX + dy * signY) * 0.5;
+      // Anchored resize: side handles move one axis only, the bottom
+      // handle moves the vertical axis, corners move both. The edge
+      // opposite the dragged handle stays fixed.
+      const h = canvasDrag.handle;
+      const east = h.includes("e");
+      const west = h.includes("w");
+      const north = h.includes("n");
+      const south = h.includes("s");
+      const vw = video.clientWidth;
+      const vh = video.clientHeight;
+      const dxPx = event.clientX - canvasDrag.startX;
+      const dyPx = event.clientY - canvasDrag.startY;
+      const bw0 = canvasDrag.originBoxW || vw * canvasDrag.originScale;
+      const bh0 = canvasDrag.originBoxH || vh * canvasDrag.originScale;
       if (canvasDrag.kind === "text") {
+        const parts = [];
+        if (east) parts.push(dx);
+        if (west) parts.push(-dx);
+        if (south) parts.push(dy);
+        if (north) parts.push(-dy);
+        const delta = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
         item.size = Math.round(clamp(canvasDrag.originSize * (1 + delta * 1.4), 12, 160, 42));
       } else {
+        const candidates = [];
+        if (east) candidates.push((bw0 + dxPx) / vw);
+        if (west) candidates.push((bw0 - dxPx) / vw);
+        if (south) candidates.push((bh0 + dyPx) / vh);
+        if (north) candidates.push((bh0 - dyPx) / vh);
+        const scale = candidates.length
+          ? clamp(candidates.reduce((a, b) => a + b, 0) / candidates.length, 0.25, 3, canvasDrag.originScale)
+          : canvasDrag.originScale;
+        const cx0 = (0.5 + canvasDrag.originX) * vw;
+        const cy0 = (0.5 + canvasDrag.originY) * vh;
+        let nextX = canvasDrag.originX;
+        let nextY = canvasDrag.originY;
+        if (east) nextX = (cx0 - bw0 / 2 + (scale * vw) / 2) / vw - 0.5;
+        if (west) nextX = (cx0 + bw0 / 2 - (scale * vw) / 2) / vw - 0.5;
+        if (south) nextY = (cy0 - bh0 / 2 + (scale * vh) / 2) / vh - 0.5;
+        if (north) nextY = (cy0 + bh0 / 2 - (scale * vh) / 2) / vh - 0.5;
         item.effectSettings = normalizeEffectSettings({
           ...item,
-          effectSettings: { ...normalizeEffectSettings(item), scale: Number(clamp(canvasDrag.originScale + delta * 1.8, 0.25, 3, 1).toFixed(2)) },
+          effectSettings: {
+            ...normalizeEffectSettings(item),
+            scale: Number(scale.toFixed(3)),
+            x: Number(clamp(nextX, -0.5, 0.5, 0).toFixed(3)),
+            y: Number(clamp(nextY, -0.5, 0.5, 0).toFixed(3)),
+          },
         });
       }
     } else if (canvasDrag.kind === "text") {
@@ -3017,6 +3471,7 @@
     if (!cutClipboard?.data) return;
     const copy = clone(cutClipboard.data);
     copy.id = uid(cutClipboard.kind === "text" ? "text" : "clip");
+    reuidClipInstances(copy);
     if (cutClipboard.kind === "text" || copy.kind === "audio") copy.start = Number(state.playhead.toFixed(2));
     commit(() => {
       if (cutClipboard.kind === "text") state.project.texts.push(copy);
@@ -3056,7 +3511,7 @@
     const isSeg = kind === "look-seg" || kind === "transition";
     const isVisual = !isText && !isSeg && item.kind !== "audio";
     menu.innerHTML = isSeg ? `
-      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>${kind === "transition" ? "Delete Transition" : "Delete Effect Stack"}</span><kbd>Del</kbd></button>
+      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>${kind === "transition" ? "Delete Transition" : "Delete Effect Instance"}</span><kbd>Del</kbd></button>
     ` : `
       <button class="cut-context-item" type="button" data-ctx="split"><span>Split at Playhead</span><kbd>Ctrl+B</kbd></button>
       <button class="cut-context-item" type="button" data-ctx="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
@@ -3161,7 +3616,7 @@
     }
   };
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || event.target.closest("[data-clip-handle], [data-look-handle], [data-transition-handle]")) return;
+    if (event.button !== 0 || event.target.closest("[data-clip-handle], [data-effect-handle], [data-look-handle], [data-transition-handle]")) return;
     const lookSeg = event.target.closest(".cut-look-segment");
     const transMarker = event.target.closest(".cut-transition-marker");
     const clipEl = event.target.closest(".cut-clip");
@@ -3173,8 +3628,11 @@
       const clipId = lookSeg.dataset.clipId || "";
       const item = lookId ? findItem(lookId, "look") : findItem(clipId, "clip");
       if (!item) return;
-      const originStart = lookId ? num(item.start) : normalizeEffectSettings(item).start;
-      moveDrag = { type: lookId ? "detached-look" : "look", id: item.id, pointerId: event.pointerId, startX: event.clientX, originStart, before, moved: false };
+      const effectUid = lookSeg.dataset.effectUid || "";
+      const inst = !lookId && effectUid ? normalizeEffectStack(item).find((e) => e.uid === effectUid) : null;
+      const originStart = lookId ? num(item.start) : inst ? inst.start : normalizeEffectSettings(item).start;
+      moveDrag = { type: lookId ? "detached-look" : inst ? "effect" : "look", id: item.id, effectUid, pointerId: event.pointerId, startX: event.clientX, originStart, before, moved: false };
+      if (!lookId && (effectUid || inst)) state.selected = { kind: "look-seg", id: item.id, effectUid: inst ? inst.uid : effectUid };
     } else if (transMarker) {
       const clipId = transMarker.dataset.clipId || "";
       const item = findItem(clipId, "clip");
@@ -3201,17 +3659,30 @@
       const item = findItem(moveDrag.id, "look");
       if (!item) return;
       item.start = Number(Math.max(0, moveDrag.originStart + deltaSec).toFixed(2));
+    } else if (moveDrag.type === "effect") {
+      const item = findItem(moveDrag.id, "clip");
+      if (!item) return;
+      const inst = normalizeEffectStack(item).find((e) => e.uid === moveDrag.effectUid) || primaryEffectInstance(item);
+      if (!inst) return;
+      const maxStart = Math.max(0, clipDuration(item) - inst.duration);
+      inst.start = Number(clamp(moveDrag.originStart + deltaSec, 0, maxStart, 0).toFixed(2));
+      syncEffectMirror(item);
     } else if (moveDrag.type === "look") {
       const item = findItem(moveDrag.id, "clip");
       if (!item) return;
       const s = normalizeEffectSettings(item);
       const maxStart = Math.max(0, clipDuration(item) - s.duration);
       item.effectSettings = { ...s, start: Number(clamp(moveDrag.originStart + deltaSec, 0, maxStart, 0).toFixed(2)) };
+      const primary = primaryEffectInstance(item);
+      if (primary) primary.start = item.effectSettings.start;
+      syncEffectMirror(item);
     } else if (moveDrag.type === "transition") {
       const item = findItem(moveDrag.id, "clip");
       if (!item) return;
       const td = clamp(item.transition?.duration, 0.05, 1.5, 0.45);
       item.transition = { ...item.transition, start: Number(clamp(moveDrag.originStart + deltaSec, -td, -0.05, -td).toFixed(2)) };
+      normalizeTransitionInstances(item).forEach((t) => { t.start = item.transition.start; });
+      syncTransitionMirror(item);
     } else if (moveDrag.type === "text" || moveDrag.type === "audio") {
       const item = findItem(moveDrag.id, moveDrag.kind);
       if (!item) return;
