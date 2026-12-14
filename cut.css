@@ -45,7 +45,8 @@ body.cut-scrubbing { cursor: grabbing; user-select: none; }
 .cut-mini { min-height: 27px; padding: 0 10px; font-size: 9px; }
 .cut-btn:focus-visible, .cut-mini:focus-visible, .cut-tool:focus-visible, .cut-preset:focus-visible, .cut-format:focus-visible, .cut-reaction-btn:focus-visible, .cut-playback-btn:focus-visible, .cut-resizer:focus-visible, .cut-playhead:focus-visible { outline: 2px solid var(--cut-cyan); outline-offset: 2px; }
 .cut-workspace { --cut-library-width: 218px; --cut-inspector-width: 262px; display: grid; grid-template-columns: var(--cut-library-width) 7px minmax(320px, 1fr) 7px var(--cut-inspector-width); min-height: 0; }
-.cut-resizer { position: relative; min-width: 0; background: var(--cut-line-soft); cursor: col-resize; touch-action: none; user-select: none; }
+.cut-resizer { position: relative; z-index: 5; min-width: 0; background: var(--cut-line-soft); cursor: col-resize; touch-action: none; user-select: none; }
+.cut-resizer::before { content: ""; position: absolute; inset: 0 -7px; }
 .cut-resizer::after { content: ""; position: absolute; inset: 0 2px; background: transparent; transition: background .15s, box-shadow .15s; }
 .cut-resizer:hover::after, .cut-resizer.dragging::after, .cut-resizer:focus-visible::after { background: var(--cut-mint); box-shadow: 0 0 12px rgba(112,245,193,.3); }
 .cut-library { min-width: 0; min-height: 0; background: var(--cut-panel); display: flex; flex-direction: column; }

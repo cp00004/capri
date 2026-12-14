@@ -2283,25 +2283,35 @@
       resizer.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || getComputedStyle(resizer).display === "none") return;
         event.preventDefault();
-        resizing = { kind: resizer.dataset.resize, x: event.clientX, width: panelLayout[resizer.dataset.resize] };
-        resizer.setPointerCapture(event.pointerId);
+        const kind = resizer.dataset.resize;
+        resizing = { kind, x: event.clientX, width: panelLayout[kind] };
         resizer.classList.add("dragging");
+        // Track on document (not only the handle) so the drag follows the
+        // pointer even if the handle moves under it mid-drag — the panel
+        // must never feel like the divider "goes into" the panel.
+        const move = (moveEvent) => {
+          if (!resizing || moveEvent.pointerId !== event.pointerId) return;
+          const delta = kind === "library" ? moveEvent.clientX - resizing.x : resizing.x - moveEvent.clientX;
+          panelLayout[kind] = resizing.width + delta;
+          applyPanelLayout();
+        };
+        const finish = () => {
+          document.removeEventListener("pointermove", move);
+          document.removeEventListener("pointerup", finish);
+          document.removeEventListener("pointercancel", finish);
+          resizing = null;
+          resizer.classList.remove("dragging");
+          savePanelLayout();
+        };
+        document.addEventListener("pointermove", move);
+        document.addEventListener("pointerup", finish);
+        document.addEventListener("pointercancel", finish);
       });
-      resizer.addEventListener("pointermove", (event) => {
-        if (!resizing || resizing.kind !== resizer.dataset.resize) return;
-        const delta = resizing.kind === "library" ? event.clientX - resizing.x : resizing.x - event.clientX;
-        panelLayout[resizing.kind] = resizing.width + delta;
+      resizer.addEventListener("dblclick", () => {
+        panelLayout[resizer.dataset.resize] = defaultPanelWidths()[resizer.dataset.resize];
         applyPanelLayout();
-      });
-      const finish = (event) => {
-        if (!resizing || resizing.kind !== resizer.dataset.resize) return;
-        resizing = null;
-        resizer.classList.remove("dragging");
-        try { resizer.releasePointerCapture(event.pointerId); } catch { /* already released */ }
         savePanelLayout();
-      };
-      resizer.addEventListener("pointerup", finish);
-      resizer.addEventListener("pointercancel", finish);
+      });
       resizer.addEventListener("keydown", (event) => {
         if (!["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
         event.preventDefault();
@@ -2787,8 +2797,43 @@
     if (resume && scrubResume && $("cutPreview").src) $("cutPreview").play().catch(() => {});
     scrubResume = false;
   };
+  // Clicking the playhead itself starts a scrub; also select whatever
+  // object sits under the playhead so segments near it stay clickable
+  // (the playhead paints above them and would otherwise swallow the hit).
+  function selectObjectUnderPoint(x, y) {
+    const ph = $("cutPlayhead");
+    const prev = ph ? ph.style.pointerEvents : "";
+    if (ph) ph.style.pointerEvents = "none";
+    const el = document.elementFromPoint(x, y);
+    if (ph) ph.style.pointerEvents = prev;
+    if (!el || !el.closest) return;
+    const seg = el.closest(".cut-look-segment");
+    if (seg) {
+      const lookId = seg.dataset.lookId || "";
+      if (lookId) { if (findItem(lookId, "look")) state.selected = { kind: "look", id: lookId }; }
+      else {
+        const clip = findItem(seg.dataset.clipId || "", "clip");
+        if (clip) {
+          const segUid = seg.dataset.effectUid || "";
+          const inst = segUid ? normalizeEffectStack(clip).find((e) => e.uid === segUid) : null;
+          const prim = inst || primaryEffectInstance(clip);
+          state.selected = { kind: "look-seg", id: clip.id, effectUid: prim ? prim.uid : segUid };
+        }
+      }
+      renderTimeline(); renderInspector(); return;
+    }
+    const marker = el.closest(".cut-transition-marker");
+    if (marker?.dataset.clipId && findItem(marker.dataset.clipId, "clip")) { state.selected = { kind: "transition", id: marker.dataset.clipId }; renderTimeline(); renderInspector(); return; }
+    const clipEl = el.closest(".cut-clip");
+    if (clipEl) {
+      const kind = clipEl.dataset.textId ? "text" : "clip";
+      const id = clipEl.dataset.textId || clipEl.dataset.clipId || clipEl.dataset.audioId || "";
+      if (id && findItem(id, kind)) { state.selected = { kind, id }; renderTimeline(); renderInspector(); }
+    }
+  }
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || event.target.closest(".cut-clip, .cut-look-segment, .cut-transition-marker, .cut-clip-handle")) return;
+    if (event.target.closest(".cut-playhead")) selectObjectUnderPoint(event.clientX, event.clientY);
     event.preventDefault();
     timelineScrubbing = true;
     scrubPointerId = event.pointerId;
@@ -3398,7 +3443,7 @@
       return;
     }
     if (!$("cutProjectMenu").classList.contains("hidden") || !$("cutExportSheet").classList.contains("hidden")) return;
-    const typing = event.target.matches("input, textarea, select, [contenteditable]");
+    const typing = event.target.matches("input:not([type=\"range\"]):not([type=\"button\"]):not([type=\"checkbox\"]), textarea, select, [contenteditable]");
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
       if (typing && !state.editBefore) return;
       event.preventDefault();
@@ -3675,7 +3720,7 @@
 
   function copySelected() {
     const item = selectedItem();
-    if (!item || state.selected?.kind === "look") return;
+    if (!item) return;
     cutClipboard = { kind: state.selected.kind, data: clone(item) };
     $("cutTimelineStatus").textContent = "COPIED TO CLIPBOARD";
   }
@@ -3683,14 +3728,106 @@
   function pasteClipboard() {
     if (!cutClipboard?.data) return;
     const copy = clone(cutClipboard.data);
-    copy.id = uid(cutClipboard.kind === "text" ? "text" : "clip");
-    reuidClipInstances(copy);
-    if (cutClipboard.kind === "text" || copy.kind === "audio") copy.start = Number(state.playhead.toFixed(2));
+    copy.id = uid(cutClipboard.kind === "text" ? "text" : cutClipboard.kind === "look" ? "look" : "clip");
+    if (cutClipboard.kind !== "look") reuidClipInstances(copy);
+    if (cutClipboard.kind === "text" || cutClipboard.kind === "look" || copy.kind === "audio") copy.start = Number(state.playhead.toFixed(2));
     commit(() => {
       if (cutClipboard.kind === "text") state.project.texts.push(copy);
+      else if (cutClipboard.kind === "look") state.project.detachedLooks.push(copy);
       else state.project.clips.push(copy);
     });
     select(cutClipboard.kind, copy.id);
+  }
+
+  // Instance clipboards for the segment/transition context menus: copying
+  // an effect instance copies only that instance (uid, timing, amount,
+  // parameters) — never the whole clip and never any other instance.
+  let fxClipboard = null;
+  let trClipboard = null;
+  let pendingPreset = null;
+
+  function copyEffectInstance() {
+    const clip = selectedItem();
+    if (!clip || clip.kind === "audio" || state.selected?.kind !== "look-seg") return;
+    const inst = selectedEffectInstance(clip);
+    if (!inst) return;
+    fxClipboard = clone(inst);
+    $("cutTimelineStatus").textContent = "EFFECT INSTANCE COPIED";
+  }
+  function duplicateEffectInstance() {
+    const clip = selectedItem();
+    if (!clip || clip.kind === "audio" || state.selected?.kind !== "look-seg") return;
+    const inst = selectedEffectInstance(clip);
+    if (!inst) return;
+    commit(() => {
+      const stack = normalizeEffectStack(clip);
+      const idx = Math.max(0, stack.findIndex((e) => e.uid === inst.uid));
+      const copy = clone(stack[idx]);
+      copy.uid = uid("fx");
+      stack.splice(idx + 1, 0, copy);
+      stack.forEach((e, i) => { e.order = i; });
+      clip.effects = stack;
+      syncEffectMirror(clip);
+      state.selected = { kind: "look-seg", id: clip.id, effectUid: copy.uid };
+    });
+  }
+  function pasteEffectInstance() {
+    const clip = selectedItem();
+    if (!clip || clip.kind === "audio" || !fxClipboard) return;
+    commit(() => {
+      const inst = clone(fxClipboard);
+      inst.uid = uid("fx");
+      const dur = clipDuration(clip);
+      inst.duration = clamp(inst.duration, 0.1, Math.max(0.1, dur), 0.5);
+      inst.start = clamp(inst.start, 0, Math.max(0, dur - inst.duration), 0);
+      const stack = normalizeEffectStack(clip);
+      stack.push(inst);
+      stack.forEach((e, i) => { e.order = i; });
+      clip.effects = stack;
+      syncEffectMirror(clip);
+      state.selected = { kind: "look-seg", id: clip.id, effectUid: inst.uid };
+    });
+  }
+  function copyTransitionInstance() {
+    const clip = selectedItem();
+    if (!clip || clip.kind === "audio") return;
+    const list = normalizeTransitionInstances(clip);
+    const inst = list.find((t) => t.enabled !== false) || list[0];
+    if (!inst) return;
+    trClipboard = clone(inst);
+    $("cutTimelineStatus").textContent = "TRANSITION COPIED";
+  }
+  function duplicateTransitionInstance() {
+    const clip = selectedItem();
+    if (!clip || clip.kind === "audio") return;
+    const list = normalizeTransitionInstances(clip);
+    const inst = list.find((t) => t.enabled !== false) || list[0];
+    if (!inst) return;
+    commit(() => {
+      const copy = clone(inst);
+      copy.uid = uid("tr");
+      list.push(copy);
+      list.forEach((t, i) => { t.order = i; });
+      clip.transitions = list;
+      syncTransitionMirror(clip);
+      state.selected = { kind: "transition", id: clip.id };
+    });
+  }
+  function pasteTransitionInstance() {
+    const clip = selectedItem();
+    if (!clip || clip.kind === "audio" || !trClipboard) return;
+    commit(() => {
+      const list = normalizeTransitionInstances(clip);
+      const inst = clone(trClipboard);
+      inst.uid = uid("tr");
+      inst.duration = clamp(inst.duration, 0.05, 1.5, 0.45);
+      inst.start = clamp(inst.start, -inst.duration, -0.05, -inst.duration);
+      list.push(inst);
+      list.forEach((t, i) => { t.order = i; });
+      clip.transitions = list;
+      syncTransitionMirror(clip);
+      state.selected = { kind: "transition", id: clip.id };
+    });
   }
 
   $("cutMediaSearch")?.addEventListener("input", renderMedia);
@@ -3732,14 +3869,26 @@
     const isVisual = !isText && !isSeg && kind !== "look" && item.kind !== "audio";
     const playheadClip = visualAt(state.playhead);
     const canAttach = kind === "look" && playheadClip && playheadClip.kind !== "audio";
-    menu.innerHTML = isSeg ? `
+    menu.innerHTML = kind === "look-seg" ? `
       <button class="cut-context-item" type="button" data-ctx="selectclip"><span>Select Clip</span></button>
-      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>${kind === "transition" ? "Delete Transition" : "Delete Effect Instance"}</span><kbd>Del</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="fxcopy"><span>Copy Effect Instance</span><kbd>Ctrl+C</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="fxdup"><span>Duplicate Effect Instance</span></button>
+      <button class="cut-context-item" type="button" data-ctx="fxpaste" ${fxClipboard ? "" : "disabled"}><span>Paste Effect Instance</span><kbd>Ctrl+V</kbd></button>
+      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>Delete Effect Instance</span><kbd>Del</kbd></button>
+    ` : kind === "transition" ? `
+      <button class="cut-context-item" type="button" data-ctx="selectclip"><span>Select Clip</span></button>
+      <button class="cut-context-item" type="button" data-ctx="trcopy"><span>Copy Transition</span><kbd>Ctrl+C</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="trdup"><span>Duplicate Transition</span></button>
+      <button class="cut-context-item" type="button" data-ctx="trpaste" ${trClipboard ? "" : "disabled"}><span>Paste Transition</span><kbd>Ctrl+V</kbd></button>
+      <button class="cut-context-item danger" type="button" data-ctx="delete"><span>Delete Transition</span><kbd>Del</kbd></button>
     ` : kind === "look" ? `
       <button class="cut-context-item" type="button" data-ctx="attach" ${canAttach ? "" : "disabled"}><span>Attach to Clip at Playhead</span></button>
+      <button class="cut-context-item" type="button" data-ctx="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
+      <button class="cut-context-item" type="button" data-ctx="paste" ${cutClipboard ? "" : "disabled"}><span>Paste</span><kbd>Ctrl+V</kbd></button>
       <button class="cut-context-item" type="button" data-ctx="duplicate"><span>Duplicate</span><kbd>Ctrl+D</kbd></button>
       <button class="cut-context-item danger" type="button" data-ctx="delete"><span>Delete Look</span><kbd>Del</kbd></button>
     ` : `
+      <button class="cut-context-item" type="button" data-ctx="cut"><span>Cut</span><kbd>Ctrl+X</kbd></button>
       <button class="cut-context-item" type="button" data-ctx="split"><span>Split at Playhead</span><kbd>Ctrl+B</kbd></button>
       <button class="cut-context-item" type="button" data-ctx="copy"><span>Copy</span><kbd>Ctrl+C</kbd></button>
       <button class="cut-context-item" type="button" data-ctx="paste" ${cutClipboard ? "" : "disabled"}><span>Paste</span><kbd>Ctrl+V</kbd></button>
@@ -3765,6 +3914,42 @@
     else if (action === "paste") pasteClipboard();
     else if (action === "duplicate") duplicateSelected();
     else if (action === "delete") deleteSelected();
+    else if (action === "cut") { copySelected(); deleteSelected(); }
+    else if (action === "fxcopy") copyEffectInstance();
+    else if (action === "fxdup") duplicateEffectInstance();
+    else if (action === "fxpaste") pasteEffectInstance();
+    else if (action === "trcopy") copyTransitionInstance();
+    else if (action === "trdup") duplicateTransitionInstance();
+    else if (action === "trpaste") pasteTransitionInstance();
+    else if (action === "preset-apply") {
+      if (!pendingPreset) return;
+      if (pendingPreset.kind === "transition") applyTransition(pendingPreset.id);
+      else applyEffect(pendingPreset.id, null, pendingPreset.kind);
+    } else if (action === "preset-applyph") {
+      if (!pendingPreset) return;
+      if (pendingPreset.kind === "transition") applyTransition(pendingPreset.id);
+      else {
+        const clip = visualAt(state.playhead);
+        if (clip && clip.kind !== "audio") {
+          const local = Math.max(0, state.playhead - visualStart(visualClips().indexOf(clip)));
+          applyEffect(pendingPreset.id, clip.id, pendingPreset.kind, local);
+        }
+      }
+    } else if (action === "preset-test") {
+      if (!pendingPreset) return;
+      if (pendingPreset.kind === "transition") {
+        testTransitionPreview(pendingPreset.id);
+        const label = TRANSITIONS.find((t) => t.id === pendingPreset.id)?.label || pendingPreset.id;
+        $("cutTimelineStatus").textContent = `TESTING TRANSITION: ${label.toUpperCase()} · LEFT-CLICK TO APPLY`;
+      } else {
+        previewTestEffect = previewTestEffect === pendingPreset.id ? "" : pendingPreset.id;
+        applyLivePreviewStyle();
+        const label = EFFECTS.find((e) => e.id === pendingPreset.id)?.label || pendingPreset.id;
+        $("cutTimelineStatus").textContent = previewTestEffect
+          ? `TESTING: ${label.toUpperCase()} · LEFT-CLICK TO ADD · ESC TO CLEAR`
+          : `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT`;
+      }
+    }
     else if (action === "nobg") {
       const item = selectedItem();
       if (item && state.selected?.kind === "text") commit(() => { item.backgroundAlpha = 0; });
@@ -3808,23 +3993,24 @@
     const card = event.target.closest("[data-effect], [data-filter], [data-transition]");
     if (!card) return;
     event.preventDefault();
-    const video = $("cutPreview");
     const effectId = card.dataset.effect || card.dataset.filter || "";
     const transId = card.dataset.transition || "";
-    if (effectId) {
-      previewTestEffect = previewTestEffect === effectId ? "" : effectId;
-      applyLivePreviewStyle();
-      const label = EFFECTS.find((e) => e.id === effectId)?.label || effectId;
-      $("cutTimelineStatus").textContent = previewTestEffect
-        ? `TESTING: ${label.toUpperCase()} · LEFT-CLICK TO ADD · ESC TO CLEAR`
-        : `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT`;
-      return;
-    }
-    if (transId && video) {
-      testTransitionPreview(transId);
-      const label = TRANSITIONS.find((t) => t.id === transId)?.label || transId;
-      $("cutTimelineStatus").textContent = `TESTING TRANSITION: ${label.toUpperCase()} · LEFT-CLICK TO APPLY`;
-    }
+    pendingPreset = effectId
+      ? { kind: card.dataset.effect ? "effect" : "filter", id: effectId }
+      : { kind: "transition", id: transId };
+    const menu = $("cutContextMenu");
+    if (!menu) return;
+    const label = effectId
+      ? (EFFECTS.find((e) => e.id === effectId)?.label || effectId)
+      : (TRANSITIONS.find((t) => t.id === transId)?.label || transId);
+    menu.innerHTML = `
+      <button class="cut-context-item" type="button" data-ctx="preset-apply"><span>${transId ? "Apply Transition" : "Apply to Selected Clip"}</span></button>
+      <button class="cut-context-item" type="button" data-ctx="preset-applyph"><span>${transId ? "Apply at Playhead Join" : "Apply at Playhead"}</span></button>
+      <button class="cut-context-item" type="button" data-ctx="preset-test"><span>${transId ? "Preview Transition" : previewTestEffect === effectId ? "Clear Test Preview" : "Test Preview"}: ${esc(label)}</span></button>
+    `;
+    menu.style.left = `${Math.min(window.innerWidth - 250, event.clientX)}px`;
+    menu.style.top = `${Math.min(window.innerHeight - 170, event.clientY)}px`;
+    menu.classList.remove("hidden");
   });
   // Hover previews (CapCut-verified): effect/filter hover tests the look on
   // the player and clears on leave; transition hover plays the test anim.
