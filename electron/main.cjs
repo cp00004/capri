@@ -814,7 +814,7 @@ function createWindow() {
     // unaffected: it is still built visible.
     show:            !HIDDEN_MODE,
     titleBarStyle:   "hidden",
-    titleBarOverlay: { color: "#05070a", symbolColor: "#b9c8bf", height: 34 },
+    titleBarOverlay: { color: "#09090b", symbolColor: "#a1a1aa", height: 34 },
     autoHideMenuBar: true,
     resizable:       true,
     maximizable:     true,

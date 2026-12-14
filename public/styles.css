@@ -91,8 +91,21 @@ body[data-state="speaking"]  { --accent: var(--pink); --accent-soft: rgba(255, 1
 }
 .electron-controls button:hover { background: #2a0820; color: #fff; }
 .electron-controls .close-btn:hover { background: #ff0b52; color: #fff; border-color: #ff0b52; }
-/* Push body content down when bar is visible */
-body:has(.electron-bar[style*='flex']) .top { margin-top: 32px; }
+html.is-electron body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(titlebar-area-height, 34px);
+  background: #09090b;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  -webkit-app-region: drag;
+  z-index: 9990;
+}
+html.is-electron .top { top: env(titlebar-area-height, 34px); }
+html.is-electron .os-frame { padding-top: env(titlebar-area-height, 34px); }
+html.is-electron .dev-screen { top: env(titlebar-area-height, 34px); }
 
 html, body {
   height: 100%;
