@@ -925,6 +925,43 @@ body.cut-range-dragging .cut-playhead, body.cut-range-dragging .cut-playhead::be
 .cut-fav-star.on { opacity: 1; }
 .cut-fav-star.on { color: var(--cut-amber); }
 
+/* Live Transform & Right-Click Transition Test Animations */
+.cut-preview {
+  transform-origin: center center;
+  will-change: transform, filter, opacity;
+}
+.cut-stacked-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.cut-stacked-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  background: rgba(45, 212, 191, 0.12);
+  color: var(--cut-mint);
+  font: 500 10.5px "Inter", sans-serif;
+  cursor: pointer;
+}
+.cut-stacked-chip:hover { border-color: var(--cut-pink); color: #ffe4e6; background: rgba(244, 63, 94, 0.16); }
+
+@keyframes cutTestFade { 0% { opacity: 0.15; } 100% { opacity: 1; } }
+@keyframes cutTestZoom { 0% { transform: scale(1.25); opacity: 0.35; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes cutTestSlide { 0% { transform: translateX(22%); opacity: 0.35; } 100% { transform: translateX(0); opacity: 1; } }
+@keyframes cutTestWipe { 0% { clip-path: inset(0 100% 0 0); } 100% { clip-path: inset(0 0 0 0); } }
+@keyframes cutTestBlur { 0% { filter: blur(14px); opacity: 0.4; } 100% { filter: blur(0); opacity: 1; } }
+.cut-preview.test-trans-fade { animation: cutTestFade 0.65s ease-out; }
+.cut-preview.test-trans-zoom { animation: cutTestZoom 0.65s cubic-bezier(.2,.8,.2,1); }
+.cut-preview.test-trans-slide { animation: cutTestSlide 0.6s cubic-bezier(.2,.8,.2,1); }
+.cut-preview.test-trans-wipe { animation: cutTestWipe 0.65s ease-out; }
+.cut-preview.test-trans-blur { animation: cutTestBlur 0.65s ease-out; }
+
+
 
 
 

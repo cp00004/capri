@@ -182,6 +182,7 @@
   let PX_PER_SECOND = 26;
   let snapEnabled = true;
   let cutClipboard = null;
+  let previewTestEffect = "";
   const STORAGE_KEY = "capri-cut-project-v1";
   const PROJECT_INDEX_KEY = "capri-cut-projects-v1";
   const LAYOUT_STORAGE_KEY = "capri-cut-panel-layout-v1";
@@ -586,6 +587,7 @@
     renderActiveLook();
     updatePresetSelection();
     updatePreviewEmpty();
+    applyLivePreviewStyle();
   }
 
   function renderMedia() {
@@ -809,7 +811,7 @@
       <div class="cut-inspector-section"><p class="cut-kicker">TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${reverseControl}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>` : `
       <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET TRANSFORM</button></div>${item.kind === "video" ? reverseControl : ""}</div>
-      <div class="cut-inspector-section"><p class="cut-kicker">LOOK / FILTER</p><div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
+      <div class="cut-inspector-section"><p class="cut-kicker">LOOK / FILTER</p>${(Array.isArray(item.effects) && item.effects.length ? `<div class="cut-stacked-chips">${item.effects.map((id, idx) => { const f = EFFECTS.find((e) => e.id === id); return `<button class="cut-stacked-chip" type="button" data-remove-stacked-idx="${idx}" title="Click to remove">${esc(f?.label || id)} &times;</button>`; }).join("")}</div>` : "")}<div class="cut-form-row one">${field("EFFECT", "effect", catalogOptions(EFFECTS, item.effect || "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p><div class="cut-form-row one">${field("TRANSITION", "transitionStyle", catalogOptions(TRANSITIONS, item.transition?.style || "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag either edge of the transition on the video timeline.</p></div>
       <details class="cut-inspector-section cut-background-details"><summary>CANVAS BACKGROUND</summary>${backgroundControls(background)}<p class="cut-inspector-note">Applies to the whole canvas around contained footage.</p></details>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>`;
@@ -872,6 +874,65 @@
     renderPlayhead();
   }
 
+  const CSS_LOOK_MAP = {
+    cinematic: "contrast(1.12) saturate(0.92)", warm: "sepia(0.18) saturate(1.15)", cool: "hue-rotate(12deg) saturate(1.06)",
+    film: "contrast(1.08) saturate(0.78)", mono: "grayscale(1) contrast(1.15)", dream: "saturate(0.85) brightness(1.04) blur(0.8px)",
+    sharp: "contrast(1.08) saturate(1.08)", glitch: "contrast(1.2) saturate(1.3) hue-rotate(8deg)", vivid: "contrast(1.08) saturate(1.45)",
+    soft: "blur(1.3px) brightness(1.02) contrast(0.94)", vintage: "sepia(0.32) contrast(0.95) saturate(0.78)", noir: "grayscale(1) contrast(1.38) brightness(0.96)",
+    golden: "sepia(0.24) saturate(1.18) brightness(1.03)", ice: "hue-rotate(-14deg) saturate(0.92) contrast(1.05)", sunset: "sepia(0.22) saturate(1.25) hue-rotate(-8deg)",
+    arctic: "hue-rotate(-18deg) saturate(0.85) contrast(1.08)", sepia: "sepia(0.88) contrast(1.05)", faded: "contrast(0.82) saturate(0.72) brightness(1.06)",
+    highcontrast: "contrast(1.55) saturate(1.08)", lowcontrast: "contrast(0.72) saturate(0.85)", bleach: "contrast(1.2) saturate(0.38) brightness(1.04)",
+    dark: "brightness(0.84) contrast(1.12)", bright: "brightness(1.16) saturate(0.96)", desat: "saturate(0.28)",
+    infrared: "hue-rotate(150deg) saturate(1.3) contrast(1.2)", vaporwave: "hue-rotate(300deg) saturate(1.35) contrast(1.08)",
+    matrix: "hue-rotate(85deg) saturate(1.4) contrast(1.2)", cyberpunk: "contrast(1.18) saturate(1.4) hue-rotate(-12deg)",
+    pastel: "contrast(0.86) saturate(0.78) brightness(1.08)", tealorange: "contrast(1.12) saturate(1.14) sepia(0.12)",
+    bv_unsharp: "contrast(1.12)", bv_colorbalance: "saturate(1.1) contrast(1.05)", bv_colorcorrector: "contrast(1.1) saturate(1.12)",
+    bv_curves: "contrast(1.16)", bv_levels: "contrast(1.12) brightness(1.02)", bv_wb_warm: "sepia(0.2) saturate(1.1)",
+    bv_wb_cool: "hue-rotate(14deg) saturate(1.05)", bv_hsl_pop: "saturate(1.35) contrast(1.08)", bv_hsl_pastel: "saturate(0.72) brightness(1.08)",
+    bv_bw_highkey: "grayscale(1) contrast(1.45) brightness(1.06)", bv_invert: "invert(1)", bv_duotone: "grayscale(1) sepia(0.45) hue-rotate(190deg) saturate(1.6)",
+    bv_vibrance: "saturate(1.38) contrast(1.06)", bv_muted_film: "saturate(0.65) contrast(0.92)", bv_aces_film: "contrast(1.1) saturate(1.08)",
+    bv_bleach_bypass: "saturate(0.42) contrast(1.32)", bv_teal_amber: "contrast(1.12) saturate(1.18) sepia(0.14)", bv_split_tone: "contrast(1.1) hue-rotate(-6deg)",
+    bv_solarize: "invert(0.75) contrast(1.4)", bv_gaussian_blur: "blur(3.2px)", bv_box_blur: "blur(2.4px)",
+    bv_motion_blur: "blur(1.6px)", bv_glow_bloom: "blur(1.4px) brightness(1.1) contrast(1.14) saturate(1.15)",
+    bv_halation: "blur(0.9px) sepia(0.12) contrast(1.08)", bv_sharpen_crisp: "contrast(1.14)", bv_denoise: "blur(0.4px)",
+    bv_vignette_deep: "contrast(1.14) brightness(0.92)", bv_chromatic: "saturate(1.2) contrast(1.08)", bv_emboss: "grayscale(0.7) contrast(1.4)",
+    bv_edge_neon: "contrast(1.6) saturate(1.8) invert(0.9)", bv_posterize_4: "contrast(1.35) saturate(1.2)",
+  };
+
+  function applyLivePreviewStyle() {
+    const video = $("cutPreview");
+    if (!video) return;
+    const playing = Boolean(video.src) && !video.paused && !video.ended;
+    const selected = selectedItem();
+    const clip = playing ? visualAt(state.playhead) : (selected && selected.kind !== "audio" && state.selected?.kind === "clip" ? selected : visualAt(state.playhead));
+    if (!clip) {
+      video.style.filter = "";
+      video.style.transform = "";
+      video.style.opacity = "";
+      return;
+    }
+    const settings = normalizeEffectSettings(clip);
+    const filters = [];
+    const b = 1 + clamp(clip.brightness, -0.5, 0.5, 0);
+    const c = clamp(clip.contrast, 0.5, 2, 1);
+    const s = clamp(clip.saturation, 0, 3, 1);
+    if (b !== 1) filters.push(`brightness(${b.toFixed(2)})`);
+    if (c !== 1) filters.push(`contrast(${c.toFixed(2)})`);
+    if (s !== 1) filters.push(`saturate(${s.toFixed(2)})`);
+    const stack = Array.isArray(clip.effects) && clip.effects.length ? [...clip.effects] : (clip.effect && clip.effect !== "none" ? [clip.effect] : []);
+    if (previewTestEffect && previewTestEffect !== "none") stack.push(previewTestEffect);
+    for (const id of stack) {
+      if (CSS_LOOK_MAP[id]) filters.push(CSS_LOOK_MAP[id]);
+    }
+    video.style.filter = filters.join(" ");
+    const tx = (clamp(settings.x, -0.5, 0.5, 0) * 100).toFixed(2);
+    const ty = (clamp(settings.y, -0.5, 0.5, 0) * 100).toFixed(2);
+    const sc = clamp(settings.scale, 0.25, 3, 1).toFixed(3);
+    const rot = clamp(settings.rotation, -180, 180, 0).toFixed(1);
+    video.style.transform = `translate(${tx}%, ${ty}%) scale(${sc}) rotate(${rot}deg)`;
+    video.style.opacity = String(clamp(settings.opacity, 0, 1, 1));
+  }
+
   function renderCanvasOverlay() {
     const overlay = $("cutCanvasOverlay");
     const box = $("cutTransformBox");
@@ -885,14 +946,18 @@
       overlay.classList.add("hidden");
       return;
     }
+    overlay.style.left = `${video.offsetLeft}px`;
+    overlay.style.top = `${video.offsetTop}px`;
+    overlay.style.width = `${w}px`;
+    overlay.style.height = `${h}px`;
     if (state.selected.kind === "text") {
       const cx = clamp(item.x ?? 0.5, 0.05, 0.95, 0.5);
       const cy = clamp(item.y ?? (item.position === "top" ? 0.18 : item.position === "bottom" ? 0.82 : 0.5), 0.05, 0.95, 0.5);
       const sizeRatio = clamp(item.size, 12, 160, 42) / Math.max(320, state.project.height || 720);
       const bw = clamp(w * Math.max(0.24, Math.min(0.86, (String(item.text || "TEXT").length * sizeRatio * 0.85) + 0.12)), 76, w * 0.92);
       const bh = clamp(h * Math.max(0.11, sizeRatio * 1.9), 34, h * 0.6);
-      box.style.left = `${clamp(cx * w - bw / 2, 2, Math.max(2, w - bw - 2))}px`;
-      box.style.top = `${clamp(cy * h - bh / 2, 2, Math.max(2, h - bh - 2))}px`;
+      box.style.left = `${cx * w - bw / 2}px`;
+      box.style.top = `${cy * h - bh / 2}px`;
       box.style.width = `${bw}px`;
       box.style.height = `${bh}px`;
       if (label) label.textContent = `TEXT · ${Math.round(num(item.size, 42))}px`;
@@ -901,12 +966,12 @@
     }
     const settings = normalizeEffectSettings(item);
     const scale = clamp(settings.scale, 0.25, 3, 1);
-    const bw = clamp(w * Math.min(0.96, scale * 0.72), 64, w - 4);
-    const bh = clamp(h * Math.min(0.96, scale * 0.72), 48, h - 4);
+    const bw = Math.max(48, w * Math.min(1.4, scale * 0.8));
+    const bh = Math.max(36, h * Math.min(1.4, scale * 0.8));
     const cx = 0.5 + clamp(settings.x, -0.5, 0.5, 0);
     const cy = 0.5 + clamp(settings.y, -0.5, 0.5, 0);
-    box.style.left = `${clamp(cx * w - bw / 2, 2, Math.max(2, w - bw - 2))}px`;
-    box.style.top = `${clamp(cy * h - bh / 2, 2, Math.max(2, h - bh - 2))}px`;
+    box.style.left = `${cx * w - bw / 2}px`;
+    box.style.top = `${cy * h - bh / 2}px`;
     box.style.width = `${bw}px`;
     box.style.height = `${bh}px`;
     if (label) label.textContent = `${item.kind === "image" ? "IMAGE" : "VIDEO"} · ${Math.round(scale * 100)}%`;
@@ -952,6 +1017,8 @@
       $("cutPreview").onloadedmetadata = () => {
         try { $("cutPreview").currentTime = at; } catch { /* metadata not ready */ }
         if (wasPlaying) $("cutPreview").play().catch(() => {});
+        renderCanvasOverlay();
+        applyLivePreviewStyle();
       };
       updatePreviewEmpty();
     } catch (err) {
@@ -1203,10 +1270,26 @@
       return false;
     }
     if (clipId) select("clip", clipId);
-    commit(() => {
+    previewTestEffect = "";
+    const hadPreview = Boolean($("cutPreview")?.src);
+    const before = snapshot();
+    if (effect === "none") {
+      item.effect = "none";
+      item.effects = [];
+    } else {
+      const stack = Array.isArray(item.effects) ? [...item.effects] : (item.effect && item.effect !== "none" ? [item.effect] : []);
+      stack.push(effect);
+      item.effects = stack;
       item.effect = effect;
-      item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
-    });
+      if (!item.effectSettings || !item.effectSettings.duration) {
+        item.effectSettings = { ...EFFECT_SETTING_DEFAULTS, duration: clipDuration(item) };
+      }
+    }
+    pushHistory(before);
+    persist();
+    renderAll();
+    applyLivePreviewStyle();
+    if (!hadPreview) schedulePreview();
     return true;
   }
 
@@ -1625,6 +1708,21 @@
   }
 
   screen.addEventListener("click", (event) => {
+    const removeStacked = event.target.closest("[data-remove-stacked-idx]");
+    if (removeStacked) {
+      const idx = Number(removeStacked.dataset.removeStackedIdx);
+      const item = selectedItem();
+      if (item && Array.isArray(item.effects) && idx >= 0 && idx < item.effects.length) {
+        const before = snapshot();
+        item.effects.splice(idx, 1);
+        item.effect = item.effects[item.effects.length - 1] || "none";
+        pushHistory(before);
+        persist();
+        renderAll();
+        applyLivePreviewStyle();
+      }
+      return;
+    }
     const fav = event.target.closest("[data-fav-id]");
     if (fav) {
       event.stopPropagation();
@@ -1795,7 +1893,9 @@
     renderTimeline();
     renderPlayhead();
     renderActiveLook();
-    schedulePreview();
+    applyLivePreviewStyle();
+    const liveOnly = ["effect", "effectAmount", "effectScale", "effectX", "effectY", "effectRotation", "effectOpacity", "brightness", "contrast", "saturation"].includes(prop);
+    if (!liveOnly || !$("cutPreview")?.src) schedulePreview();
   });
   $("cutInspectorBody").addEventListener("change", (event) => {
     if (!event.target.matches("[data-prop]")) return;
@@ -2499,15 +2599,18 @@
       });
     }
     renderCanvasOverlay();
+    applyLivePreviewStyle();
     renderInspector();
   });
   const finishCanvasDrag = () => {
     if (!canvasDrag) return;
+    const kind = canvasDrag.kind;
     const before = canvasDrag.before;
     canvasDrag = null;
     pushHistory(before);
     persist();
-    schedulePreview();
+    applyLivePreviewStyle();
+    if (kind === "text" || !$("cutPreview")?.src) schedulePreview();
   };
   $("cutTransformBox")?.addEventListener("pointerup", finishCanvasDrag);
   $("cutTransformBox")?.addEventListener("pointercancel", finishCanvasDrag);
@@ -2617,6 +2720,44 @@
   });
   document.addEventListener("click", (event) => {
     if (!event.target.closest("#cutContextMenu")) closeContextMenu();
+  });
+
+  document.querySelector(".cut-library")?.addEventListener("contextmenu", (event) => {
+    const card = event.target.closest("[data-effect], [data-filter], [data-transition]");
+    if (!card) return;
+    event.preventDefault();
+    const video = $("cutPreview");
+    const effectId = card.dataset.effect || card.dataset.filter || "";
+    const transId = card.dataset.transition || "";
+    if (effectId) {
+      previewTestEffect = previewTestEffect === effectId ? "" : effectId;
+      applyLivePreviewStyle();
+      const label = EFFECTS.find((e) => e.id === effectId)?.label || effectId;
+      $("cutTimelineStatus").textContent = previewTestEffect
+        ? `TESTING: ${label.toUpperCase()} · LEFT-CLICK TO ADD · ESC TO CLEAR`
+        : `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT`;
+      return;
+    }
+    if (transId && video) {
+      const cls = /zoom|radial|distance|squeeze|swirl|pinwheel/.test(transId) ? "test-trans-zoom"
+        : /slide|cover|reveal|swap|directional/.test(transId) ? "test-trans-slide"
+        : /wipe|smooth|slice|wind|blinds|pan/.test(transId) ? "test-trans-wipe"
+        : /blur|hblur/.test(transId) ? "test-trans-blur"
+        : "test-trans-fade";
+      video.classList.remove("test-trans-fade", "test-trans-zoom", "test-trans-slide", "test-trans-wipe", "test-trans-blur");
+      void video.offsetWidth;
+      video.classList.add(cls);
+      const label = TRANSITIONS.find((t) => t.id === transId)?.label || transId;
+      $("cutTimelineStatus").textContent = `TESTING TRANSITION: ${label.toUpperCase()} · LEFT-CLICK TO APPLY`;
+      setTimeout(() => video.classList.remove(cls), 700);
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && previewTestEffect) {
+      previewTestEffect = "";
+      applyLivePreviewStyle();
+      $("cutTimelineStatus").textContent = `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT`;
+    }
   });
 
   window.CapriCut = { open, close };
