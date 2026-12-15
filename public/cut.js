@@ -1209,10 +1209,16 @@
     const playSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg>`;
     const pauseSvg = `<svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/></svg>`;
     document.querySelectorAll("[data-playback]").forEach((toggle) => {
-      toggle.innerHTML = playing ? pauseSvg : playSvg;
+      // Only swap the icon when the state actually changes: replacing the
+      // button's SVG every frame detaches the node under the user's mouse
+      // mid-click and the click never lands ("pause sometimes doesn't work").
+      if (toggle.dataset.playingState !== String(playing)) {
+        toggle.dataset.playingState = String(playing);
+        toggle.innerHTML = playing ? pauseSvg : playSvg;
+        toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
+      }
       toggle.classList.toggle("active", playing);
       toggle.setAttribute("aria-pressed", String(playing));
-      toggle.setAttribute("aria-label", playing ? "Pause video" : "Play video");
     });
     renderCanvasOverlay();
   }
@@ -1818,10 +1824,8 @@
       const video = $("cutPreview");
       video.volume = clip.muted ? 0 : clamp(num(clip.volume, 1), 0, 1, 1);
       const media = clipMediaTime(clip, index, state.playhead);
-      if (Math.abs((video.currentTime || 0) - media) > 0.12) {
-        seekPreviewVideo(media);
-        if (liveState.playing && !clip.reverse && video.paused) video.play().catch(() => {});
-      }
+      if (Math.abs((video.currentTime || 0) - media) > 0.12) seekPreviewVideo(media);
+      if (liveState.playing && !clip.reverse && video.paused) video.play().catch(() => {});
       if (!liveState.playing) video.pause();
     }
     syncLiveAudio(liveState.playing);
@@ -1878,7 +1882,10 @@
     liveState.raf = requestAnimationFrame(engineTick);
     renderPlayhead();
   }
-  function resumeLivePlayback() { if (!liveState.playing) startLivePlayback(); }
+  function resumeLivePlayback() {
+    if (!liveState.playing) { startLivePlayback(); return; }
+    syncLivePreview();
+  }
   function engineTick(ts) {
     if (!liveState.playing) { liveState.raf = 0; return; }
     if (!liveState.lastTs) liveState.lastTs = ts;
@@ -1910,6 +1917,10 @@
       const video = $("cutPreview");
       if (liveState.pendingSeek === null && video.readyState >= 1 && Number.isFinite(video.currentTime)) {
         state.playhead = start + (video.currentTime - num(clip.sourceStart, 0)) / clipSpeed(clip);
+      }
+      if (!scrubbing && video.paused && !video.ended && video.readyState >= 1 && ts - (liveState._playTry || 0) > 400) {
+        liveState._playTry = ts;
+        video.play().catch(() => {});
       }
       if (video.ended) state.playhead = end;
     }
@@ -3633,7 +3644,7 @@
     $("cutTimelineInner").classList.remove("scrubbing");
     document.body.classList.remove("cut-scrubbing");
     try { $("cutTimelineInner").releasePointerCapture(pointerId); } catch { /* already released */ }
-    if (resume && scrubResume) resumeLivePlayback();
+    if (scrubResume) resumeLivePlayback();
     scrubResume = false;
   };
   // Clicking the playhead itself starts a scrub; also select whatever
@@ -4300,7 +4311,7 @@
       return;
     }
     if (typing) return;
-    if (event.code === "Space") { event.preventDefault(); event.stopPropagation(); togglePlay(); }
+    if (event.code === "Space" && !event.repeat) { event.preventDefault(); event.stopPropagation(); togglePlay(); }
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); event.stopPropagation(); deleteSelected(); }
     if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") || (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "s")) {
       event.preventDefault();
