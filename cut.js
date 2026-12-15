@@ -169,6 +169,86 @@
     { id: "kadro_fx_shake", label: "Shake", source: "kadro", category: "stylize", swatch: "linear-gradient(135deg,#991b1b,#fca5a5)" },
     { id: "kadro_fx_flicker", label: "Flicker", source: "kadro", category: "stylize", swatch: "linear-gradient(135deg,#854d0e,#fde047)" },
     { id: "kadro_fx_swing", label: "Swing", source: "kadro", category: "stylize", swatch: "linear-gradient(135deg,#065f46,#6ee7b7)" },
+    { id: "cc_amber", label: "Amber", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_amberglow", label: "Amber Glow", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_amberwarmth", label: "Amber Warmth", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_autumn", label: "Autumn", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_autumnglow", label: "Autumn Glow", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_babypink", label: "Baby Pink", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_babyblue", label: "Baby Blue", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_barbie", label: "Barbie", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_berlin", label: "Berlin", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_beverly", label: "Beverly", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_blackgold", label: "Black Gold", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bluehour", label: "Blue Hour", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bluesky", label: "Blue Sky", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_brightlight", label: "Bright Light", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bronze", label: "Bronze", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_budapest", label: "Budapest", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_burgundy", label: "Burgundy", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_agfa400", label: "Agfa 400", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_n80shongkong", label: "80s Hongkong", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_n1998", label: "1998", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_n90sglow", label: "90s Glow", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_n90spop", label: "90s Pop", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_airylight", label: "Airy Light", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_airypink", label: "Airy Pink", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_alpinesun", label: "Alpine Sun", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_amalfivibe", label: "Amalfi Vibe", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_aquamarine", label: "Aquamarine", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_ashpink", label: "Ash Pink", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_azuredream", label: "Azure Dream", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_beigedusk", label: "Beige Dusk", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_beigeretro", label: "Beige Retro", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bluefaded", label: "Blue Faded", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bluegrey", label: "Blue Grey", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_blur2", label: "Blur 2", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_boldbright", label: "Bold & Bright", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_boldcontrast", label: "Bold Contrast", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_boldsaturation", label: "Bold Saturation", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_brightpastel", label: "Bright Pastel", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_brightenup", label: "Brighten Up", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_brownwarmth", label: "Brown Warmth", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bubblegumterror", label: "Bubblegum Terror", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_buttercheese", label: "Butter Cheese", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_burntcoffeebeans", label: "Burnt Coffeebeans", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_autumnleaves", label: "Autumn Leaves", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bareskin", label: "Bare Skin", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bluemist", label: "Blue Mist", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_blueportrait", label: "Blue Portrait", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_bronzetan", label: "Bronze Tan", source: "capcut", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
+    { id: "cc_camerashake", label: "Camera Shake", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_blurryshake", label: "Blurry Shake", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_blueglitch", label: "Blue Glitch", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_ghostglitch", label: "Ghost Glitch", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_rgbshake", label: "RGB Shake", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_rgbdistort", label: "RGB Distort", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_chromaticshift", label: "Chromatic Shift", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_chromaticecho", label: "Chromatic Echo", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_vhsglitch", label: "VHS Glitch", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_vhsnoise", label: "VHS Noise", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_filmgrain", label: "Film Grain", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_filmburner", label: "Film Burner", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_filmdamage", label: "Film Damage", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_haloblur", label: "Halo Blur", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_haloaura", label: "Halo Aura", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_neon", label: "Neon", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_neonflash", label: "Neon Flash", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_disco", label: "Disco", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_lensflare", label: "Lens Flare", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_lensflash", label: "Lens Flash", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_dynamicvignette", label: "Dynamic Vignette", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_coldvignette", label: "Cold Vignette", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_maxvignette", label: "Max Vignette", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_n3huestrobe", label: "3-hue Strobe", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_colorstrobe", label: "Color Strobe", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_underwaterhaze", label: "Underwater Haze", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_focusfog", label: "Focus Fog", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_bokehboom", label: "Bokeh Boom", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_dreamylight", label: "Dreamy Light", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_swirlblur", label: "Swirl Blur", source: "capcut", category: "blur", swatch: "linear-gradient(135deg,#1e293b,#38bdf8)" },
+    { id: "cc_bleachheat", label: "Bleach Heat", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
+    { id: "cc_bloomwarp", label: "Bloom Warp", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
   ];
   const EFFECT_IDS = new Set(EFFECTS.map((item) => item.id));
   const FILTERS = EFFECTS.filter((item) => item.category === "color" || item.id === "kadro_dream" || item.id === "none");
@@ -373,6 +453,33 @@
     ["kadro_tr_clock", "Clock", "kadro"],
     ["kadro_tr_blur", "Blur", "kadro"],
     ["kadro_tr_spin", "Spin", "kadro"],
+    ["cc_crossfade", "Cross Fade", "basic"],
+    ["cc_zoomfade", "Zoom Fade", "basic"],
+    ["cc_spinzoom", "Spin Zoom", "basic"],
+    ["cc_blurfade", "Blur Fade", "basic"],
+    ["cc_blursweep", "Blur Sweep", "basic"],
+    ["cc_circle", "Circle", "basic"],
+    ["cc_checkerboard", "Checkerboard", "basic"],
+    ["cc_slideleft", "Slide Left", "basic"],
+    ["cc_whipblur", "Whip Blur", "basic"],
+    ["cc_split", "Split", "basic"],
+    ["cc_flip", "Flip", "basic"],
+    ["cc_mix", "Mix", "basic"],
+    ["cc_left", "Left", "basic"],
+    ["cc_right", "Right", "basic"],
+    ["cc_up", "Up", "basic"],
+    ["cc_down", "Down", "basic"],
+    ["cc_open", "Open", "basic"],
+    ["cc_clockwipe", "Clock wipe", "wipe"],
+    ["cc_zoomswipe", "Zoom Swipe", "basic"],
+    ["cc_fadeaway", "Fade Away", "basic"],
+    ["cc_wipeleft", "Wipe Left", "wipe"],
+    ["cc_pagecurl", "Page Curl", "basic"],
+    ["cc_n3dflip", "3D Flip", "basic"],
+    ["cc_zoomtransition", "Zoom Transition", "basic"],
+    ["cc_zoommorph", "Zoom Morph", "basic"],
+    ["cc_spinblur", "Spin Blur", "basic"],
+    ["cc_circledissolve", "Circle Dissolve", "basic"],
   ].map(([id, label, group]) => ({ id, label, group, source: group === "kadro" ? "kadro" : "openscene", swatch: TRANSITION_TONES[group] || TRANSITION_TONES.zoom }));
   const TRANSITION_IDS = new Set(TRANSITIONS.map((item) => item.id));
   const TEXT_ANIMATIONS = ["none", "fade", "rise", "pop", "slide", "typewriter", "blur", "bounce", "spin", "pulse", "wipe", "shake", "zoom"];
@@ -409,6 +516,9 @@
     { id: "normalize", label: "Normalize" }, { id: "mute", label: "Mute Clip" }, { id: "restore", label: "Restore" },
   ];
   let PX_PER_SECOND = 26;
+  // A dropped effect/filter lands as a fixed-size rectangle segment at the
+  // drop point (edge-resizable), never stretched to the clip end.
+  const DROP_FX_SECONDS = 3;
   let snapEnabled = true;
   let cutClipboard = null;
   let previewTestEffect = "";
@@ -1509,7 +1619,87 @@
     "normalskin": "brightness(1.03) saturate(1.02) sepia(0.06)",
     "amberhaze": "sepia(0.5) brightness(1.08) saturate(1.1)",
     "caramelplum": "sepia(0.45) hue-rotate(255deg) saturate(1.25) brightness(1.02)",
-    "polarmint": "hue-rotate(35deg) saturate(1.3) brightness(1.05) contrast(1.05)"
+    "polarmint": "hue-rotate(35deg) saturate(1.3) brightness(1.05) contrast(1.05)",
+    "cc_amber": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_amberglow": "brightness(1.08) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18) blur(0.8px)",
+    "cc_amberwarmth": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_autumn": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_autumnglow": "brightness(1.08) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18) blur(0.8px)",
+    "cc_babypink": "brightness(1.07) contrast(0.99) saturate(1.14) hue-rotate(-5deg)",
+    "cc_babyblue": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_barbie": "brightness(1.07) contrast(0.99) saturate(1.14) hue-rotate(-5deg)",
+    "cc_berlin": "brightness(0.99) contrast(1.12) saturate(1.04) hue-rotate(6deg) brightness(0.93)",
+    "cc_beverly": "brightness(0.99) contrast(1.12) saturate(1.04) hue-rotate(6deg) brightness(0.93)",
+    "cc_blackgold": "contrast(1.22) grayscale(1)",
+    "cc_bluehour": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_bluesky": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_brightlight": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_bronze": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_budapest": "brightness(0.99) contrast(1.12) saturate(1.04) hue-rotate(6deg) brightness(0.93)",
+    "cc_burgundy": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_agfa400": "brightness(1.02) contrast(0.96) saturate(0.82) sepia(0.38) brightness(0.93)",
+    "cc_n80shongkong": "brightness(1.02) contrast(0.96) saturate(0.82) sepia(0.38) brightness(0.93)",
+    "cc_n1998": "brightness(1.02) contrast(0.96) saturate(0.82) sepia(0.38) brightness(0.93)",
+    "cc_n90sglow": "brightness(1.06) contrast(0.96) saturate(0.82) sepia(0.38) blur(0.8px) brightness(0.93)",
+    "cc_n90spop": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_airylight": "brightness(1.09) contrast(0.93) saturate(0.86)",
+    "cc_airypink": "brightness(1.07) contrast(0.99) saturate(1.14) hue-rotate(-5deg)",
+    "cc_alpinesun": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_amalfivibe": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_aquamarine": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_ashpink": "brightness(1.07) contrast(0.99) saturate(1.14) hue-rotate(-5deg)",
+    "cc_azuredream": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_beigedusk": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_beigeretro": "brightness(1.02) contrast(0.96) saturate(0.82) sepia(0.38) brightness(0.93)",
+    "cc_bluefaded": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_bluegrey": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_blur2": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_boldbright": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_boldcontrast": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_boldsaturation": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_brightpastel": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_brightenup": "brightness(1.04) contrast(1.16) saturate(1.30)",
+    "cc_brownwarmth": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_bubblegumterror": "brightness(1.07) contrast(0.99) saturate(1.14) hue-rotate(-5deg)",
+    "cc_buttercheese": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_burntcoffeebeans": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_autumnleaves": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_bareskin": "brightness(1.02) contrast(1.05) saturate(1.07)",
+    "cc_bluemist": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_blueportrait": "brightness(1.02) contrast(1.07) saturate(1.04) hue-rotate(12deg)",
+    "cc_bronzetan": "brightness(1.04) contrast(1.06) saturate(1.10) hue-rotate(-10deg) sepia(0.18)",
+    "cc_camerashake": "contrast(1.06) saturate(1.1)",
+    "cc_blurryshake": "blur(0.7px) contrast(1.05)",
+    "cc_blueglitch": "contrast(1.22) saturate(1.35) hue-rotate(-14deg)",
+    "cc_ghostglitch": "contrast(1.15) saturate(1.2) brightness(0.94)",
+    "cc_rgbshake": "saturate(1.45) contrast(1.12)",
+    "cc_rgbdistort": "saturate(1.5) contrast(1.18) hue-rotate(6deg)",
+    "cc_chromaticshift": "saturate(1.55) contrast(1.1)",
+    "cc_chromaticecho": "saturate(1.4) contrast(1.08) brightness(1.03)",
+    "cc_vhsglitch": "contrast(0.94) saturate(0.82) brightness(1.02)",
+    "cc_vhsnoise": "contrast(0.92) saturate(0.8)",
+    "cc_filmgrain": "contrast(1.04) saturate(0.85)",
+    "cc_filmburner": "sepia(0.5) contrast(1.12) brightness(1.05)",
+    "cc_filmdamage": "sepia(0.45) contrast(1.1) saturate(0.75)",
+    "cc_haloblur": "blur(1.8px) brightness(1.06)",
+    "cc_haloaura": "blur(1.3px) brightness(1.1) saturate(1.18)",
+    "cc_neon": "contrast(1.5) saturate(1.7)",
+    "cc_neonflash": "brightness(1.22) contrast(1.4) saturate(1.6)",
+    "cc_disco": "brightness(1.18) saturate(1.5) contrast(1.18)",
+    "cc_lensflare": "brightness(1.16) contrast(1.08) saturate(1.12)",
+    "cc_lensflash": "brightness(1.28) contrast(1.22)",
+    "cc_dynamicvignette": "contrast(1.14) brightness(0.88)",
+    "cc_coldvignette": "contrast(1.1) brightness(0.9) hue-rotate(10deg)",
+    "cc_maxvignette": "contrast(1.18) brightness(0.8)",
+    "cc_n3huestrobe": "brightness(1.24) saturate(1.55) hue-rotate(30deg)",
+    "cc_colorstrobe": "brightness(1.2) saturate(1.5)",
+    "cc_underwaterhaze": "blur(1px) hue-rotate(18deg) saturate(1.1) brightness(1.05)",
+    "cc_focusfog": "blur(1.6px) brightness(1.07) saturate(0.9)",
+    "cc_bokehboom": "blur(2px) brightness(1.08) saturate(1.2)",
+    "cc_dreamylight": "blur(1.2px) brightness(1.12) saturate(1.15)",
+    "cc_swirlblur": "blur(1.4px) saturate(1.25) hue-rotate(8deg)",
+    "cc_bleachheat": "hue-rotate(150deg) saturate(1.8) contrast(1.25)",
+    "cc_bloomwarp": "brightness(1.1) saturate(1.35) blur(0.8px)",
   };
 
   // Live preview rendering: every effect instance is rendered in the
@@ -1824,6 +2014,8 @@
     } else if (clip && clip.kind !== "image") {
       const video = $("cutPreview");
       video.volume = clip.muted ? 0 : clamp(num(clip.volume, 1), 0, 1, 1);
+      const liveSpeed = clipSpeed(clip);
+      if (Math.abs((video.playbackRate || 1) - liveSpeed) > 0.001) video.playbackRate = liveSpeed;
       const media = clipMediaTime(clip, index, state.playhead);
       if (Math.abs((video.currentTime || 0) - media) > 0.12) seekPreviewVideo(media);
       if (liveState.playing && !clip.reverse && video.paused) video.play().catch(() => {});
@@ -1851,6 +2043,9 @@
       try { el.currentTime = media; } catch { /* metadata pending */
         el.addEventListener("loadedmetadata", () => { try { el.currentTime = media; } catch { /* ignore */ } }, { once: true });
       }
+    } else if (Math.abs((el.playbackRate || 1) - speed) > 0.001) {
+      el.playbackRate = speed;
+      try { el.currentTime = media; } catch { /* metadata pending */ }
     } else if (Math.abs((el.currentTime || 0) - media) > 0.3) {
       try { el.currentTime = media; } catch { /* ignore */ }
     }
@@ -2901,9 +3096,10 @@
       // Append a new independent instance. Existing instances (including
       // duplicates of this same preset) are never replaced or modified.
       // When dropped at a timeline/preview position (atTime), the instance
-      // starts exactly there and runs to the clip end — it lands where the
-      // mouse dropped it, merged with nothing.
-      const timing = typeof atTime === "number" && Number.isFinite(atTime) ? { start: atTime } : null;
+      // is a fixed-size rectangle segment starting exactly there
+      // (DROP_FX_SECONDS long, clamped to the clip end) — edge-resizable,
+      // never stretched to the clip end.
+      const timing = typeof atTime === "number" && Number.isFinite(atTime) ? { start: atTime, duration: DROP_FX_SECONDS } : null;
       addEffectInstance(item, effect, kind, timing);
     }
     pushHistory(before);
@@ -3703,6 +3899,7 @@
     const item = selectedItem();
     const prop = input.dataset.prop;
     if (!item && !["width", "height", ...Object.keys(BACKGROUND_PROPS)].includes(prop)) return;
+    if (!state.editBefore) state.editBefore = snapshot();
     const value = input.type === "checkbox" ? input.checked : input.type === "range" || input.type === "number" ? Number(input.value) : input.value;
     if (BACKGROUND_PROPS[prop]) {
       state.project.background = normalizeBackground({ ...state.project.background, [BACKGROUND_PROPS[prop]]: value });
@@ -3900,7 +4097,7 @@
     $("cutPlayhead").classList.toggle("dragging", Boolean(event.target.closest(".cut-playhead")));
     $("cutTimelineInner").classList.add("scrubbing");
     document.body.classList.add("cut-scrubbing");
-    $("cutTimelineInner").setPointerCapture(event.pointerId);
+    try { $("cutTimelineInner").setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
     seekFromTimeline(event);
   });
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
@@ -4068,7 +4265,7 @@
       };
       state.selected = { kind, id: item.id };
       document.body.classList.add("cut-range-dragging");
-      $("cutTimelineInner").setPointerCapture(event.pointerId);
+      try { $("cutTimelineInner").setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
       renderInspector();
       return;
     }
@@ -4088,7 +4285,7 @@
     rangeDrag = { clipId: lookId ? "" : item.id, lookId, effectUid, kind, type, edge, pointerId: event.pointerId, origin: rangeEdgeTime(item, type, edge, effectUid), startX: event.clientX };
     state.selected = type === "effect" ? { kind: "look-seg", id: item.id, effectUid } : { kind, id: item.id };
     document.body.classList.add("cut-range-dragging");
-    $("cutTimelineInner").setPointerCapture(event.pointerId);
+    try { $("cutTimelineInner").setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
     refreshRangeEditor();
   });
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
@@ -4193,7 +4390,7 @@
     if (index < 0) return null;
     const total = clipDuration(clip);
     const start = clamp(time - visualStart(index), 0, Math.max(0, total - 0.1), 0);
-    return { clip, index, start, duration: Math.max(0.1, total - start) };
+    return { clip, index, start, duration: Math.min(DROP_FX_SECONDS, Math.max(0.1, total - start)) };
   };
   const updateDropGhost = (trackEl, clientX) => {
     if (!draggedEffect) { hideDropGhost(); return; }
@@ -4761,7 +4958,7 @@
         originBoxH,
       };
     }
-    $("cutTransformBox").setPointerCapture(event.pointerId);
+    try { $("cutTransformBox").setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
   });
   $("cutTransformBox")?.addEventListener("pointermove", (event) => {
     if (!canvasDrag) return;
@@ -5370,7 +5567,7 @@
     renderTimeline();
     renderInspector();
     document.body.classList.add("cut-scrubbing");
-    $("cutTimelineInner").setPointerCapture(event.pointerId);
+    try { $("cutTimelineInner").setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
   });
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
     if (!moveDrag || event.pointerId !== moveDrag.pointerId) return;
