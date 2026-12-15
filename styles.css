@@ -5147,6 +5147,9 @@ textarea.field:focus {
 .eco-dev-toggle input:focus-visible + .eco-switch { outline: 1px solid var(--mint); outline-offset: 2px; }
 .eco-note { margin: 2px 0 6px; font-size: 9.5px; letter-spacing: .06em; color: var(--ink-faint); text-align: center; }
 
+/* rail nav: APPS is the only sidebar button (opens the apps sheet with every module) */
+.rail-nav .rail-item:not([data-os-nav="apps"]) { display: none !important; }
+
 /* slim always-visible rail under desktop width — the sidebar never disappears, whatever the window size */
 @media (max-width: 1099px) {
   .rail {

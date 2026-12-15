@@ -1,7 +1,8 @@
 /* Capri Live — recording / streaming studio */
 .live-screen { position: fixed; inset: 0; z-index: 1500; display: flex; flex-direction: column; background: #070b11; color: #d7e6f5; font-family: inherit; }
+html.is-electron .live-screen { top: env(titlebar-area-height, 34px); }
 .live-screen.hidden { display: none; }
-.live-topbar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #1b2637; background: #0a0f18; flex-wrap: wrap; }
+.live-topbar { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #1b2637; background: #0a0f18; flex-wrap: wrap; }
 .live-title { font-weight: 800; letter-spacing: .14em; font-size: 16px; }
 .live-title span { color: #25e6a8; }
 .live-icon-btn { width: 32px; height: 32px; border-radius: 8px; background: #111927; border: 1px solid #26334a; color: #d7e6f5; cursor: pointer; font-size: 15px; }
@@ -12,16 +13,16 @@
 .live-live-badge { background: #3a1116; color: #fff; border: 1px solid #ff4557; }
 .live-rec-badge.hidden, .live-live-badge.hidden, .live-review-wrap.hidden, .live-preview-empty.hidden { display: none; }
 @keyframes liveBlink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
-.live-top-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
-.live-btn { background: #14202f; border: 1px solid #2b3d59; color: #d7e6f5; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-weight: 600; }
+.live-top-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; min-width: 0; }
+.live-btn { background: #14202f; border: 1px solid #2b3d59; color: #d7e6f5; border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
 .live-btn:hover:not(:disabled) { border-color: #25e6a8; }
 .live-btn:disabled { opacity: .4; cursor: default; }
 .live-btn.quiet { background: #0e1622; }
 .live-btn.accent { background: #0f5132; border-color: #1d7a4b; }
 .live-btn.live-go { background: #5a1f24; border-color: #8a343c; }
 .live-btn.live-go.live-onair { background: #ff4557; color: #fff; border-color: #ff4557; }
-.live-input, .live-select { background: #0e1622; border: 1px solid #2b3d59; color: #d7e6f5; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
-.live-input { width: 210px; }
+.live-input, .live-select { background: #0e1622; border: 1px solid #2b3d59; color: #d7e6f5; border-radius: 8px; padding: 6px 8px; font-size: 12px; min-width: 0; }
+.live-input { width: 150px; flex: 0 1 150px; }
 .live-main { flex: 1; display: grid; grid-template-columns: 284px minmax(0, 1fr) 324px; gap: 0; min-height: 0; }
 .live-rail, .live-side { border-right: 1px solid #1b2637; padding: 14px; overflow-y: auto; }
 .live-side { border-right: none; border-left: 1px solid #1b2637; }
