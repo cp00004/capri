@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.3.4";
+const APP_VERSION = "6.3.5";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -4819,6 +4819,7 @@ function openSystemSheet() {
   pollSystem();
 }
 
+document.querySelectorAll(".rail-item").forEach((b) => { const s = b.querySelector("span"); if (s) b.title = s.textContent.trim(); });
 document.querySelectorAll("[data-os-nav]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const name = btn.dataset.osNav;
@@ -4848,7 +4849,7 @@ document.querySelectorAll("[data-os-nav]").forEach((btn) => {
     if (name === "ecosystem") {
       const eco = document.querySelector("#ecosystem");
       const rail = document.querySelector(".rail");
-      if (eco && rail && rail.offsetParent !== null) {
+      if (eco && rail && rail.offsetParent !== null && eco.offsetParent !== null) {
         rail.scrollTo({ top: Math.max(0, eco.offsetTop - 8), behavior: "smooth" });
         eco.classList.remove("eco-flash");
         void eco.offsetWidth;
