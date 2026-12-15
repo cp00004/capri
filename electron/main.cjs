@@ -11,7 +11,7 @@
 const {
   app, BrowserWindow, Tray, Menu,
   nativeImage, ipcMain, shell, session, screen, Notification, powerMonitor,
-  desktopCapturer,
+  desktopCapturer, dialog,
   net: electronNet,
   protocol
 } = require("electron");
@@ -189,10 +189,15 @@ app.whenReady().then(() => {
   // one-person tool and the owner asked for everything on the PC in one take.
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
-      if (!isOwner()) { callback({}); return; }
-      const sources = await desktopCapturer.getSources({ types: ["screen"] });
+      // Capri Live sets an explicit pending source when the user presses
+      // Capture; that user-initiated choice is honoured for any local user.
+      // Without it the original owner-only behaviour is unchanged.
+      if (!isOwner() && !livePendingSourceId) { callback({}); return; }
+      const sources = await desktopCapturer.getSources({ types: ["screen", "window"] });
       if (!sources.length) { callback({}); return; }
-      callback({ video: sources[0], audio: "loopback" });
+      const chosen = livePendingSourceId ? sources.find((s) => s.id === livePendingSourceId) : null;
+      livePendingSourceId = null;
+      callback({ video: chosen || sources[0], audio: "loopback" });
     } catch (err) {
       logLine(`display media: ${err?.message || err}`);
       callback({});
@@ -2701,6 +2706,174 @@ function recPathInside(target) {
   const full = path.resolve(String(target || ""));
   return full.toLowerCase().startsWith(dir) && fs.existsSync(full);
 }
+
+
+// ── Capri Live (recording / streaming studio) ─────────────────────────────
+// The renderer owns capture + MediaRecorder. Main process provides: the
+// source list, the explicit capture-source choice for the display-media
+// handler, file saving into the recordings folder, the RTMP push (ffmpeg
+// fed chunk-by-chunk over IPC; the stream key never leaves this process),
+// and a foreground-window poll so Live can label what game/app is focused.
+let livePendingSourceId = null;
+let liveStream = null;
+let liveStreamKey = "";
+let liveOutDir = "";
+let liveGameTimer = null;
+let liveGameLast = "";
+const liveSaveStreams = new Map();
+let liveFfmpegPath = "ffmpeg";
+try { liveFfmpegPath = require("ffmpeg-static") || liveFfmpegPath; } catch { /* PATH fallback */ }
+
+function liveSend(channel, data) {
+  try { if (win && !win.isDestroyed()) win.webContents.send(channel, data); } catch { /* window closing */ }
+}
+function liveDir() {
+  const dir = liveOutDir || path.join(app.getPath("videos"), "Capri Live");
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { /* created on save */ }
+  return dir;
+}
+ipcMain.handle("live-sources", async () => {
+  try {
+    const sources = await desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 320, height: 180 } });
+    return sources.map((s) => ({
+      id: s.id,
+      name: s.name || s.id,
+      kind: String(s.id).startsWith("screen") ? "screen" : "window",
+      thumb: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : "",
+    }));
+  } catch (err) {
+    logLine("live sources: " + (err?.message || err));
+    return [];
+  }
+});
+ipcMain.handle("live-set-source", (_event, id) => {
+  livePendingSourceId = String(id || "") || null;
+  return { ok: true };
+});
+ipcMain.handle("live-dir", () => liveDir());
+ipcMain.handle("live-pick-dir", async () => {
+  try {
+    const r = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"], title: "Capri Live recordings folder" });
+    if (r.canceled || !r.filePaths?.length) return { ok: false, path: liveDir() };
+    liveOutDir = r.filePaths[0];
+    return { ok: true, path: liveOutDir };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err), path: liveDir() };
+  }
+});
+ipcMain.handle("live-open-dir", () => {
+  try { shell.openPath(liveDir()); } catch { /* noop */ }
+  return { ok: true, path: liveDir() };
+});
+ipcMain.handle("live-save", async (_event, payload) => {
+  try {
+    const rawName = String(payload?.name || ("capri-live-" + recStamp() + ".webm")).replace(/[<>:\"/\\|?*]/g, "-");
+    const buf = Buffer.from(payload?.data || []);
+    if (!buf.length) return { ok: false, error: "empty recording" };
+    const file = path.join(liveDir(), rawName);
+    await fs.promises.writeFile(file, buf);
+    return { ok: true, path: file, name: rawName };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+});
+ipcMain.handle("live-save-begin", (_event, name) => {
+  try {
+    const rawName = String(name || ("capri-live-" + recStamp() + ".webm")).replace(/[<>:\"/\\|?*]/g, "-");
+    const file = path.join(liveDir(), rawName);
+    const ws = fs.createWriteStream(file);
+    const id = "live-save-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    liveSaveStreams.set(id, { ws, file, name: rawName, bytes: 0 });
+    return { ok: true, id, name: rawName };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+});
+ipcMain.on("live-save-append", (event, id, data) => {
+  const entry = liveSaveStreams.get(String(id || ""));
+  if (!entry) return;
+  try {
+    const buf = Buffer.from(data || []);
+    entry.bytes += buf.length;
+    entry.ws.write(buf);
+  } catch (err) {
+    logLine("live save append: " + (err?.message || err));
+  }
+});
+ipcMain.handle("live-save-end", (_event, id) => new Promise((resolve) => {
+  const entry = liveSaveStreams.get(String(id || ""));
+  if (!entry) return resolve({ ok: false, error: "unknown save session" });
+  liveSaveStreams.delete(String(id));
+  entry.ws.end(() => resolve({ ok: true, path: entry.file, name: entry.name, bytes: entry.bytes }));
+}));
+ipcMain.handle("live-set-key", (_event, key) => {
+  liveStreamKey = String(key || "");
+  return { ok: true, hasKey: Boolean(liveStreamKey) };
+});
+ipcMain.handle("live-stream-start", (_event, opts) => {
+  if (liveStream) return { ok: false, error: "already streaming" };
+  if (!liveStreamKey) return { ok: false, error: "add your stream key first" };
+  try {
+    const platform = String(opts?.platform || "twitch").toLowerCase();
+    const host = platform === "youtube" ? "a.rtmp.youtube.com/live2/" : "live.twitch.tv/app/";
+    const url = "rtmp://" + host + liveStreamKey;
+    const proc = spawn(liveFfmpegPath, [
+      "-loglevel", "error", "-i", "pipe:0",
+      "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "128k", "-f", "flv", url,
+    ], { windowsHide: true });
+    liveStream = { proc, startedAt: Date.now() };
+    proc.stderr.on("data", (d) => logLine("live-ffmpeg: " + String(d).trim().slice(0, 300)));
+    proc.on("error", (err) => {
+      logLine("live stream error: " + (err?.message || err));
+      if (liveStream && liveStream.proc === proc) liveStream = null;
+      liveSend("live-stream-status", { streaming: false, error: String(err?.message || err) });
+    });
+    proc.on("exit", (code) => {
+      if (liveStream && liveStream.proc === proc) liveStream = null;
+      liveSend("live-stream-status", { streaming: false, code: code ?? null });
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+});
+ipcMain.on("live-stream-chunk", (_event, data) => {
+  if (!liveStream?.proc?.stdin?.writable) return;
+  try { liveStream.proc.stdin.write(Buffer.from(data || [])); } catch { /* pipe broken; exit handler reports */ }
+});
+ipcMain.handle("live-stream-stop", () => {
+  try { liveStream?.proc?.stdin?.end(); } catch { /* noop */ }
+  try { liveStream?.proc?.kill(); } catch { /* noop */ }
+  liveStream = null;
+  return { ok: true };
+});
+function livePollGame() {
+  const psDef = "using System;using System.Runtime.InteropServices;using System.Text;public class CapriFg{[DllImport(\"user32.dll\")]public static extern IntPtr GetForegroundWindow();[DllImport(\"user32.dll\")]public static extern int GetWindowText(IntPtr h,StringBuilder s,int n);[DllImport(\"user32.dll\")]public static extern uint GetWindowThreadProcessId(IntPtr h,out uint p);}";
+  const ps = "Add-Type -TypeDefinition '" + psDef + "';$h=[CapriFg]::GetForegroundWindow();$sb=New-Object System.Text.StringBuilder 512;[void][CapriFg]::GetWindowText($h,$sb,512);$owner=0;[void][CapriFg]::GetWindowThreadProcessId($h,[ref]$owner);$pn='unknown';try{$pn=(Get-Process -Id $owner -ErrorAction Stop).ProcessName}catch{};Write-Output $pn;Write-Output $sb.ToString()";
+  execFile("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps], { windowsHide: true, timeout: 9000 }, (err, stdout) => {
+    if (err || !stdout) return;
+    const lines = String(stdout).trim().split(/\r?\n/);
+    const process = (lines[0] || "").trim();
+    const title = (lines[1] || "").trim();
+    if (!process) return;
+    const key = process + "|" + title;
+    if (key === liveGameLast) return;
+    liveGameLast = key;
+    liveSend("live-game", { process, title });
+  });
+}
+ipcMain.handle("live-game-monitor", (_event, on) => {
+  if (on && !liveGameTimer) {
+    livePollGame();
+    liveGameTimer = setInterval(livePollGame, 2000);
+  }
+  if (!on && liveGameTimer) {
+    clearInterval(liveGameTimer);
+    liveGameTimer = null;
+  }
+  return { ok: true, on: Boolean(liveGameTimer) };
+});
 
 ipcMain.handle("capri-rec-owner", () => isOwner());
 

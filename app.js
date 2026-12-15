@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.2.8";
+const APP_VERSION = "6.3.0";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -5844,6 +5844,47 @@ window.capriAppResume = () => {
     resumeWakeWord();
   } catch { /* the normal app keeps running even if this tidies nothing */ }
 };
+
+/* ------------------------------------------------------------- ecosystem hub */
+// One launcher for every Capri environment. The secret commands keep
+// working exactly as before; these cards are the visible way in. Developer
+// Mode can be switched off here — only the hub card hides, its secret
+// command still reaches it by design.
+const ECO_DEV_KEY = "capri.ecosystem.devEnabled";
+function ecosystemDevEnabled() { try { return localStorage.getItem(ECO_DEV_KEY) !== "0"; } catch { return true; } }
+function applyEcosystemDevToggle() {
+  const on = ecosystemDevEnabled();
+  const toggle = document.getElementById("ecoDevToggle");
+  if (toggle) toggle.checked = on;
+  document.querySelectorAll('[data-eco-app="dev"]').forEach((card) => { card.classList.toggle("is-disabled", !on); card.setAttribute("aria-disabled", String(!on)); });
+}
+function initEcosystemHub() {
+  const hub = document.getElementById("ecosystem");
+  if (!hub || hub.dataset.wired) return;
+  hub.dataset.wired = "1";
+  applyEcosystemDevToggle();
+  document.addEventListener("click", (event) => {
+    const card = event.target.closest("[data-eco-app]");
+    if (!card) return;
+    const app = card.dataset.ecoApp;
+    try {
+      if (app === "ai") {
+        window.CapriCut?.close?.(); window.CapriDev?.close?.(); window.CapriLive?.close?.();
+        capriAppResume();
+        document.getElementById("chatInput")?.focus();
+      } else if (app === "cut") window.CapriCut?.open?.();
+      else if (app === "live") window.CapriLive?.open?.();
+      else if (app === "dev") { if (ecosystemDevEnabled()) window.CapriDev?.open?.(); }
+    } catch { /* module not loaded yet */ }
+  });
+  const toggle = document.getElementById("ecoDevToggle");
+  toggle?.addEventListener("change", () => {
+    try { localStorage.setItem(ECO_DEV_KEY, toggle.checked ? "1" : "0"); } catch { /* storage unavailable */ }
+    applyEcosystemDevToggle();
+    showNotice(toggle.checked ? "Developer Mode is available in the Ecosystem hub." : "Developer Mode hidden from the hub. Its secret command still works.", null, null, 5000);
+  });
+}
+initEcosystemHub();
 
 /* ---------------------------------------------------------------- my side */
 

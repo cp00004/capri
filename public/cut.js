@@ -620,11 +620,105 @@
 
   function freshProject() {
     const now = new Date().toISOString();
-    return { version: 1, id: uid("project"), name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [], detachedLooks: [], background: clone(BACKGROUND_DEFAULTS), createdAt: now, updatedAt: now };
+    return { version: 1, id: uid("project"), name: "Untitled edit", width: 1280, height: 720, ratio: "16:9", clips: [], texts: [], detachedLooks: [], videoTracks: 1, trackStates: {}, background: clone(BACKGROUND_DEFAULTS), createdAt: now, updatedAt: now };
   }
 
   function snapshot() { return clone(state.project); }
-  function visualClips() { return state.project.clips.filter((c) => c.kind !== "audio"); }
+  // ---- Multi-track model ----
+  // Track 0 is the main (V1) ripple track: clips placed sequentially, all
+  // existing transition/xfade semantics unchanged. Tracks 1..7 (V2..V8) are
+  // overlay tracks: clips carry an explicit timeline `start` and composite
+  // over the main track in preview and export without rippling anything.
+  function clipTrack(clip) {
+    const t = Math.floor(num(clip?.track, 0));
+    return Number.isFinite(t) && t > 0 && t <= 7 ? t : 0;
+  }
+  function trackState(track) {
+    const all = state.project.trackStates && typeof state.project.trackStates === "object" ? state.project.trackStates : {};
+    const s = all[String(track)] || {};
+    return { hidden: !!s.hidden, locked: !!s.locked, muted: !!s.muted };
+  }
+  function isTrackLocked(clip) { return clipTrack(clip) > 0 && trackState(clipTrack(clip)).locked; }
+  function mainClips() { return state.project.clips.filter((c) => c.kind !== "audio" && clipTrack(c) === 0); }
+  function allVisuals() { return state.project.clips.filter((c) => c.kind !== "audio"); }
+  function overlayClips(track) {
+    return state.project.clips.filter((c) => c.kind !== "audio" && clipTrack(c) === track)
+      .sort((a, b) => num(a.start) - num(b.start));
+  }
+  function overlayAt(track, time) {
+    return overlayClips(track).find((c) => time >= num(c.start) && time < num(c.start) + clipDuration(c)) || null;
+  }
+  function videoTrackCount() {
+    let m = 1;
+    for (const c of state.project.clips) if (c.kind !== "audio") m = Math.max(m, clipTrack(c) + 1);
+    return Math.max(m, clamp(Math.floor(num(state.project.videoTracks, 1)), 1, 8, 1));
+  }
+  function clipBaseStart(clip) {
+    if (clipTrack(clip) > 0) return num(clip.start);
+    const i = mainClips().indexOf(clip);
+    return i >= 0 ? visualStart(i) : num(clip.start);
+  }
+  function resolveTrackOverlaps(track) {
+    const sorted = overlayClips(track);
+    let cursor = 0;
+    for (const c of sorted) {
+      if (num(c.start) < cursor) c.start = Number(cursor.toFixed(2));
+      cursor = num(c.start) + clipDuration(c) + 0.05;
+    }
+  }
+  function moveClipToTrack(clip, track, atTime = null) {
+    if (!clip || clip.kind === "audio") return false;
+    track = clamp(Math.floor(num(track, 0)), 0, 7);
+    const from = clipTrack(clip);
+    if (track === from && atTime == null) return true;
+    commit(() => {
+      if (track > 0) {
+        const fallback = from > 0 ? num(clip.start) : visualStart(mainClips().indexOf(clip));
+        clip.track = track;
+        clip.start = Number(clamp(atTime ?? fallback, 0, 359999, 0).toFixed(2));
+      } else {
+        const t = atTime ?? (from > 0 ? num(clip.start) : null);
+        clip.track = 0;
+        delete clip.start;
+        const arr = state.project.clips;
+        const at = arr.indexOf(clip);
+        if (at >= 0) {
+          arr.splice(at, 1);
+          const mains = mainClips();
+          let insertAt = arr.length;
+          if (t != null) {
+            for (let i = 0; i < mains.length; i += 1) {
+              if (visualStart(i) >= t) { insertAt = arr.indexOf(mains[i]); break; }
+            }
+          }
+          if (insertAt < 0) insertAt = arr.length;
+          arr.splice(insertAt, 0, clip);
+        }
+      }
+      if (from > 0) resolveTrackOverlaps(from);
+      if (track > 0) resolveTrackOverlaps(track);
+      state.selected = { kind: "clip", id: clip.id };
+    });
+    return true;
+  }
+  function addVideoTrack() {
+    if (videoTrackCount() >= 8) return;
+    commit(() => {
+      state.project.videoTracks = Math.min(8, videoTrackCount() + 1);
+    });
+    renderTimeline();
+  }
+  function trackButtonsHtml(item) {
+    const count = videoTrackCount();
+    const cur = clipTrack(item);
+    let out = "";
+    for (let n = 0; n < count; n += 1) {
+      out += '<button type="button" class="cut-mini' + (n === cur ? " accent" : " quiet") + '" data-track-set="' + n + '" title="Move clip to track ' + (n === 0 ? "MAIN V1" : "V" + (n + 1)) + '">' + (n === 0 ? "MAIN V1" : "V" + (n + 1)) + "</button>";
+    }
+    if (count < 8) out += '<button type="button" class="cut-mini quiet" data-track-add="1" title="Add a new video track above the main track">+ TRACK</button>';
+    return out;
+  }
+  function visualClips() { return mainClips(); }
   function audioClips() { return state.project.clips.filter((c) => c.kind === "audio"); }
   function detachedLooks() { return Array.isArray(state.project?.detachedLooks) ? state.project.detachedLooks : []; }
   function clipDuration(clip) { return Math.max(0.1, num(clip.duration, 5) / clamp(clip.speed, 0.25, 4, 1)); }
@@ -670,9 +764,11 @@
   }
   function projectDuration() {
     const visual = visualLayout().duration;
+    const overlays = state.project.clips.filter((c) => clipTrack(c) > 0)
+      .reduce((end, c) => Math.max(end, num(c.start) + clipDuration(c)), 0);
     const audio = audioClips().reduce((end, c) => Math.max(end, num(c.start) + clipDuration(c)), 0);
     const looks = detachedLooks().reduce((end, look) => Math.max(end, num(look.start) + num(look.duration, 5)), 0);
-    return Math.max(0, visual, audio, looks);
+    return Math.max(0, visual, overlays, audio, looks);
   }
   function visualStart(index) {
     const starts = visualLayout().starts;
@@ -698,10 +794,18 @@
     project.width = clamp(project.width || 1280, 320, 3840, 1280);
     project.height = clamp(project.height || 720, 180, 2160, 720);
     project.ratio = Object.entries(RATIOS).find(([, dims]) => dims[0] === project.width && dims[1] === project.height)?.[0] || "CUSTOM";
+    project.videoTracks = clamp(Math.floor(num(project.videoTracks, 1)), 1, 8, 1);
+    if (!project.trackStates || typeof project.trackStates !== "object" || Array.isArray(project.trackStates)) project.trackStates = {};
+    for (const key of Object.keys(project.trackStates)) {
+      const s = project.trackStates[key] && typeof project.trackStates[key] === "object" ? project.trackStates[key] : {};
+      project.trackStates[key] = { hidden: !!s.hidden, locked: !!s.locked, muted: !!s.muted };
+    }
     project.clips = project.clips.filter((clip) => clip && typeof clip === "object" && !Array.isArray(clip));
     project.texts = project.texts.filter((text) => text && typeof text === "object" && !Array.isArray(text));
     project.clips.forEach((clip) => {
       clip.reverse = Boolean(clip.reverse);
+      clip.track = clip.kind === "audio" ? 0 : clamp(Math.floor(num(clip.track, 0)), 0, 7);
+      if (clip.track > 0) clip.start = clamp(clip.start, 0, 359999, 0);
       clip.effect = EFFECT_IDS.has(clip.effect) ? clip.effect : "none";
       clip.effectAmount = clamp(clip.effectAmount, 0, 1, 1);
       clip.effectSettings = normalizeEffectSettings(clip);
@@ -1081,6 +1185,244 @@
     });
   }
 
+  // ---- Overlay track lanes (V2..Vn) + lane header controls ----
+  const LANE_SVG = {
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  };
+  function laneBtn(act, trackKey, on, title, svg) {
+    return '<button type="button" class="lane-btn' + (on ? " on" : "") + '" data-lane-btn="' + act + '" data-lane-track="' + trackKey + '" title="' + title + '" aria-label="' + title + '">' + svg + "</button>";
+  }
+  function positionLaneLabels() {
+    const inner = $("cutTimelineInner");
+    if (!inner) return;
+    let y = 26;
+    for (const child of inner.children) {
+      if (child.id === "cutRuler") { y = 26; continue; }
+      if (!child.classList.contains("cut-track")) continue;
+      const label = child.previousElementSibling;
+      if (label && label.classList.contains("cut-track-label")) label.style.top = y + "px";
+      y += child.id === "cutLookTrack" ? 30 : 48;
+    }
+  }
+  function enrichLaneLabels() {
+    const inner = $("cutTimelineInner");
+    if (!inner) return;
+    const labelBefore = (laneEl) => {
+      const n = laneEl ? laneEl.previousElementSibling : null;
+      return n && n.classList.contains("cut-track-label") ? n : null;
+    };
+    const setLabel = (labelEl, trackKey, name, onlyEye) => {
+      if (!labelEl) return;
+      const st = trackState(trackKey);
+      let btns = laneBtn("hidden", trackKey, st.hidden, "Hide track " + name, LANE_SVG.eye);
+      if (!onlyEye) {
+        btns += laneBtn("locked", trackKey, st.locked, "Lock track " + name, LANE_SVG.lock);
+        btns += laneBtn("muted", trackKey, st.muted, "Mute track " + name, LANE_SVG.vol);
+      }
+      const numKey = Number(trackKey);
+      if (trackKey !== "audio" && numKey > 0 && numKey === videoTrackCount() - 1 && videoTrackCount() > 1 && !overlayClips(numKey).length) {
+        btns += laneBtn("remove", trackKey, false, "Remove track " + name, LANE_SVG.x);
+      }
+      labelEl.innerHTML = '<span class="lane-name">' + esc(name) + '</span><span class="lane-btns">' + btns + "</span>";
+    };
+    setLabel(labelBefore($("cutVideoTrack")), 0, "VIDEO");
+    setLabel(labelBefore($("cutTextTrack")), "text", "TEXT", true);
+    setLabel(labelBefore($("cutAudioTrack")), "audio", "AUDIO");
+    inner.querySelectorAll(".overlay-track-lane").forEach((lane) => {
+      const n = Number(lane.dataset.track);
+      setLabel(labelBefore(lane), n, "V" + (n + 1));
+    });
+  }
+  function bindOverlayLaneDrop(lane, track) {
+    lane.querySelectorAll(".cut-clip").forEach((el) => { el.draggable = true; });
+    lane.addEventListener("dragstart", (event) => {
+      const clipEl = event.target.closest(".cut-clip[data-clip-id]");
+      if (!clipEl) return;
+      draggedClip = clipEl.dataset.clipId;
+      draggedEffect = "";
+      draggedTransition = "";
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", draggedClip);
+    });
+    lane.addEventListener("dragover", (event) => {
+      if (!draggedClip && !acceptsLookDrag()) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = draggedClip ? "move" : "copy";
+      document.querySelectorAll(".effect-drop-target").forEach((item) => item.classList.remove("effect-drop-target"));
+      if (acceptsLookDrag()) updateDropGhost(lane, event.clientX);
+    });
+    lane.addEventListener("dragleave", (event) => {
+      if (!lane.contains(event.relatedTarget)) clearDropFeedback();
+    });
+    lane.addEventListener("drop", (event) => {
+      if (!draggedClip && !acceptsLookDrag()) return;
+      event.preventDefault();
+      if (draggedEffect || draggedTransition) {
+        const effect = draggedEffect || event.dataTransfer.getData(EFFECT_DRAG_TYPE);
+        const transition = draggedTransition || event.dataTransfer.getData(TRANSITION_DRAG_TYPE);
+        if (effect && !transition) {
+          const placement = dropPlacement(lane, event.clientX);
+          if (placement) applyEffect(effect, placement.clip.id, draggedEffectKind, placement.start);
+          else {
+            const t = event.target.closest("[data-clip-id]");
+            if (t) applyEffect(effect, t.dataset.clipId, draggedEffectKind);
+          }
+        }
+        draggedEffect = "";
+        draggedTransition = "";
+        clearDropFeedback();
+        return;
+      }
+      const clip = findItem(draggedClip, "clip");
+      const atTime = trackTimeAt(lane, event.clientX);
+      draggedClip = "";
+      clearDropFeedback();
+      if (clip) moveClipToTrack(clip, track, atTime);
+    });
+  }
+  function buildOverlayLanes() {
+    const inner = $("cutTimelineInner");
+    if (!inner) return;
+    inner.querySelectorAll(".overlay-track-lane, .overlay-track-label").forEach((el) => el.remove());
+    const videoLane = $("cutVideoTrack");
+    if (!videoLane) return;
+    const count = videoTrackCount();
+    for (let n = count - 1; n >= 1; n -= 1) {
+      const st = trackState(n);
+      const lane = document.createElement("div");
+      lane.className = "cut-track overlay-track-lane";
+      lane.id = "cutTrack" + n;
+      lane.dataset.track = String(n);
+      lane.innerHTML = overlayClips(n).map((clip) => {
+        const selected = state.selected?.kind === "clip" && state.selected.id === clip.id;
+        const w = Math.max(12, clipDuration(clip) * PX_PER_SECOND);
+        return '<div class="cut-clip' + (selected ? " selected" : "") + (st.locked ? " locked" : "") + '" data-clip-id="' + esc(clip.id) + '" data-track="' + n + '" style="left:' + (num(clip.start) * PX_PER_SECOND) + "px;width:" + w + 'px" title="' + esc(clip.name) + " · V" + (n + 1) + (st.locked ? " · locked" : "") + ' · drag to move, drag edges to trim"><span class="cut-clip-handle start" data-clip-handle="start" title="Trim start"></span><span class="cut-clip-name">' + esc(clip.name) + (clip.reverse ? " ↺" : "") + '</span><span class="cut-clip-duration">' + (clip.reverse ? "REV · " : "") + formatTime(clipDuration(clip)) + '</span><span class="cut-clip-handle end" data-clip-handle="end" title="Trim end"></span></div>';
+      }).join("");
+      const label = document.createElement("div");
+      label.className = "cut-track-label overlay-track-label";
+      label.dataset.labelTrack = String(n);
+      label.textContent = "V" + (n + 1);
+      const videoLabelEl = videoLane.previousElementSibling && videoLane.previousElementSibling.classList.contains("cut-track-label") ? videoLane.previousElementSibling : null;
+      const insertAnchor = videoLabelEl || videoLane;
+      insertAnchor.before(lane);
+      lane.before(label);
+      if (st.hidden) lane.classList.add("track-hidden");
+      bindOverlayLaneDrop(lane, n);
+    }
+    positionLaneLabels();
+    enrichLaneLabels();
+  }
+
+  // ---- Overlay preview compositing (CSS-positioned pool, one pair per track) ----
+  const overlayPool = new Map();
+  function getOverlayEls(track) {
+    let pair = overlayPool.get(track);
+    if (pair) return pair;
+    const make = (kind) => {
+      const el = document.createElement(kind);
+      el.className = "cut-overlay-el hidden";
+      if (kind === "video") { el.muted = true; el.playsInline = true; el.preload = "auto"; }
+      const fx = $("cutFxCanvas");
+      if (fx && fx.parentElement) fx.parentElement.insertBefore(el, fx);
+      else if ($("cutPreview") && $("cutPreview").parentElement) $("cutPreview").parentElement.appendChild(el);
+      return el;
+    };
+    pair = { video: make("video"), img: make("img"), clipId: "" };
+    overlayPool.set(track, pair);
+    return pair;
+  }
+  function overlayMediaTime(clip, t) {
+    const local = clamp(t - num(clip.start), 0, clipDuration(clip));
+    const speed = clipSpeed(clip);
+    const srcStart = num(clip.sourceStart, 0);
+    if (clip.reverse) return srcStart + Math.max(0, num(clip.duration, 5) - local * speed);
+    return srcStart + local * speed;
+  }
+  function syncOverlays() {
+    if (!state.project || !$("cutPreview")) return;
+    const t = state.playhead;
+    const count = videoTrackCount();
+    for (let n = 1; n <= 7; n += 1) {
+      const existing = overlayPool.get(n);
+      if (n >= count) {
+        if (existing) {
+          existing.video.classList.add("hidden");
+          existing.img.classList.add("hidden");
+          try { existing.video.pause(); } catch { /* noop */ }
+          existing.clipId = "";
+        }
+        continue;
+      }
+      const st = trackState(n);
+      const clip = st.hidden ? null : overlayAt(n, t);
+      const els = getOverlayEls(n);
+      if (!clip) {
+        els.video.classList.add("hidden");
+        els.img.classList.add("hidden");
+        try { els.video.pause(); } catch { /* noop */ }
+        els.clipId = "";
+        continue;
+      }
+      const settings = normalizeEffectSettings(clip);
+      const widthPct = clamp(num(settings.scale, 1) * 100, 5, 200);
+      const leftPct = (0.5 + clamp(num(settings.x, 0), -0.5, 0.5, 0)) * 100;
+      const topPct = (0.5 + clamp(num(settings.y, 0), -0.5, 0.5, 0)) * 100;
+      const rot = clamp(num(settings.rotation, 0), -180, 180, 0);
+      const styleFor = (el) => {
+        el.style.left = leftPct + "%";
+        el.style.top = topPct + "%";
+        el.style.width = widthPct + "%";
+        el.style.transform = "translate(-50%,-50%) rotate(" + rot + "deg)";
+        el.style.opacity = String(clamp(num(settings.opacity, 1), 0, 1, 1));
+      };
+      const local = t - num(clip.start);
+      const filters = [];
+      const b = 1 + clamp(clip.brightness, -0.5, 0.5, 0);
+      const c = clamp(clip.contrast, 0.5, 2, 1);
+      const s = clamp(clip.saturation, 0, 3, 1);
+      if (b !== 1) filters.push("brightness(" + b.toFixed(2) + ")");
+      if (c !== 1) filters.push("contrast(" + c.toFixed(2) + ")");
+      if (s !== 1) filters.push("saturate(" + s.toFixed(2) + ")");
+      for (const inst of activeEffectInstances(clip, true, local)) {
+        if (CSS_LOOK_MAP[inst.id]) filters.push(scaleCssFilter(CSS_LOOK_MAP[inst.id], inst.amount));
+      }
+      const filterStr = filters.join(" ");
+      if (clip.kind === "image") {
+        const img = els.img;
+        if (els.clipId !== clip.id) { els.clipId = clip.id; img.src = mediaUrlFor(clip.path); }
+        els.video.classList.add("hidden");
+        try { els.video.pause(); } catch { /* noop */ }
+        img.classList.remove("hidden");
+        img.style.filter = filterStr;
+        styleFor(img);
+      } else {
+        const v = els.video;
+        if (els.clipId !== clip.id) {
+          els.clipId = clip.id;
+          v.src = mediaUrlFor(clip.path);
+          try { v.load(); } catch { /* noop */ }
+        }
+        els.img.classList.add("hidden");
+        v.classList.remove("hidden");
+        v.style.filter = filterStr;
+        styleFor(v);
+        const muted = st.muted || clip.muted;
+        v.muted = muted;
+        if (!muted) v.volume = clamp(num(clip.volume, 1), 0, 1, 1);
+        if (Math.abs((v.playbackRate || 1) - clipSpeed(clip)) > 0.001) v.playbackRate = clipSpeed(clip);
+        const media = overlayMediaTime(clip, t);
+        if (v.readyState >= 1 && Math.abs((v.currentTime || 0) - media) > 0.12) {
+          try { v.currentTime = media; } catch { /* noop */ }
+        }
+        if (liveState.playing && !clip.reverse && v.paused && v.readyState >= 2) v.play().catch(() => {});
+        if (!liveState.playing && !v.paused) v.pause();
+      }
+    }
+  }
+
   function renderTimeline() {
     const duration = projectDuration();
     const width = Math.max($("cutTimelineInner").parentElement.clientWidth - 62, duration * PX_PER_SECOND + 80, 480);
@@ -1095,7 +1437,8 @@
     $("cutRuler").style.width = `${width}px`;
 
     const visuals = visualClips();
-    const lookHtml = visuals.map((clip, index) => {
+    const allV = allVisuals();
+    const lookHtml = allV.map((clip, index) => {
       // One draggable segment per effect/filter instance, each with its own
       // timing window. Overlapping instances stack in order on the lane.
       const stack = normalizeEffectStack(clip);
@@ -1104,7 +1447,7 @@
         const preset = EFFECTS.find((entry) => entry.id === inst.id);
         const selected = state.selected?.kind === "look-seg" && state.selected.id === clip.id && (state.selected.effectUid ? state.selected.effectUid === inst.uid : primaryInst?.uid === inst.uid);
         const color = LOOK_COLORS[(index + instIdx) % LOOK_COLORS.length];
-        const left = visualStart(index) + inst.start;
+        const left = clipBaseStart(clip) + inst.start;
         const width = Math.max(14, inst.duration * PX_PER_SECOND);
         return `<div class="cut-look-segment${selected ? " selected" : ""}${inst.enabled === false ? " disabled" : ""}" data-clip-id="${esc(clip.id)}" data-look-clip-id="${esc(clip.id)}" data-effect-uid="${esc(inst.uid)}" style="left:${left * PX_PER_SECOND}px;width:${width}px;--look-color:${color}" title="${esc(preset?.label || inst.id)} · ${Math.round(clamp(inst.amount, 0, 1, 1) * 100)}% strength · ${inst.start.toFixed(2)}s + ${inst.duration.toFixed(2)}s · drag to move, drag either edge to resize"><span>${esc(preset?.label || inst.id)}</span><button class="cut-look-handle start" type="button" data-effect-handle="start" data-effect-uid="${esc(inst.uid)}" aria-label="Resize effect start"></button><button class="cut-look-handle end" type="button" data-effect-handle="end" data-effect-uid="${esc(inst.uid)}" aria-label="Resize effect end"></button></div>`;
       }).join("");
@@ -1147,6 +1490,7 @@
     $("cutVideoTrack").innerHTML = videoHtml + transitionHtml;
     $("cutTextTrack").innerHTML = textHtml;
     $("cutAudioTrack").innerHTML = audioHtml;
+    buildOverlayLanes();
     paintMultiSelection();
     $("cutTimelineStatus").textContent = `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT · ${formatTime(duration)}`;
     $("cutSeek").max = String(Math.max(0.1, duration));
@@ -1245,7 +1589,7 @@
     const mediaControls = item.kind === "audio" ? `
       <div class="cut-inspector-section"><p class="cut-kicker">TIMING</p><div class="cut-form-row">${field("START", "start", item.start, "number", 'min="0" step="0.1"')}${field("DURATION", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${reverseControl}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">SOUND</p>${soundControls}</div>` : `
-      <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET TRANSFORM</button></div>${item.kind === "video" ? reverseControl : ""}</div>
+      <div class="cut-inspector-section"><p class="cut-kicker">TRIM & MOTION</p><div class="cut-form-row">${field("SOURCE IN", "sourceStart", item.sourceStart, "number", 'min="0" step="0.1"')}${field("LENGTH", "duration", item.duration, "number", 'min="0.2" max="3600" step="0.1"')}</div>${range("SPEED", "speed", item.speed, 0.25, 4, 0.05)}<div class="cut-form-row one">${field("FRAME FIT", "fit", options(["contain", "cover", "stretch"], item.fit), "select")}</div><div class="cut-form-row one"><span class="cut-field-label">TRACK</span><div class="lane-btns" style="flex-wrap:wrap">${trackButtonsHtml(item)}</div></div><div class="cut-form-row"><button class="cut-mini quiet" type="button" data-action="center-item">CENTER</button><button class="cut-mini quiet" type="button" data-action="reset-transform">RESET TRANSFORM</button></div>${item.kind === "video" ? reverseControl : ""}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">EFFECT STACK (${effectStack.length})</p>${stackHtml}<div class="cut-form-row one">${field("ADD EFFECT / FILTER TO STACK", "effect", catalogOptions(EFFECTS, "none"), "select")}</div><label class="cut-range-row"><span>STRENGTH</span><input type="range" data-prop="effectAmount" min="0" max="100" step="1" value="${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}" /><output data-output="effectAmount">${Math.round(clamp(item.effectAmount, 0, 1, 1) * 100)}</output></label>${range("OPACITY", "effectOpacity", effectSettings.opacity, 0, 1)}${range("SCALE", "effectScale", effectSettings.scale, 0.25, 3)}${range("POSITION X", "effectX", effectSettings.x, -0.5, 0.5)}${range("POSITION Y", "effectY", effectSettings.y, -0.5, 0.5)}${range("ROTATION", "effectRotation", effectSettings.rotation, -180, 180, 1)}${range("MOTION", "effectMotion", effectSettings.motion, 0, 1)}${range("MOTION SPEED", "effectSpeed", effectSettings.speed, 0.1, 4, 0.1)}<p class="cut-kicker">LOOK TIMING</p>${range("START", "effectStart", effectSettings.start, 0, Math.max(0.1, clipDuration(item) - 0.1), 0.1)}${range("DURATION", "effectDuration", effectSettings.duration, 0.1, Math.max(0.1, clipDuration(item) - effectSettings.start), 0.1)}<p class="cut-inspector-note">Drag either edge of the look on the timeline for precise timing.</p>${range("BRIGHT", "brightness", item.brightness, -0.5, 0.5)}${range("CONTRAST", "contrast", item.contrast, 0.5, 2)}${range("SATURATION", "saturation", item.saturation, 0, 3)}</div>
       <div class="cut-inspector-section"><p class="cut-kicker">JOIN AFTER CLIP</p>${transHtml}<div class="cut-form-row one">${field("ADD TRANSITION TO THIS JOIN", "transitionStyle", catalogOptions(TRANSITIONS, "cut"), "select")}</div>${range("LENGTH", "transitionDuration", joinTransition.duration || clamp(item.transition?.duration, 0.05, 1.5, 0.45), 0.05, 1.5, 0.05)}${item.transition?.style && item.transition.style !== "cut" ? range("START OFFSET", "transitionStart", joinTransition.start, -joinTransition.duration, -0.05, 0.05) : ""}<p class="cut-inspector-note">Drag the transition or its edges on the timeline.</p></div>
       <details class="cut-inspector-section cut-background-details"><summary>CANVAS BACKGROUND</summary>${backgroundControls(background)}<p class="cut-inspector-note">Applies to the whole canvas around contained footage.</p></details>
@@ -2002,6 +2346,7 @@
       const img = $("cutPreviewImg");
       if (img) { img.classList.add("hidden"); img.removeAttribute("src"); }
       syncLiveAudio(false);
+      syncOverlays();
       drawLiveFxOverlay();
       updateTextLayer();
       updatePreviewEmpty();
@@ -2021,8 +2366,11 @@
       if (liveState.playing && !clip.reverse && video.paused) video.play().catch(() => {});
       if (!liveState.playing) video.pause();
     }
+    const baseHidden = trackState(0).hidden;
+    for (const el of [$("cutPreview"), $("cutPreviewImg")]) if (el) el.style.visibility = baseHidden ? "hidden" : "";
     syncLiveAudio(liveState.playing);
     applyLivePreviewStyle();
+    syncOverlays();
     drawLiveFxOverlay();
     updateTextLayer();
     updatePreviewEmpty();
@@ -2511,7 +2859,7 @@
     const span = $("cutTextSpan");
     if (!layer || !span || !state.project) return;
     const t = state.playhead;
-    const item = (state.project.texts || []).find((x) => t >= num(x.start, 0) && t < num(x.start, 0) + Math.max(0.1, num(x.duration, 1)));
+    const item = trackState("text").hidden ? null : (state.project.texts || []).find((x) => t >= num(x.start, 0) && t < num(x.start, 0) + Math.max(0.1, num(x.duration, 1)));
     if (!item) { layer.classList.add("hidden"); return; }
     const stack = document.querySelector(".cut-preview-stack");
     const h = stack?.clientHeight || 720;
@@ -2690,11 +3038,13 @@
       });
       return;
     }
-    const relative = state.playhead - visualStart(index);
+    const isOverlaySplit = clipTrack(item) > 0;
+    const relative = isOverlaySplit ? state.playhead - num(item.start) : state.playhead - visualStart(index);
     if (relative <= 0.05 || relative >= clipDuration(item) - 0.05) return;
     commit(() => {
       const right = clone(item);
       right.id = uid("clip");
+      if (isOverlaySplit) right.start = Number((num(item.start) + relative).toFixed(2));
       const used = relative * clamp(item.speed, 0.25, 4, 1);
       const originalDuration = num(item.duration);
       const totalTimeline = clipDuration(item);
@@ -2760,7 +3110,9 @@
         copy.start = num(item.start) + clipDuration(item);
         state.project.clips.splice(state.project.clips.indexOf(item) + 1, 0, copy);
       } else {
+        if (clipTrack(copy) > 0) copy.start = Number((num(item.start) + clipDuration(item) + 0.05).toFixed(2));
         state.project.clips.splice(state.project.clips.indexOf(item) + 1, 0, copy);
+        if (clipTrack(copy) > 0) resolveTrackOverlaps(clipTrack(copy));
       }
       state.selected = { kind: state.selected.kind, id: copy.id };
     });
@@ -2822,6 +3174,7 @@
     };
     const lookOn = laneOn("cutLookTrack");
     const videoOn = laneOn("cutVideoTrack");
+    const overlayLaneOn = (n) => { const el = document.getElementById("cutTrack" + n); if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom >= yA && r.top <= yB; };
     const textOn = laneOn("cutTextTrack");
     const audioOn = laneOn("cutAudioTrack");
     const overlaps = (a, b) => a < tB && b > tA;
@@ -2830,6 +3183,12 @@
     if (videoOn) {
       visuals.forEach((clip, i) => {
         if (overlaps(visualStart(i), visualStart(i) + clipDuration(clip))) hits.push({ kind: "clip", id: clip.id });
+      });
+    }
+    for (let n = 1; n < videoTrackCount(); n += 1) {
+      if (!overlayLaneOn(n)) continue;
+      overlayClips(n).forEach((clip) => {
+        if (overlaps(num(clip.start), num(clip.start) + clipDuration(clip))) hits.push({ kind: "clip", id: clip.id });
       });
     }
     if (videoOn || lookOn) {
@@ -2843,8 +3202,8 @@
       });
     }
     if (lookOn) {
-      visuals.forEach((clip, i) => {
-        const base = visualStart(i);
+      allVisuals().forEach((clip) => {
+        const base = clipBaseStart(clip);
         normalizeEffectStack(clip).forEach((inst) => {
           if (overlaps(base + inst.start, base + inst.start + inst.duration)) hits.push({ kind: "look-seg", id: clip.id, effectUid: inst.uid });
         });
@@ -3768,6 +4127,14 @@
     }
     const suggestion = event.target.closest("[data-suggest]");
     if (suggestion) applySuggestion(suggestion.closest("[data-suggestion-id]").dataset.suggestionId, suggestion.dataset.suggest);
+    const trackSetBtn = event.target.closest("[data-track-set]");
+    if (trackSetBtn) {
+      const item = selectedItem();
+      if (item && item.kind !== "audio") moveClipToTrack(item, Number(trackSetBtn.dataset.trackSet));
+      return;
+    }
+    const trackAddBtn = event.target.closest("[data-track-add]");
+    if (trackAddBtn) { addVideoTrack(); return; }
     const action = event.target.closest("[data-action]");
     if (action?.dataset.action === "choose-output") chooseOutput();
     if (action?.dataset.action === "clear-text-bg") {
@@ -4237,6 +4604,31 @@
       schedulePreview();
     } else commitInspectorEdit(true);
   };
+  $("cutAddTrack")?.addEventListener("click", () => addVideoTrack());
+  $("cutTimelineInner").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-lane-btn]");
+    if (!btn) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const key = btn.dataset.laneTrack;
+    const act = btn.dataset.laneBtn;
+    commit(() => {
+      const all = state.project.trackStates = state.project.trackStates || {};
+      if (act === "remove") {
+        const n = Number(key);
+        if (!overlayClips(n).length && videoTrackCount() > 1) {
+          delete all[String(n)];
+          state.project.videoTracks = Math.max(1, videoTrackCount() - 1);
+        }
+        return;
+      }
+      const cur = all[key] || {};
+      cur[act] = !cur[act];
+      all[key] = cur;
+    });
+    renderTimeline();
+    syncLivePreview();
+  }, true);
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     const clipHandle = event.target.closest("[data-clip-handle]");
@@ -4247,6 +4639,7 @@
       const id = clipEl?.dataset.textId || clipEl?.dataset.clipId || clipEl?.dataset.audioId || "";
       const item = findItem(id, kind);
       if (!item) return;
+      if (kind === "clip" && isTrackLocked(item)) return;
       event.preventDefault();
       event.stopPropagation();
       if (!state.editBefore) state.editBefore = snapshot();
@@ -4295,14 +4688,15 @@
       const item = rangeDrag.textId ? findItem(rangeDrag.textId, "text") : findItem(rangeDrag.clipId, "clip");
       if (!item) return;
       const deltaSec = (event.clientX - rangeDrag.startX) / PX_PER_SECOND;
-      if (rangeDrag.kind === "text" || item.kind === "audio") {
-        const speed = item.kind === "audio" ? clamp(item.speed, 0.25, 4, 1) : 1;
-        const maxDur = item.kind === "audio" && item.sourceDuration ? Math.max(0.2, (num(item.sourceDuration) - num(item.sourceStart)) / speed) : 600;
+      if (rangeDrag.kind === "text" || item.kind === "audio" || clipTrack(item) > 0) {
+        const speed = (item.kind === "audio" || clipTrack(item) > 0) ? clamp(item.speed, 0.25, 4, 1) : 1;
+        const maxDur = item.sourceDuration && (item.kind === "audio" || clipTrack(item) > 0) ? Math.max(0.2, (num(item.sourceDuration) - num(item.sourceStart)) / speed) : 600;
         if (rangeDrag.edge === "start") {
           const end = rangeDrag.originStart + rangeDrag.originDuration / speed;
           const nextStart = clamp(rangeDrag.originStart + deltaSec, 0, end - 0.2);
           item.start = Number(nextStart.toFixed(2));
           item.duration = Number(((end - nextStart) * speed).toFixed(2));
+          if (item.kind === "video" && clipTrack(item) > 0) item.sourceStart = Number(clamp(rangeDrag.originSourceStart + (nextStart - rangeDrag.originStart) * speed, 0, 3600).toFixed(2));
         } else {
           item.duration = Number(clamp(rangeDrag.originDuration + deltaSec * speed, 0.2, maxDur * speed).toFixed(2));
         }
@@ -4383,6 +4777,14 @@
   };
   const dropPlacement = (trackEl, clientX) => {
     const time = trackTimeAt(trackEl, clientX);
+    const laneTrack = trackEl?.dataset?.track ? Number(trackEl.dataset.track) : 0;
+    if (laneTrack > 0) {
+      const clip = overlayAt(laneTrack, time);
+      if (!clip) return null;
+      const total = clipDuration(clip);
+      const start = clamp(time - num(clip.start), 0, Math.max(0, total - 0.1), 0);
+      return { clip, index: -1, clipBase: num(clip.start), start, duration: Math.min(DROP_FX_SECONDS, Math.max(0.1, total - start)) };
+    }
     const clip = visualAt(time);
     if (!clip) return null;
     const visuals = visualClips();
@@ -4390,7 +4792,7 @@
     if (index < 0) return null;
     const total = clipDuration(clip);
     const start = clamp(time - visualStart(index), 0, Math.max(0, total - 0.1), 0);
-    return { clip, index, start, duration: Math.min(DROP_FX_SECONDS, Math.max(0.1, total - start)) };
+    return { clip, index, clipBase: visualStart(index), start, duration: Math.min(DROP_FX_SECONDS, Math.max(0.1, total - start)) };
   };
   const updateDropGhost = (trackEl, clientX) => {
     if (!draggedEffect) { hideDropGhost(); return; }
@@ -4401,7 +4803,7 @@
     if (!dropGhost.isConnected) lane.appendChild(dropGhost);
     const preset = EFFECTS.find((entry) => entry.id === draggedEffect);
     dropGhost.querySelector("span").textContent = preset?.label || draggedEffect;
-    dropGhost.style.left = `${(visualStart(placement.index) + placement.start) * PX_PER_SECOND}px`;
+    dropGhost.style.left = `${((placement.clipBase ?? visualStart(placement.index)) + placement.start) * PX_PER_SECOND}px`;
     dropGhost.style.width = `${Math.max(14, placement.duration * PX_PER_SECOND)}px`;
     dropGhost.classList.remove("hidden");
   };
@@ -4569,6 +4971,14 @@
         draggedEffect = "";
         draggedTransition = "";
         clearDropFeedback();
+        return;
+      }
+      const draggedItem = findItem(draggedClip, "clip");
+      if (draggedItem && clipTrack(draggedItem) > 0) {
+        const atTime = trackTimeAt(track, event.clientX);
+        draggedClip = "";
+        clearDropFeedback();
+        moveClipToTrack(draggedItem, 0, atTime);
         return;
       }
       if (!targetId || targetId === draggedClip) return;
@@ -5561,7 +5971,7 @@
       const item = findItem(id, kind);
       if (!item) return;
       const type = kind === "text" ? "text" : item.kind === "audio" ? "audio" : "video";
-      moveDrag = { type, id: item.id, kind, pointerId: event.pointerId, startX: event.clientX, originStart: num(item.start), before, moved: false };
+      moveDrag = (kind === "clip" && isTrackLocked(item)) ? null : { type, id: item.id, kind, pointerId: event.pointerId, startX: event.clientX, originStart: num(item.start), before, moved: false };
       state.selected = { kind, id: item.id };
     }
     renderTimeline();
@@ -5608,6 +6018,14 @@
       if (!item) return;
       item.start = Number(Math.max(0, moveDrag.originStart + deltaSec).toFixed(2));
     } else if (moveDrag.type === "video") {
+      const draggedClipItem = findItem(moveDrag.id, "clip");
+      if (draggedClipItem && clipTrack(draggedClipItem) > 0) {
+        draggedClipItem.start = Number(Math.max(0, moveDrag.originStart + deltaSec).toFixed(2));
+        resolveTrackOverlaps(clipTrack(draggedClipItem));
+        renderTimeline();
+        renderInspector();
+        return;
+      }
       const visuals = visualClips();
       const idx = visuals.findIndex((c) => c.id === moveDrag.id);
       if (idx < 0) return;

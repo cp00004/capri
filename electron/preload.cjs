@@ -130,3 +130,25 @@ contextBridge.exposeInMainWorld("capriDev", {
   sttCacheLegacy: (want) => ipcRenderer.invoke("capri-stt-cache-legacy", want || {}),
   cleanup: () => ipcRenderer.invoke("capri-dev-cleanup"),
 });
+
+// Capri Live studio (recording / streaming). Capture stays in the renderer;
+// the main process owns sources, saving, the RTMP push and game polling.
+contextBridge.exposeInMainWorld("capriLive", {
+  isElectron: true,
+  sources: () => ipcRenderer.invoke("live-sources"),
+  setSource: (id) => ipcRenderer.invoke("live-set-source", String(id || "")),
+  save: (name, data) => ipcRenderer.invoke("live-save", { name: String(name || ""), data }),
+  saveBegin: (name) => ipcRenderer.invoke("live-save-begin", String(name || "")),
+  saveAppend: (id, data) => ipcRenderer.send("live-save-append", String(id || ""), data),
+  saveEnd: (id) => ipcRenderer.invoke("live-save-end", String(id || "")),
+  dir: () => ipcRenderer.invoke("live-dir"),
+  pickDir: () => ipcRenderer.invoke("live-pick-dir"),
+  openDir: () => ipcRenderer.invoke("live-open-dir"),
+  setKey: (k) => ipcRenderer.invoke("live-set-key", String(k || "")),
+  streamStart: (platform) => ipcRenderer.invoke("live-stream-start", { platform: String(platform || "twitch") }),
+  streamChunk: (data) => ipcRenderer.send("live-stream-chunk", data),
+  streamStop: () => ipcRenderer.invoke("live-stream-stop"),
+  gameMonitor: (on) => ipcRenderer.invoke("live-game-monitor", Boolean(on)),
+  onGame: (cb) => { if (typeof cb === "function") ipcRenderer.on("live-game", (_e, d) => cb(d || {})); },
+  onStreamStatus: (cb) => { if (typeof cb === "function") ipcRenderer.on("live-stream-status", (_e, d) => cb(d || {})); },
+});

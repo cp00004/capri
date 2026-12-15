@@ -81,8 +81,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.2.8" />
-<link rel="stylesheet" href="cut.css?v=6.2.8" />
+<link rel="stylesheet" href="styles.css?v=6.3.0" />
+<link rel="stylesheet" href="cut.css?v=6.3.0" />
+<link rel="stylesheet" href="live.css?v=6.3.0" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -222,6 +223,38 @@
         </span>
       </div>
       <div class="sys-bars" id="sysBars" aria-hidden="true"></div>
+    </section>
+    <section class="ecosystem" id="ecosystem" aria-label="Capri Ecosystem">
+      <header class="sysmon-head">
+        <span>CAPRI ECOSYSTEM</span><span class="slashes">///</span>
+        <span class="hatch" aria-hidden="true"></span>
+      </header>
+      <button class="eco-card" type="button" data-eco-app="ai">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11v2M8 7.4v9.2M12 4.4v15.2M16 8.6v6.8M20 11v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI AI</span><span class="eco-desc">Personal AI assistant</span></span>
+        <span class="eco-chip">READY</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="cut">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.6v14.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7 12h10.5M7 8.6h6.4M7 15.4h6.4M17.5 12h2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI CUT</span><span class="eco-desc">Professional video editing</span></span>
+        <span class="eco-chip">READY</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="live">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.4" y="5.6" width="13" height="12.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16.4 10.4 21 7.6v8.8l-4.6-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI LIVE</span><span class="eco-desc">Recording &amp; AI clipping</span></span>
+        <span class="eco-chip eco-chip-new">NEW</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="dev" id="ecoDevCard">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 8-4.2 4L8 16m8-8 4.2 4L16 16M13.4 4.8l-2.8 14.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">DEVELOPER MODE</span><span class="eco-desc">Autonomous content creation</span></span>
+        <span class="eco-chip eco-chip-exp">EXPERIMENTAL</span>
+      </button>
+      <label class="eco-dev-toggle" for="ecoDevToggle">
+        <span>DEVELOPER MODE</span>
+        <input type="checkbox" id="ecoDevToggle" role="switch" checked />
+        <i class="eco-switch" aria-hidden="true"></i>
+      </label>
+      <p class="eco-note">One application. Four environments.</p>
     </section>
     <span class="rail-foot" aria-hidden="true">CORE // CAPRICORN</span>
   </aside>
@@ -930,6 +963,90 @@
 </section>
 
 <!-- ================================================= capri cut -->
+<section id="liveScreen" class="live-screen hidden" aria-label="Capri Live recording and streaming studio">
+  <header class="live-topbar">
+    <button id="liveClose" class="live-icon-btn" type="button" title="Close Capri Live" aria-label="Close Capri Live">←</button>
+    <div class="live-title">CAPRI <span>LIVE</span></div>
+    <div id="liveRecBadge" class="live-rec-badge hidden"><i></i> REC <span id="liveRecTime">00:00</span></div>
+    <div id="liveLiveBadge" class="live-live-badge hidden">LIVE <span id="liveLiveTime"></span></div>
+    <div class="live-top-actions">
+      <button id="liveRecordBtn" class="live-btn" type="button" disabled>● Record</button>
+      <button id="livePauseBtn" class="live-btn quiet" type="button" disabled>Pause</button>
+      <button id="liveReplayBtn" class="live-btn" type="button" disabled>↺ Instant Replay</button>
+      <select id="livePlatform" class="live-select" aria-label="Stream platform">
+        <option value="twitch">Twitch</option>
+        <option value="youtube">YouTube</option>
+      </select>
+      <input id="liveKey" type="password" class="live-input" placeholder="Stream key (this session only)" autocomplete="off" aria-label="Stream key" />
+      <button id="liveKeySave" class="live-btn quiet" type="button">Save key</button>
+      <button id="liveStreamBtn" class="live-btn live-go" type="button" disabled>Go Live</button>
+    </div>
+  </header>
+  <div class="live-main">
+    <aside class="live-rail">
+      <div class="live-block">
+        <p class="live-kicker">SOURCE</p>
+        <div id="liveSources" class="live-sources"><p class="live-note">Loading sources…</p></div>
+        <div class="live-row">
+          <button id="liveRefreshSources" class="live-btn quiet" type="button">Refresh</button>
+          <button id="liveCaptureBtn" class="live-btn accent" type="button">Capture</button>
+        </div>
+        <p class="live-note" id="liveSourceName">Nothing captured yet</p>
+      </div>
+      <div class="live-block">
+        <p class="live-kicker">AUDIO MIXER</p>
+        <label class="live-check"><input type="checkbox" id="liveMicToggle" checked /> Microphone</label>
+        <div class="live-meter"><i id="liveMicMeter"></i></div>
+        <label class="live-range"><span>Mic level</span><input type="range" id="liveMicGain" min="0" max="2" step="0.05" value="1" /></label>
+        <label class="live-check"><input type="checkbox" id="liveSysToggle" checked /> System audio</label>
+        <div class="live-meter"><i id="liveSysMeter"></i></div>
+        <label class="live-range"><span>System level</span><input type="range" id="liveSysGain" min="0" max="2" step="0.05" value="1" /></label>
+      </div>
+      <div class="live-block">
+        <p class="live-kicker">RECORDING</p>
+        <label class="live-field">Quality<select id="liveQuality" class="live-select"></select></label>
+        <label class="live-field">Replay buffer<select id="liveBuffer" class="live-select">
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes (uses more RAM)</option>
+        </select></label>
+        <label class="live-check"><input type="checkbox" id="liveGameToggle" checked /> Detect foreground game / app</label>
+        <label class="live-field">Your games (comma separated)<input id="liveGames" type="text" class="live-input" placeholder="cs2, valorant, minecraft…" /></label>
+        <p class="live-note">Highlights come from real signals in your capture — audio spikes, scene changes and motion. Capri never sees inside the game itself.</p>
+      </div>
+    </aside>
+    <div class="live-stage">
+      <div class="live-preview-wrap">
+        <video id="livePreview" autoplay playsinline></video>
+        <div class="live-preview-empty" id="livePreviewEmpty">Pick a screen or window on the left, then press Capture</div>
+        <div class="live-preview-stats">
+          <span id="liveStatRes">—</span><span id="liveStatFps">— fps</span><span id="liveStatBitrate">— Mbps</span>
+        </div>
+      </div>
+      <div id="liveReviewWrap" class="live-review-wrap hidden">
+        <video id="liveReview" controls playsinline></video>
+        <button id="liveReviewClose" class="live-btn quiet" type="button">Close replay</button>
+      </div>
+      <div class="live-nowplaying"><span id="liveNowPlaying">Foreground app detection off</span></div>
+    </div>
+    <aside class="live-side">
+      <div class="live-side-head">
+        <p class="live-kicker" style="margin:0">HIGHLIGHTS</p>
+        <label class="live-field inline">Personality<select id="livePersonality" class="live-select"></select></label>
+      </div>
+      <div id="liveHighlights" class="live-highlights">
+        <p class="live-note">No highlights yet. Capture something loud, fast or sudden and Capri Live will clip the moment around it for your review.</p>
+      </div>
+    </aside>
+  </div>
+  <footer class="live-statusbar">
+    <span id="liveStatus">Ready</span>
+    <span id="liveDirPath"></span>
+    <button id="livePickDir" class="live-btn quiet" type="button">Folder…</button>
+    <button id="liveOpenDir" class="live-btn quiet" type="button">Open folder</button>
+  </footer>
+</section>
 <section id="cutScreen" class="cut-screen hidden" aria-label="Capri Cut video editor">
   <header class="cut-top">
     <div class="cut-brand"><span class="cut-brand-mark"></span><b>CAPRI CUT</b><span class="cut-version">LOCAL STUDIO</span></div>
@@ -1116,6 +1233,7 @@
 
   <section class="cut-timeline" aria-label="Timeline">
     <div class="cut-timeline-tools">
+      <button id="cutAddTrack" class="cut-mini" type="button" title="Add a video track above the main track">+ Video track</button>
       <button id="cutSplit" class="cut-mini" type="button" title="Split at playhead (Ctrl+B / S)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M20 4 8.2 15.8M14.5 14.5 20 20M8.2 8.2 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Split</button>
       <button id="cutReverse" class="cut-mini" type="button" disabled><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg> Reverse</button>
       <button id="cutDuplicate" class="cut-mini" type="button" title="Duplicate selected (Ctrl+D)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Duplicate</button>
@@ -1242,7 +1360,27 @@
         <span class="os-app-desc">Live CPU, memory, disk, link.</span>
       </button>
     </div>
-  </div>
+        <button class="os-app" type="button" data-eco-app="ai">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI AI</span>
+        <span class="os-app-desc">Personal AI assistant.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="cut">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI CUT</span>
+        <span class="os-app-desc">Professional video editing.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="live">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI LIVE</span>
+        <span class="os-app-desc">Recording &amp; AI clipping.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="dev" id="ecoDevCardSheet">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">DEVELOPER MODE</span>
+        <span class="os-app-desc">Autonomous content creation.</span>
+      </button>
+</div>
 </section>
 
 <section id="osSystem" class="sheet hidden" aria-label="System monitor">
@@ -1279,13 +1417,14 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.2.8"></script>
-<script src="stt-cache.js?v=6.2.8"></script>
-<script src="toon.js?v=6.2.8"></script>
-<script src="zdf.js?v=6.2.8"></script>
-<script src="dev.js?v=6.2.8"></script>
-<script src="cut.js?v=6.2.8"></script>
-<script src="app.js?v=6.2.8"></script>
+<script src="clip-math.js?v=6.3.0"></script>
+<script src="stt-cache.js?v=6.3.0"></script>
+<script src="toon.js?v=6.3.0"></script>
+<script src="zdf.js?v=6.3.0"></script>
+<script src="dev.js?v=6.3.0"></script>
+<script src="cut.js?v=6.3.0"></script>
+<script src="live.js?v=6.3.0"></script>
+<script src="app.js?v=6.3.0"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
