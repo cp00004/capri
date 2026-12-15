@@ -1037,6 +1037,7 @@
     $("cutVideoTrack").innerHTML = videoHtml + transitionHtml;
     $("cutTextTrack").innerHTML = textHtml;
     $("cutAudioTrack").innerHTML = audioHtml;
+    paintMultiSelection();
     $("cutTimelineStatus").textContent = `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT · ${formatTime(duration)}`;
     $("cutSeek").max = String(Math.max(0.1, duration));
   }
@@ -1171,7 +1172,7 @@
     }
     if (state.selected?.kind === "transition" && item.kind !== "audio") {
       const list = normalizeTransitionInstances(item);
-      const inst = list.find((t) => t.enabled !== false) || list[0];
+      const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
       const tr = inst ? TRANSITIONS.find((x) => x.id === inst.id) : null;
       const bounds = clipTransitionBounds(item);
       if (!inst) {
@@ -2356,6 +2357,7 @@
   }
 
   function select(kind, id) {
+    clearMultiSelection();
     state.selected = findItem(id, kind) ? { kind, id } : null;
     renderAll();
   }
@@ -2569,7 +2571,168 @@
     });
   }
 
+  // ---- Marquee multi-selection (CapCut-style box select) ----
+  // Dragging on empty lane background draws a box; every clip, effect
+  // segment, transition, text or audio clip intersecting the box becomes
+  // selected together (state.multi), with state.selected as the primary
+  // item for the inspector. Ctrl+C/V/Delete then act on the whole box.
+  let marqueeDrag = null;
+  const getMulti = () => (state.multi = state.multi || []);
+  const selEntryKey = (m) => `${m.kind}:${m.id}:${m.effectUid || m.transitionUid || ""}`;
+
+  function paintMultiSelection(override = null) {
+    const keys = new Set((override || getMulti()).map(selEntryKey));
+    document.querySelectorAll(".multi-selected").forEach((el) => el.classList.remove("multi-selected"));
+    if (!keys.size) return;
+    const mark = (el, key) => { if (keys.has(key)) el.classList.add("multi-selected"); };
+    document.querySelectorAll(".cut-clip[data-clip-id]").forEach((el) => mark(el, `clip:${el.dataset.clipId}:`));
+    document.querySelectorAll(".cut-clip[data-audio-id]").forEach((el) => mark(el, `clip:${el.dataset.audioId}:`));
+    document.querySelectorAll(".cut-clip[data-text-id]").forEach((el) => mark(el, `text:${el.dataset.textId}:`));
+    document.querySelectorAll(".cut-look-segment[data-effect-uid]").forEach((el) => mark(el, `look-seg:${el.dataset.clipId}:${el.dataset.effectUid}`));
+    document.querySelectorAll(".cut-look-segment[data-look-id]").forEach((el) => mark(el, `look:${el.dataset.lookId}:`));
+    document.querySelectorAll(".cut-transition-marker").forEach((el) => {
+      const cid = el.dataset.transitionClipId || el.dataset.clipId || "";
+      if (!cid) return;
+      for (const k of keys) {
+        if (k.startsWith(`transition:${cid}:`)) { el.classList.add("multi-selected"); break; }
+      }
+    });
+  }
+
+  function clearMultiSelection() {
+    if (!getMulti().length) return;
+    state.multi = [];
+    paintMultiSelection();
+  }
+
+  function toggleMultiEntry(entry) {
+    const list = getMulti();
+    const key = selEntryKey(entry);
+    const at = list.findIndex((m) => selEntryKey(m) === key);
+    if (at >= 0) list.splice(at, 1);
+    else list.push(entry);
+    paintMultiSelection();
+  }
+
+  function marqueeHits(x0, y0, x1, y1) {
+    const tA = trackTimeAt($("cutVideoTrack"), Math.min(x0, x1));
+    const tB = trackTimeAt($("cutVideoTrack"), Math.max(x0, x1));
+    const yA = Math.min(y0, y1);
+    const yB = Math.max(y0, y1);
+    const laneOn = (id) => {
+      const el = $(id);
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return r.bottom >= yA && r.top <= yB;
+    };
+    const lookOn = laneOn("cutLookTrack");
+    const videoOn = laneOn("cutVideoTrack");
+    const textOn = laneOn("cutTextTrack");
+    const audioOn = laneOn("cutAudioTrack");
+    const overlaps = (a, b) => a < tB && b > tA;
+    const hits = [];
+    const visuals = visualClips();
+    if (videoOn) {
+      visuals.forEach((clip, i) => {
+        if (overlaps(visualStart(i), visualStart(i) + clipDuration(clip))) hits.push({ kind: "clip", id: clip.id });
+      });
+    }
+    if (videoOn || lookOn) {
+      visuals.forEach((clip, i) => {
+        const joinEnd = visualStart(i) + clipDuration(clip);
+        if (i < visuals.length - 1 && joinEnd >= tA && joinEnd <= tB) {
+          const list = normalizeTransitionInstances(clip);
+          const first = list.find((t) => t.enabled !== false) || list[0];
+          if (first) hits.push({ kind: "transition", id: clip.id, transitionUid: first.uid });
+        }
+      });
+    }
+    if (lookOn) {
+      visuals.forEach((clip, i) => {
+        const base = visualStart(i);
+        normalizeEffectStack(clip).forEach((inst) => {
+          if (overlaps(base + inst.start, base + inst.start + inst.duration)) hits.push({ kind: "look-seg", id: clip.id, effectUid: inst.uid });
+        });
+      });
+      (state.project.detachedLooks || []).forEach((look) => {
+        if (overlaps(num(look.start), num(look.start) + clipDuration(look))) hits.push({ kind: "look", id: look.id });
+      });
+    }
+    if (textOn) {
+      (state.project.texts || []).forEach((text) => {
+        if (overlaps(num(text.start), num(text.start) + clipDuration(text))) hits.push({ kind: "text", id: text.id });
+      });
+    }
+    if (audioOn) {
+      audioClips().forEach((clip) => {
+        if (overlaps(num(clip.start), num(clip.start) + clipDuration(clip))) hits.push({ kind: "clip", id: clip.id });
+      });
+    }
+    return hits;
+  }
+
+  function finishMarquee(event, cancelled = false) {
+    const drag = marqueeDrag;
+    marqueeDrag = null;
+    $("cutMarqueeBand")?.classList.add("hidden");
+    if (!drag) return;
+    if (drag.active) {
+      const hits = marqueeHits(drag.startX, drag.startY, event.clientX, event.clientY);
+      state.multi = hits;
+      if (hits.length) {
+        const first = hits[0];
+        state.selected = { kind: first.kind, id: first.id };
+        if (first.effectUid) state.selected.effectUid = first.effectUid;
+        if (first.transitionUid) state.selected.transitionUid = first.transitionUid;
+      } else {
+        state.selected = null;
+      }
+      paintMultiSelection();
+      renderInspector();
+      $("cutTimelineStatus").textContent = hits.length
+        ? `${hits.length} ITEMS SELECTED`
+        : `${state.project.clips.length} MEDIA · ${state.project.texts.length} TEXT`;
+    } else if (!cancelled) {
+      // Plain click on empty lane background: seek there (the previous
+      // behavior) and drop any marquee selection.
+      clearMultiSelection();
+      seekFromTimeline(event);
+    }
+  }
   function deleteSelected() {
+    if (getMulti().length) {
+      const items = [...getMulti()];
+      commit(() => {
+        state.multi = [];
+        for (const m of items) {
+          if (m.kind === "look-seg") {
+            const clip = findItem(m.id, "clip");
+            if (clip && clip.kind !== "audio") {
+              clip.effects = normalizeEffectStack(clip).filter((e) => e.uid !== m.effectUid);
+              syncEffectMirror(clip);
+            }
+          } else if (m.kind === "transition") {
+            const clip = findItem(m.id, "clip");
+            if (clip && clip.kind !== "audio") {
+              const list = normalizeTransitionInstances(clip);
+              let at = m.transitionUid ? list.findIndex((t) => t.uid === m.transitionUid) : -1;
+              if (at < 0) at = list.findIndex((t) => t.enabled !== false);
+              if (at >= 0) list.splice(at, 1);
+              list.forEach((t, i) => { t.order = i; });
+              clip.transitions = list;
+              syncTransitionMirror(clip);
+            }
+          }
+        }
+        for (const m of items) {
+          if (m.kind === "clip") state.project.clips = state.project.clips.filter((c) => c.id !== m.id);
+          else if (m.kind === "text") state.project.texts = state.project.texts.filter((t) => t.id !== m.id);
+          else if (m.kind === "look") state.project.detachedLooks = state.project.detachedLooks.filter((l) => l.id !== m.id);
+        }
+        state.selected = null;
+      });
+      return;
+    }
     const item = selectedItem();
     if (!item) return;
     commit(() => {
@@ -2580,9 +2743,11 @@
         if (inst) item.effects = normalizeEffectStack(item).filter((e) => e.uid !== inst.uid);
         syncEffectMirror(item);
       } else if (state.selected.kind === "transition") {
-        // Remove one instance at this join (the first enabled); repeat to clear the rest.
+        // Remove the selected instance at this join; fall back to the
+        // first enabled when no specific instance is selected.
         const list = normalizeTransitionInstances(item);
-        const at = list.findIndex((t) => t.enabled !== false);
+        let at = state.selected.transitionUid ? list.findIndex((t) => t.uid === state.selected.transitionUid) : -1;
+        if (at < 0) at = list.findIndex((t) => t.enabled !== false);
         if (at >= 0) list.splice(at, 1);
         else list.shift();
         list.forEach((t, i) => { t.order = i; });
@@ -2621,7 +2786,7 @@
         }
       } else if (state.selected.kind === "transition") {
         const list = normalizeTransitionInstances(item);
-        const inst = list.find((t) => t.enabled !== false) || list[0];
+        const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
         if (inst) {
           inst.start = Number(clamp(inst.start + dir * frame, -inst.duration, -0.05, -inst.duration).toFixed(3));
           item.transitions = list;
@@ -3251,7 +3416,11 @@
         const action = fxBtn.hasAttribute("data-fxinst-toggle") ? "toggle" : fxBtn.hasAttribute("data-fxinst-dup") ? "dup" : fxBtn.hasAttribute("data-fxinst-del") ? "del" : fxBtn.hasAttribute("data-fxinst-reset") ? "reset" : fxBtn.hasAttribute("data-fxinst-up") ? "up" : "down";
         commit(() => {
           const stack = normalizeEffectStack(item);
-          const idx = stack.findIndex((e) => e.uid === state.selected?.effectUid);
+          let idx = stack.findIndex((e) => e.uid === state.selected?.effectUid);
+          if (idx < 0) {
+            const resolved = selectedEffectInstance(item);
+            idx = resolved ? stack.findIndex((e) => e.uid === resolved.uid) : -1;
+          }
           if (idx < 0) return;
           if (action === "toggle") stack[idx].enabled = stack[idx].enabled === false;
           else if (action === "reset") { stack[idx].amount = 1; stack[idx].parameters = {}; }
@@ -3365,17 +3534,41 @@
     const lookSeg = event.target.closest("[data-look-clip-id]");
     if (lookSeg) {
       const owner = findItem(lookSeg.dataset.lookClipId, "clip");
-      state.selected = owner ? { kind: "look-seg", id: owner.id, effectUid: lookSeg.dataset.effectUid || "" } : null;
+      if (owner) {
+        const entry = { kind: "look-seg", id: owner.id, effectUid: lookSeg.dataset.effectUid || "" };
+        state.selected = entry;
+        if (event.ctrlKey || event.metaKey) toggleMultiEntry(entry);
+        else clearMultiSelection();
+      } else state.selected = null;
       renderAll();
       return;
     }
     const transMarker = event.target.closest("[data-transition-clip-id]");
-    if (transMarker) { select("transition", transMarker.dataset.transitionClipId); return; }
+    if (transMarker) {
+      const tClip = findItem(transMarker.dataset.transitionClipId, "clip");
+      if (tClip) {
+        const tList = normalizeTransitionInstances(tClip);
+        const firstEnabled = tList.find((t) => t.enabled !== false) || tList[0];
+        const entry = { kind: "transition", id: tClip.id, transitionUid: firstEnabled ? firstEnabled.uid : "" };
+        state.selected = entry;
+        if (event.ctrlKey || event.metaKey) toggleMultiEntry(entry);
+        else clearMultiSelection();
+        renderAll();
+      }
+      return;
+    }
     const clip = event.target.closest("[data-clip-id], [data-text-id], [data-audio-id]");
     if (clip) {
-      if (clip.dataset.clipId) select("clip", clip.dataset.clipId);
-      else if (clip.dataset.textId) select("text", clip.dataset.textId);
-      else select("clip", clip.dataset.audioId);
+      const selKind = clip.dataset.textId ? "text" : "clip";
+      const selId = clip.dataset.textId || clip.dataset.clipId || clip.dataset.audioId || "";
+      if (selId && findItem(selId, selKind)) {
+        if (event.ctrlKey || event.metaKey) {
+          const entry = { kind: selKind, id: selId };
+          state.selected = entry;
+          toggleMultiEntry(entry);
+          renderAll();
+        } else select(selKind, selId);
+      }
     }
     const suggestion = event.target.closest("[data-suggest]");
     if (suggestion) applySuggestion(suggestion.closest("[data-suggestion-id]").dataset.suggestionId, suggestion.dataset.suggest);
@@ -3413,7 +3606,7 @@
       const clip = selectedItem();
       if (clip && clip.kind !== "audio") commit(() => {
         const list = normalizeTransitionInstances(clip);
-        const inst = list.find((t) => t.enabled !== false) || list[0];
+        const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
         if (inst) { inst.enabled = inst.enabled === false; clip.transitions = list; syncTransitionMirror(clip); }
       });
     }
@@ -3421,7 +3614,7 @@
       const clip = selectedItem();
       if (clip && clip.kind !== "audio") {
         const list = normalizeTransitionInstances(clip);
-        const inst = list.find((t) => t.enabled !== false) || list[0];
+        const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
         if (inst) testTransitionPreview(inst.id);
       }
     }
@@ -3474,7 +3667,7 @@
       const clip = selectedItem();
       if (!clip || clip.kind === "audio") return;
       const list = normalizeTransitionInstances(clip);
-      const inst = list.find((t) => t.enabled !== false) || list[0];
+      const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
       if (!inst) return;
       if (!state.editBefore) state.editBefore = snapshot();
       const bounds = clipTransitionBounds(clip);
@@ -3673,7 +3866,13 @@
       renderTimeline(); renderInspector(); return;
     }
     const marker = el.closest(".cut-transition-marker");
-    if (marker?.dataset.clipId && findItem(marker.dataset.clipId, "clip")) { state.selected = { kind: "transition", id: marker.dataset.clipId }; renderTimeline(); renderInspector(); return; }
+    if (marker?.dataset.clipId && findItem(marker.dataset.clipId, "clip")) {
+      const mClip = findItem(marker.dataset.clipId, "clip");
+      const mList = normalizeTransitionInstances(mClip);
+      const mFirst = mList.find((t) => t.enabled !== false) || mList[0];
+      state.selected = { kind: "transition", id: marker.dataset.clipId, transitionUid: mFirst ? mFirst.uid : "" };
+      renderTimeline(); renderInspector(); return;
+    }
     const clipEl = el.closest(".cut-clip");
     if (clipEl) {
       const kind = clipEl.dataset.textId ? "text" : "clip";
@@ -3684,6 +3883,15 @@
   $("cutTimelineInner").addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || event.target.closest(".cut-clip, .cut-look-segment, .cut-transition-marker, .cut-clip-handle")) return;
     if (event.target.closest(".cut-playhead")) selectObjectUnderPoint(event.clientX, event.clientY);
+    // Marquee candidate: press on empty lane background (not the ruler,
+    // not the playhead) may become a box selection; a plain click still
+    // seeks on release, exactly as before.
+    const marqueeLane = event.target.closest("#cutVideoTrack, #cutLookTrack, #cutTextTrack, #cutAudioTrack");
+    if (marqueeLane && !event.target.closest(".cut-playhead")) {
+      marqueeDrag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false };
+      try { $("cutTimelineInner").setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
+      return;
+    }
     event.preventDefault();
     timelineScrubbing = true;
     scrubPointerId = event.pointerId;
@@ -3696,13 +3904,35 @@
     seekFromTimeline(event);
   });
   $("cutTimelineInner").addEventListener("pointermove", (event) => {
+    if (marqueeDrag && event.pointerId === marqueeDrag.pointerId) {
+      const dx = event.clientX - marqueeDrag.startX;
+      const dy = event.clientY - marqueeDrag.startY;
+      if (!marqueeDrag.active && Math.hypot(dx, dy) < 4) return;
+      event.preventDefault();
+      marqueeDrag.active = true;
+      let band = $("cutMarqueeBand");
+      if (!band) {
+        band = document.createElement("div");
+        band.id = "cutMarqueeBand";
+        band.className = "cut-marquee-band hidden";
+        $("cutTimelineInner").appendChild(band);
+      }
+      const innerRect = $("cutTimelineInner").getBoundingClientRect();
+      band.style.left = (Math.min(marqueeDrag.startX, event.clientX) - innerRect.left) + "px";
+      band.style.top = (Math.min(marqueeDrag.startY, event.clientY) - innerRect.top) + "px";
+      band.style.width = Math.abs(dx) + "px";
+      band.style.height = Math.abs(dy) + "px";
+      band.classList.remove("hidden");
+      paintMultiSelection(marqueeHits(marqueeDrag.startX, marqueeDrag.startY, event.clientX, event.clientY));
+      return;
+    }
     if (!timelineScrubbing || event.pointerId !== scrubPointerId) return;
     event.preventDefault();
     seekFromTimeline(event);
   });
-  $("cutTimelineInner").addEventListener("pointerup", (event) => finishTimelineScrub(event));
-  $("cutTimelineInner").addEventListener("pointercancel", (event) => finishTimelineScrub(event, false));
-  $("cutTimelineInner").addEventListener("lostpointercapture", (event) => finishTimelineScrub(event, false));
+  $("cutTimelineInner").addEventListener("pointerup", (event) => { if (marqueeDrag && event.pointerId === marqueeDrag.pointerId) finishMarquee(event); else finishTimelineScrub(event); });
+  $("cutTimelineInner").addEventListener("pointercancel", (event) => { if (marqueeDrag && event.pointerId === marqueeDrag.pointerId) finishMarquee(event, true); else finishTimelineScrub(event, false); });
+  $("cutTimelineInner").addEventListener("lostpointercapture", (event) => { if (marqueeDrag && event.pointerId === marqueeDrag.pointerId) finishMarquee(event, true); else finishTimelineScrub(event, false); });
   window.addEventListener("pointerup", (event) => finishTimelineScrub(event));
   window.addEventListener("pointercancel", (event) => finishTimelineScrub(event, false));
 
@@ -4006,7 +4236,10 @@
     // full-clip instance.
     const atTime = typeof fraction === "number" && Number.isFinite(fraction)
       ? clamp(fraction, 0, 1, 0) * clipDuration(clip)
-      : null;
+      : (() => {
+          const idx = visualClips().indexOf(clip);
+          return idx >= 0 ? clamp(state.playhead - visualStart(idx), 0, Math.max(0, clipDuration(clip) - 0.1), 0) : null;
+        })();
     applyEffect(effect, clip.id, draggedEffectKind, atTime);
   };
   const dropTransitionOnPreview = (style) => {
@@ -4126,15 +4359,14 @@
           // Place the new instance exactly where the mouse let go: its own
           // segment starting at the drop point (never merged into, or
           // replacing, the instances already on the clip).
-          const onTransitionMarker = event.target.closest("[data-transition-clip-id]");
           const placement = dropPlacement(track, event.clientX);
-          if (targetId && !onTransitionMarker) {
-            const atTime = placement && placement.clip.id === targetId ? placement.start : null;
-            applyEffect(effect, targetId, draggedEffectKind, atTime);
+          if (placement) {
+            // Land exactly where the mouse let go — including drops on a
+            // transition marker at a join (placement resolves the clip
+            // and local start from the drop position either way).
+            applyEffect(effect, placement.clip.id, draggedEffectKind, placement.start);
           } else if (targetId) {
             applyEffect(effect, targetId, draggedEffectKind);
-          } else if (placement) {
-            applyEffect(effect, placement.clip.id, draggedEffectKind, placement.start);
           } else dropEffectOnPreview(effect);
         }
         draggedEffect = "";
@@ -4312,6 +4544,7 @@
     }
     if (typing) return;
     if (event.code === "Space" && !event.repeat) { event.preventDefault(); event.stopPropagation(); togglePlay(); }
+    if (event.key === "Escape") clearMultiSelection();
     if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); event.stopPropagation(); deleteSelected(); }
     if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") || (!event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "s")) {
       event.preventDefault();
@@ -4635,6 +4868,31 @@
   });
 
   function copySelected() {
+    if (getMulti().length) {
+      const items = [];
+      for (const m of getMulti()) {
+        if (m.kind === "look-seg") {
+          const clip = findItem(m.id, "clip");
+          const inst = clip && clip.kind !== "audio" ? normalizeEffectStack(clip).find((e) => e.uid === m.effectUid) : null;
+          if (inst) items.push({ kind: "look-seg", clipId: clip.id, inst: clone(inst) });
+        } else if (m.kind === "transition") {
+          const clip = findItem(m.id, "clip");
+          if (clip && clip.kind !== "audio") {
+            const list = normalizeTransitionInstances(clip);
+            const inst = (m.transitionUid && list.find((t) => t.uid === m.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
+            if (inst) items.push({ kind: "transition", clipId: clip.id, inst: clone(inst) });
+          }
+        } else {
+          const obj = findItem(m.id, m.kind);
+          if (obj) items.push({ kind: m.kind, data: clone(obj) });
+        }
+      }
+      if (items.length) {
+        cutClipboard = { kind: "multi", items };
+        $("cutTimelineStatus").textContent = `${items.length} ITEMS COPIED`;
+      }
+      return;
+    }
     const item = selectedItem();
     if (!item) return;
     cutClipboard = { kind: state.selected.kind, data: clone(item) };
@@ -4642,6 +4900,94 @@
   }
 
   function pasteClipboard() {
+    if (cutClipboard?.kind === "multi" && Array.isArray(cutClipboard.items)) {
+      const items = cutClipboard.items;
+      commit(() => {
+        const phClip = visualAt(state.playhead);
+        let insertAt = phClip ? state.project.clips.indexOf(phClip) + 1 : state.project.clips.length;
+        let firstPasted = null;
+        const pastedClipIds = new Set();
+        let textBase = null;
+        let lookBase = null;
+        let audioBase = null;
+        for (const it of items) {
+          if (it.kind === "text" && textBase === null) textBase = num(it.data.start);
+          if (it.kind === "look" && lookBase === null) lookBase = num(it.data.start);
+          if (it.kind === "clip" && it.data.kind === "audio" && audioBase === null) audioBase = num(it.data.start);
+        }
+        // Visual clips ripple-insert after the playhead clip, in order.
+        for (const it of items) {
+          if (it.kind === "clip" && it.data.kind !== "audio") {
+            const copy = clone(it.data);
+            copy.id = uid("clip");
+            reuidClipInstances(copy);
+            state.project.clips.splice(insertAt, 0, copy);
+            insertAt += 1;
+            pastedClipIds.add(copy.id);
+            if (!firstPasted) firstPasted = { kind: "clip", id: copy.id };
+          }
+        }
+        for (const it of items) {
+          if (it.kind === "clip" && it.data.kind === "audio") {
+            const copy = clone(it.data);
+            copy.id = uid("clip");
+            copy.start = Number((state.playhead + (num(it.data.start) - (audioBase ?? num(it.data.start)))).toFixed(2));
+            state.project.clips.push(copy);
+            pastedClipIds.add(copy.id);
+          } else if (it.kind === "text") {
+            const copy = clone(it.data);
+            copy.id = uid("text");
+            copy.start = Number((state.playhead + (num(it.data.start) - (textBase ?? num(it.data.start)))).toFixed(2));
+            state.project.texts.push(copy);
+            if (!firstPasted) firstPasted = { kind: "text", id: copy.id };
+          } else if (it.kind === "look") {
+            const copy = clone(it.data);
+            copy.id = uid("look");
+            copy.start = Number((state.playhead + (num(it.data.start) - (lookBase ?? num(it.data.start)))).toFixed(2));
+            state.project.detachedLooks.push(copy);
+          }
+        }
+        const fallbackTransitionClip = () => {
+          const v = visualClips();
+          const ph = visualAt(state.playhead);
+          if (ph && v.indexOf(ph) < v.length - 1) return ph;
+          return v.find((c) => pastedClipIds.has(c.id) && v.indexOf(c) < v.length - 1) || ph || v[0] || null;
+        };
+        // Effect/transition instances stack onto their original clip when
+        // it still exists, otherwise onto the playhead clip.
+        for (const it of items) {
+          if (it.kind === "look-seg") {
+            const target = findItem(it.clipId, "clip") || visualAt(state.playhead);
+            if (!target || target.kind === "audio") continue;
+            const inst = clone(it.inst);
+            inst.uid = uid("fx");
+            const dur = clipDuration(target);
+            inst.duration = clamp(inst.duration, 0.1, Math.max(0.1, dur), 0.5);
+            inst.start = clamp(inst.start, 0, Math.max(0, dur - inst.duration), 0);
+            const stack = normalizeEffectStack(target);
+            inst.order = stack.length;
+            stack.push(inst);
+            target.effects = stack;
+            syncEffectMirror(target);
+          } else if (it.kind === "transition") {
+            let target = findItem(it.clipId, "clip");
+            const vNow = visualClips();
+            if (!target || target.kind === "audio" || vNow.indexOf(target) === vNow.length - 1) target = fallbackTransitionClip();
+            if (!target || target.kind === "audio") continue;
+            const list = normalizeTransitionInstances(target);
+            const inst = clone(it.inst);
+            inst.uid = uid("tr");
+            inst.order = list.length;
+            list.push(inst);
+            target.transitions = list;
+            syncTransitionMirror(target);
+          }
+        }
+        if (firstPasted) state.selected = firstPasted;
+      });
+      $("cutTimelineStatus").textContent = `${items.length} ITEMS PASTED`;
+      return;
+    }
     if (!cutClipboard?.data) return;
     const copy = clone(cutClipboard.data);
     copy.id = uid(cutClipboard.kind === "text" ? "text" : cutClipboard.kind === "look" ? "look" : "clip");
@@ -4708,7 +5054,7 @@
     const clip = selectedItem();
     if (!clip || clip.kind === "audio") return;
     const list = normalizeTransitionInstances(clip);
-    const inst = list.find((t) => t.enabled !== false) || list[0];
+    const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
     if (!inst) return;
     trClipboard = clone(inst);
     $("cutTimelineStatus").textContent = "TRANSITION COPIED";
@@ -4717,7 +5063,7 @@
     const clip = selectedItem();
     if (!clip || clip.kind === "audio") return;
     const list = normalizeTransitionInstances(clip);
-    const inst = list.find((t) => t.enabled !== false) || list[0];
+    const inst = (state.selected?.transitionUid && list.find((t) => t.uid === state.selected.transitionUid)) || list.find((t) => t.enabled !== false) || list[0];
     if (!inst) return;
     commit(() => {
       const copy = clone(inst);
@@ -4726,7 +5072,7 @@
       list.forEach((t, i) => { t.order = i; });
       clip.transitions = list;
       syncTransitionMirror(clip);
-      state.selected = { kind: "transition", id: clip.id };
+      state.selected = { kind: "transition", id: clip.id, transitionUid: copy.uid };
     });
   }
   function pasteTransitionInstance() {
@@ -4742,7 +5088,7 @@
       list.forEach((t, i) => { t.order = i; });
       clip.transitions = list;
       syncTransitionMirror(clip);
-      state.selected = { kind: "transition", id: clip.id };
+      state.selected = { kind: "transition", id: clip.id, transitionUid: inst.uid };
     });
   }
 

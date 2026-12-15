@@ -27,3 +27,14 @@ version to all users who have Capri installed (not just the local copy):
 Never change anything that already works. Keep `capri-desktop/` and
 `capri-desktop/public/` in sync for shared front-end files
 (`cut.js`, `cut.css`, `index.html`, `app.js`, `version.json`).
+
+## Storage rule (always)
+
+Keep this PC's storage lean. Anything regenerable or already safely on
+GitHub (published build outputs in dist-electron/, caches, .capri-dev
+temp files, android build intermediates) must not pile up locally:
+once it is on the GitHub release/repo, delete the local copies. Push
+source changes to GitHub promptly so the repo is the backup, not this
+disk. Never delete or move the user's own data (projects, media such
+as vibe_videos/, recordings) without asking first. Files over GitHub's
+100MB per-file limit cannot enter git; use Release assets or ask.

@@ -1105,3 +1105,7 @@ button.cut-stack-name:hover { color: var(--cut-mint); text-decoration: underline
 
 
 
+
+/* Marquee box selection (CapCut-style): rubber band + multi highlights */
+.cut-marquee-band { position: absolute; z-index: 40; border: 1px solid #35e0b0; background: rgba(53,224,176,.13); pointer-events: none; }
+.cut-clip.multi-selected, .cut-look-segment.multi-selected, .cut-transition-marker.multi-selected { box-shadow: inset 0 0 0 2px #35e0b0, 0 0 0 1px #35e0b0 !important; }
