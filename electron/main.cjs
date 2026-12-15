@@ -909,7 +909,7 @@ function createWindow() {
   });
 
   // Both listeners are in place before the first navigation now.
-  win.loadURL(START_URL).catch((err) => {
+  win.loadURL(APP_URL).catch((err) => {
     logLine(`local load rejected: ${err?.code || err?.message || err}`);
   });
 
