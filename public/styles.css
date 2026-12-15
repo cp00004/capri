@@ -3894,8 +3894,11 @@ html.is-electron .sheet.center { top: calc(50% + var(--chrome-h) / 2); }
     flex-direction: column;
     gap: 14px;
     min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
     animation: os-in 0.65s 0.04s var(--ease) both;
   }
+  .rail > * { flex-shrink: 0; }
   .rail-nav {
     position: relative;
     display: flex;
