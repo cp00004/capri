@@ -37,6 +37,17 @@
       } catch (e) { /* never break the app on save */ }
     }
     lastSavedAt = Date.now();
+    // Mirror to main process so a full app quit still has the snapshot.
+    try {
+      const snap = {};
+      for (const [name, slot] of slots) {
+        try {
+          const d = typeof slot.capture === "function" ? slot.capture() : null;
+          if (d != null) snap[name] = d;
+        } catch {}
+      }
+      window.capriNative?.saveSession?.(JSON.stringify(snap));
+    } catch { /* browser build */ }
   }
 
   function restoreAll() {
@@ -53,6 +64,23 @@
         }
       } catch { /* corrupt snapshot — drop it */ }
     }
+    // Also try main-process session snapshot as fallback.
+    try {
+      const disk = window.capriNative?.loadSession?.();
+      if (disk && typeof disk.then === "function") {
+        disk.then((t) => {
+          try {
+            if (!t) return;
+            const parsed = JSON.parse(t);
+            for (const [name, slot] of slots) {
+              if (parsed[name] && typeof slot.restore === "function") {
+                slot.restore(parsed[name]);
+              }
+            }
+          } catch { /* noop */ }
+        }).catch(() => {});
+      }
+    } catch { /* browser build */ }
     if (restored.length) {
       try { window.dispatchEvent(new CustomEvent("capri:autosave:restored", { detail: { slots: restored } })); } catch { /* noop */ }
     }
@@ -64,42 +92,9 @@
   }
 
   const api = {
-// Electron session persistence path: main process saves/loads a session token
-// that survives app quit / restart. Renderer calls requestSave()/flush(), and
-// on app quit the main process writes a snapshot so reopens resume exactly where
-// left off.
-saveSessionToken: "",
-loadSession() {
-  try {
-    const t = String(this.saveSessionToken);
-    if (!t) return;
-    const api2 = window.CapriAutosave || {};
-    if (api2.restoreAll) api2.restoreAll();
-    // also restore dev + cut slots specifically
-    if (window.CapriAutosave) {
-      window.CapriAutosave.restoreAll();
-    }
-  } catch { /* corrupt */ }
-},
-requestSave() { /* will be set below */ },
-flush() {
-  // build snapshot of all slots
-  const snap = {};
-  for (const [name, slot] of slots) {
-    try {
-      const data = typeof slot.capture === "function" ? slot.capture() : null;
-      if (data != null) snap[name] = data;
-    } catch {}
-  }
-  // send to main process for persistent storage
-  try { window.capriNative?.saveSession(JSON.stringify(snap)); } catch {}
-  lastSavedAt = Date.now();
-}
-
     register(name, slot) {
       if (!name || !slot) return;
       slots.set(name, slot);
-      // attempt restore for this slot on next microtask if data exists
       return this;
     },
     unregister(name) { slots.delete(name); },
@@ -116,8 +111,8 @@ flush() {
   window.addEventListener("pagehide", flush);
   window.addEventListener("beforeunload", flush);
 
-  // periodic safety net every 30s
-  setInterval(() => { if (document.visibilityState === "visible") scheduleSave(); }, 30000);
+  // periodic safety net every 10s (was 30s — closer to continuous)
+  setInterval(() => { if (document.visibilityState === "visible") scheduleSave(); }, 10000);
 
   window.CapriAutosave = api;
 })();
