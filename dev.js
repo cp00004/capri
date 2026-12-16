@@ -242,6 +242,12 @@
 
   async function initRoot() {
     try {
+      if (dev.root) {
+        // restored from auto-save: just paint it
+        if (dev.els.wsLabel) dev.els.wsLabel.textContent = dev.root;
+        await loadTree(".").catch(() => {});
+        return;
+      }
       const r = await D.root();
       if (r?.root) {
         dev.root = r.root;
@@ -677,6 +683,7 @@
     } catch (err) {
       sysLine(`could not read those videos: ${err.message || err}`);
     }
+    try { window.CapriAutosave?.requestSave(); } catch {}
   }
 
   function selectVideo(entry) {
@@ -3552,7 +3559,7 @@
       sysLine("developer mode armed · this never shows up in settings");
       sysLine("open a folder, then point her at videos in CONTENT - she watches each one and cuts the moments worth posting");
     }
-    initRoot();
+    initRoot().then(() => { try { renderVideoList(); paintStudio(); } catch {} }).catch(() => {});
     setTimeout(() => dev.els.input?.focus(), 80);
     try { window.capriNative?.log?.("dev: opened"); } catch { /* browser */ }
   }
@@ -3668,6 +3675,37 @@
   // automated check (or a user with the console open) needs to see the resume
   // decision without reaching into the internals: whether the button is on
   // screen, and which videos it would act on.
+  if (window.CapriAutosave) {
+    window.CapriAutosave.register("dev", {
+      capture: function () {
+        try {
+          return {
+            root: dev.root,
+            videos: dev.videos.map((v) => ({ path: v.path, name: v.name, state: v.state, info: v.info, resumable: v.resumable })),
+            selected: dev.video ? dev.video.path : "",
+            platform: dev.platform,
+            contentMode: dev.contentMode,
+            shortsBusy: dev.shortsBusy,
+          };
+        } catch (e) { return null; }
+      },
+      restore: function (d) {
+        try {
+          if (!d) return false;
+          if (d.root) dev.root = d.root;
+          if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: v.state || "ready", resumable: v.resumable }));
+          if (d.selected) {
+            const m = dev.videos.find((v) => v.path === d.selected);
+            if (m) { dev.video = m; dev.info = m.info; }
+          }
+          if (d.platform) dev.platform = d.platform;
+          if (d.contentMode) dev.contentMode = d.contentMode;
+          return true;
+        } catch (e) { return false; }
+      },
+    });
+  }
+
   window.CapriDev = {
     open,
     close,
