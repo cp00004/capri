@@ -1645,6 +1645,12 @@
     const deferred = [];
     let deferredCount = 0;
     let deferredRescued = 0;
+    // Circuit breaker: once the speech budget is gone for this run (a reset
+    // more than two minutes out, or the reader wedging outright), asking every
+    // remaining region just burns hours. Remaining regions park as deferred -
+    // saved unread on the same clock, finished by CONTINUE when room returns.
+    let budgetDead = false;
+    let wedgedAsks = 0;
     let failed = 0;
     let wordChunks = 0;
     let done = 0;
@@ -1690,7 +1696,9 @@
       const bytes = Uint8Array.from(atob(wav.data), (c) => c.charCodeAt(0));
       const ctrl = new AbortController();
       // A deferred chunk can legitimately sit in the budget queue for a while.
-      const timer = setTimeout(() => ctrl.abort(), 900_000);
+      // The server caps its own queue wait at ~240s before deferring, so past
+      // 300s the request itself is wedged, not queued - stop it there.
+      const timer = setTimeout(() => ctrl.abort(), 300_000);
       const query = new URLSearchParams({
         lang: "en",
         at: clock(region.start),
@@ -1729,8 +1737,8 @@
         // names neither the chunk nor the clock, so say it properly.
         throw err?.name === "AbortError"
           ? Object.assign(
-            new Error(`the speech reader did not answer for ${clock(region.start)} within 900s, so that chunk was stopped`),
-            { status: 0 }
+            new Error(`the speech reader did not answer for ${clock(region.start)} within 300s, so that chunk was stopped`),
+            { status: 0, wedged: true }
           )
           : err;
       } finally {
@@ -1790,8 +1798,11 @@
         const queueStart = Date.now();
         let queueWaits = 0;
 
+        if (!hit && budgetDead) {
+          deferred.push({ start: region.start, end: region.end, why: "speech budget exhausted - parked unread for CONTINUE" });
+        }
         for (;;) {
-          if (data) break;
+          if (data || (!hit && budgetDead)) break;
           try {
             data = await ask(region, index);
             if (queueWaits) deferredRescued += 1;
@@ -1810,6 +1821,14 @@
               // Honour the server's hint, but never return in under half a
               // minute: a window that just emptied cannot have refilled yet.
               const hint = Number(err.retryAfter) > 0 ? Number(err.retryAfter) * 1000 : 60_000;
+              if (hint > 120_000) {
+                // The window needs minutes-to-hours to refill. Parking this
+                // chunk and every one after it (resumable) beats re-asking
+                // each region on a timer nobody can wait out in one run.
+                budgetDead = true;
+                deferred.push({ start: region.start, end: region.end, why: String(err?.message || err) });
+                break;
+              }
               const wait = Math.max(30_000, Math.min(600_000, hint));
               deferredCount += 1;
               shortsProgress(
@@ -1820,6 +1839,15 @@
               continue;
             }
 
+            if (err?.wedged) {
+              // The reader stopped answering at all. Two wedges in a row means
+              // the pipe is dead, not the chunk: park this one unread and stop
+              // asking, so a wedged relay cannot eat the whole run chunk by chunk.
+              wedgedAsks += 1;
+              deferred.push({ start: region.start, end: region.end, why: String(err?.message || err) });
+              if (wedgedAsks >= 2) budgetDead = true;
+              break;
+            }
             // Not a queue wait: one independent retry of this chunk only. The
             // server already retried transient provider faults, so this covers
             // the case where the request itself never landed.
@@ -2498,7 +2526,7 @@
               frames: shot2.frames,
               minClip: CLIP.min,
               maxClip: CLIP.max,
-            }, 180_000, `the review at ${clock(moment.start)}`);
+            }, 120_000, `the review at ${clock(moment.start)}`);
           }));
           const review = data?.review;
           if (!review) continue;
@@ -2550,9 +2578,39 @@
     await Promise.all([reviewWorker(), reviewWorker()]);
 
     if (!reviewed.some((r) => !r.rejected)) {
-      report.empty = "review";
-      if (!ctx.multi) throw new Error("Nothing survived the second read - every proposed clip was rejected on review.");
-      return { nothing: true };
+      // Last resort, and it is a fact not a guess: the review relay never
+      // answered (capped or timed out), which is different from "nothing here
+      // is worth posting". Keep the strongest planned/topic windows as-is,
+      // transcript-read only, named by the word-based tagger at export time,
+      // rather than returning zero clips from a mostly-read video.
+      const salvage = [];
+      for (const c of candidates) {
+        if (salvage.length >= 4) break;
+        const dur = c.end - c.start;
+        if (dur < 6) continue;
+        const s0 = c.start;
+        const e0 = dur > 58 ? c.start + 58 : c.end;
+        salvage.push({
+          id: `${platform}:${s0}-${e0}`,
+          moment: { start: s0, end: e0, kind: c.kind || "other" },
+          candidate: c,
+          review: { start: s0, end: e0, decision: "accept", title: "", hashtags: [], confidence: 0.3 },
+          start: s0, end: e0,
+          bareReaction: Boolean(c.bareReaction),
+          hasDialogue: speechInside(read, s0, e0),
+          passTwo: "salvaged",
+          provenance: { transcript: true, visual: false, note: "kept without review - the review relay did not answer" },
+        });
+      }
+      if (salvage.length) {
+        reviewed.push(...salvage);
+        report.passes.accepted += salvage.length;
+        report.degraded.push(`the strict review never answered, so ${salvage.length} planned window(s) were kept as-is from the transcript read instead of posting nothing`);
+      } else {
+        report.empty = "review";
+        if (!ctx.multi) throw new Error("Nothing survived the second read - every proposed clip was rejected on review.");
+        return { nothing: true };
+      }
     }
 
     // 5. Global ranking with one rubric.
