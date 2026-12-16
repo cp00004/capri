@@ -614,6 +614,7 @@ function friendlyError(status, raw, provider = "groq", model = MODEL) {
   if (status === 403 && /check-?in/i.test(message)) {
     return "FreeTheAI wants today's check-in. Open freetheai.org/checkin once, then ask again.";
   }
+  if (provider === "chatgpt") return `ChatGPT refused that request (${status}): ${String(message).slice(0, 160)} — if this keeps happening, unlink in Settings → Links and the free relays take over.`;
   if (status === 429) return "Rate limit hit. Give it a minute, choom.";
   if (status === 404) return `Model not available on this key: ${model}`;
   return String(message).slice(0, 400) || `Upstream error ${status}`;
@@ -639,7 +640,7 @@ function chatgptCandidate() {
     if (!file) return null;
     const tok = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!tok.accessToken || !tok.accountId || Number(tok.expiresAt) <= Date.now() + 30_000) return null;
-    return { name: "chatgpt", base: "https://chatgpt.com/backend-api/codex", key: tok.accessToken, accountId: tok.accountId, model: "gpt-5-codex" };
+    return { name: "chatgpt", base: "https://chatgpt.com/backend-api/codex", key: tok.accessToken, accountId: tok.accountId, model: "gpt-5-codex" }; // placeholder — resolveChatgptModel picks the live slug
   } catch { return null; }
 }
 
@@ -910,45 +911,95 @@ function responsesInput(messages) {
 // One non-streaming Responses call, re-emitted as the chat.completion.chunk
 // SSE stream every caller already parses — so chat, the clip planner and the
 // reviewer all run on the linked account without their own changes.
-async function chatgptCompletion(provider, { messages, tools, signal, temperature }) {
-  const { instructions, input } = responsesInput(messages);
-  const payload = { model: provider.model, store: false, stream: false, instructions, input };
-  if (tools && tools.length) {
-    payload.tools = tools.map((t) => ({ type: "function", name: t.function?.name || t.name || "", description: t.function?.description || t.description || "", parameters: t.function?.parameters || t.parameters || { type: "object", properties: {} } }));
-    payload.tool_choice = "auto";
-    payload.parallel_tool_calls = false;
-  }
-  if (Number.isFinite(Number(temperature))) payload.temperature = Number(temperature);
-  let upstream;
+// The Codex backend rotates model slugs (gpt-5-codex is already retired), so
+// the model is resolved from the account's own model list instead of being
+// hardcoded: highest gpt-N(.M)-codex slug wins, spark variants deprioritised.
+let chatgptModelCache = { slug: "", at: 0 };
+function pickCodexSlug(slugs) {
+  const rank = (slug) => {
+    const m = /gpt-(\d+)(?:\.(\d+))?/i.exec(slug);
+    const major = m ? Number(m[1]) : 0;
+    const minor = m && m[2] ? Number(m[2]) : 0;
+    const spark = /spark/i.test(slug) ? -100 : 0;
+    const exact = /^gpt-\d+(\.\d+)?-codex$/i.test(slug) ? 10 : 0;
+    return major * 1000 + minor * 10 + exact + spark;
+  };
+  const codex = slugs.filter((x) => /codex/i.test(x));
+  return [...codex].sort((a, b) => rank(b) - rank(a))[0] || slugs[0] || null;
+}
+async function resolveChatgptModel(provider, force) {
+  if (!force && chatgptModelCache.slug && Date.now() - chatgptModelCache.at < 600_000) return chatgptModelCache.slug;
   try {
-    upstream = await fetch(`${provider.base}/responses`, {
-      method: "POST",
-      signal,
-      headers: { Authorization: `Bearer ${provider.key}`, "Content-Type": "application/json", "ChatGPT-Account-Id": provider.accountId, Accept: "application/json" },
-      body: JSON.stringify(payload),
+    const r = await fetch(`${provider.base}/models?client_version=0.0.0`, {
+      headers: { Authorization: `Bearer ${provider.key}`, "ChatGPT-Account-Id": provider.accountId },
     });
-  } catch (err) { err.provider = provider.name; throw err; }
-  if (!upstream.ok) {
-    const raw = await upstream.text().catch(() => "");
-    const err = new Error(friendlyError(upstream.status, raw, provider.name, provider.model));
-    err.status = upstream.status;
-    err.body = raw;
-    err.provider = provider.name;
-    err.retryAfter = Number(upstream.headers.get("retry-after") || 0) || 0;
-    throw err;
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      const slugs = (j?.models || []).map((m) => m?.slug).filter(Boolean);
+      const slug = pickCodexSlug(slugs);
+      if (slug) { chatgptModelCache = { slug, at: Date.now() }; return slug; }
+    }
+  } catch { /* endpoint unreachable: cached or fallback slug below */ }
+  return chatgptModelCache.slug || "gpt-5.2-codex";
+}
+
+async function chatgptCompletion(provider, { messages, tools, signal }) {
+  const { instructions, input } = responsesInput(messages);
+  // No temperature: GPT-5-class Codex models reject it, and the backend is
+  // the only caller-agnostic place every judge/chat path shares.
+  const attempt = async (model) => {
+    const payload = { model, store: false, stream: false, instructions, input };
+    if (tools && tools.length) {
+      payload.tools = tools.map((t) => ({ type: "function", name: t.function?.name || t.name || "", description: t.function?.description || t.description || "", parameters: t.function?.parameters || t.parameters || { type: "object", properties: {} } }));
+      payload.tool_choice = "auto";
+      payload.parallel_tool_calls = false;
+    }
+    let upstream;
+    try {
+      upstream = await fetch(`${provider.base}/responses`, {
+        method: "POST",
+        signal,
+        headers: { Authorization: `Bearer ${provider.key}`, "Content-Type": "application/json", "ChatGPT-Account-Id": provider.accountId, Accept: "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) { err.provider = provider.name; throw err; }
+    if (!upstream.ok) {
+      const rawBody = await upstream.text().catch(() => "");
+      const err = new Error(friendlyError(upstream.status, rawBody, provider.name, model));
+      err.status = upstream.status;
+      err.body = rawBody;
+      err.provider = provider.name;
+      err.retryAfter = Number(upstream.headers.get("retry-after") || 0) || 0;
+      throw err;
+    }
+    const json = await upstream.json().catch(() => null);
+    let text = "";
+    const calls = [];
+    for (const item of json?.output || []) {
+      if (item?.type === "message") for (const part of item.content || []) if (part?.type === "output_text" && part.text) text += part.text;
+      if (item?.type === "function_call") calls.push({ id: item.call_id || item.id || "", name: item.name || "", arguments: typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}) });
+    }
+    return { text, calls };
+  };
+  let model = await resolveChatgptModel(provider, false);
+  let result;
+  try {
+    result = await attempt(model);
+  } catch (err) {
+    // A retired/renamed slug answers 400 naming the model: refresh the list
+    // and retry once on the account's current slug before giving up.
+    const modelRefused = Number(err?.status) === 400 && /model/i.test(String(err.body || err.message || "")) && /not supported|not found|does not exist|invalid/i.test(String(err.body || err.message || ""));
+    if (!modelRefused) throw err;
+    const fresh = await resolveChatgptModel(provider, true);
+    if (!fresh || fresh === model) throw err;
+    model = fresh;
+    result = await attempt(model);
   }
-  const json = await upstream.json().catch(() => null);
-  let text = "";
-  const calls = [];
-  for (const item of json?.output || []) {
-    if (item?.type === "message") for (const part of item.content || []) if (part?.type === "output_text" && part.text) text += part.text;
-    if (item?.type === "function_call") calls.push({ id: item.call_id || item.id || "", name: item.name || "", arguments: typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}) });
-  }
-  const chunk = (delta, finish) => `data: ${JSON.stringify({ id: "chatcmpl-capri-chatgpt", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: provider.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  const chunk = (delta, finish) => `data: ${JSON.stringify({ id: "chatcmpl-capri-chatgpt", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
   let sse = chunk({ role: "assistant" }, null);
-  if (text) sse += chunk({ content: text }, null);
-  if (calls.length) sse += chunk({ tool_calls: calls.map((c, i) => ({ index: i, id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })) }, null);
-  sse += chunk({}, calls.length ? "tool_calls" : "stop");
+  if (result.text) sse += chunk({ content: result.text }, null);
+  if (result.calls.length) sse += chunk({ tool_calls: result.calls.map((c, i) => ({ index: i, id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })) }, null);
+  sse += chunk({}, result.calls.length ? "tool_calls" : "stop");
   sse += "data: [DONE]\n\n";
   return new Response(sse, { headers: { "Content-Type": "text/event-stream" } });
 }
@@ -3056,7 +3107,10 @@ async function runAgent({ history, userText, toolsOn, res, controller, profile, 
     } catch (err) {
       const emsg = String(err.body || err.message || "");
       const status = Number(err.status);
-      const transient = !status || [401, 402, 403, 404, 408, 409, 413, 429, 500, 502, 503, 504, 529].includes(status);
+      // ChatGPT (linked account) refuses with plain 400s — a retired model slug, a
+      // schema it dislikes — which the list above would treat as fatal and read
+      // aloud. For this provider every failure is transient: cool it, next link.
+      const transient = !status || provider.name === "chatgpt" || [401, 402, 403, 404, 408, 409, 413, 429, 500, 502, 503, 504, 529].includes(status);
 
       // A capped or broken bucket: cool it and hand the turn to the next one.
       if (transient && attempts < maxAttempts) {
