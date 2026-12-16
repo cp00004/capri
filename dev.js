@@ -683,6 +683,7 @@
     } catch (err) {
       sysLine(`could not read those videos: ${err.message || err}`);
     }
+    try { saveDevState(); } catch {}
     try { window.CapriAutosave?.requestSave(); } catch {}
   }
 
@@ -3567,6 +3568,7 @@
   function close() {
     if (!dev.els?.screen) return;
     // Save studio state before hiding, so reopening picks up exactly where left off
+    try { saveDevState(); } catch {}
     try { window.CapriAutosave?.flush(); } catch {}
     dev.open = false;
     dev.els.screen.classList.add("hidden");
@@ -3675,6 +3677,43 @@
 
   // The studio's own state is private by design. This exposes only what an
   // automated check (or a user with the console open) needs to see the resume
+  const DEV_STATE_KEY = "capri.dev.studio.v1";
+  function saveDevState() {
+    try {
+      const snap = {
+        root: dev.root,
+        videos: dev.videos.map((v) => ({ path: v.path, name: v.name, state: v.state, info: v.info, resumable: v.resumable })),
+        selected: dev.video ? dev.video.path : "",
+        platform: dev.platform,
+        contentMode: dev.contentMode,
+      };
+      localStorage.setItem(DEV_STATE_KEY, JSON.stringify(snap));
+    } catch (e) { /* quota or private mode */ }
+  }
+  function restoreDevState() {
+    try {
+      const raw = localStorage.getItem(DEV_STATE_KEY);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      if (!d) return false;
+      if (d.root) dev.root = d.root;
+      if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: v.state || "ready", resumable: v.resumable }));
+      if (d.selected) {
+        const m = dev.videos.find((v) => v.path === d.selected);
+        if (m) { dev.video = m; dev.info = m.info; }
+      }
+      if (d.platform) dev.platform = d.platform;
+      if (d.contentMode) dev.contentMode = d.contentMode;
+      return true;
+    } catch (e) { return false; }
+  }
+  // Restore on load
+  restoreDevState();
+  try { window.addEventListener("beforeunload", saveDevState); window.addEventListener("pagehide", saveDevState); } catch {}
+
+  // Save every 5 seconds while visible
+  setInterval(() => { try { saveDevState(); } catch {} }, 5000);
+
   // decision without reaching into the internals: whether the button is on
   // screen, and which videos it would act on.
   if (window.CapriAutosave) {
