@@ -3560,7 +3560,7 @@
       sysLine("developer mode armed · this never shows up in settings");
       sysLine("open a folder, then point her at videos in CONTENT - she watches each one and cuts the moments worth posting");
     }
-    initRoot().then(() => { try { renderVideoList(); paintStudio(); } catch {} }).catch(() => {});
+    initRoot().then(() => { try { renderVideoList(); paintStudio(); } catch {} ; try { const off = resumeOffer(dev.videos, { hasRoot: Boolean(dev.root), busy: dev.shortsBusy }); if (off.show) { setTimeout(() => { try { dev.els.shortsContinue?.click(); } catch {} }, 600); } } catch {} }).catch(() => {});
     setTimeout(() => dev.els.input?.focus(), 80);
     try { window.capriNative?.log?.("dev: opened"); } catch { /* browser */ }
   }
@@ -3697,7 +3697,7 @@
       const d = JSON.parse(raw);
       if (!d) return false;
       if (d.root) dev.root = d.root;
-      if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: (v.state === "working" ? "ready" : (v.state || "ready")), resumable: v.resumable }));
+      if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: (v.state === "working" ? "ready" : (v.state || "ready")), resumable: (v.state === "working" ? true : v.resumable) }));
       if (d.selected) {
         const m = dev.videos.find((v) => v.path === d.selected);
         if (m) { dev.video = m; dev.info = m.info; }
@@ -3735,7 +3735,7 @@
         try {
           if (!d) return false;
           if (d.root) dev.root = d.root;
-          if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: (v.state === "working" ? "ready" : (v.state || "ready")), resumable: v.resumable }));
+          if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: (v.state === "working" ? "ready" : (v.state || "ready")), resumable: (v.state === "working" ? true : v.resumable) }));
           if (d.selected) {
             const m = dev.videos.find((v) => v.path === d.selected);
             if (m) { dev.video = m; dev.info = m.info; }
