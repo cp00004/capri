@@ -1,9 +1,9 @@
 {
-  "version": "6.4.6",
+  "version": "6.4.7",
   "windows": "https://github.com/cp00004/capri/releases/download/capri-v4/Capri-v4-Setup.exe",
   "apk": "https://github.com/cp00004/capri/releases/download/capri-v4/Capri-v4.apk",
   "page": "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739",
   "windowsZip": "https://github.com/cp00004/capri/releases/download/capri-v4/Capri-v4-Setup.zip",
-  "apkSha256": "e37364fd5f4d22f27f9407ac429170d532eb0473dac9e0cf7a416f675f12f054",
-  "apkSize": 7716592
+  "apkSha256": "c382b67da107efaf7c2fd1111a99c05a2063592eb24e0f1f5a52be9dceed9fa8",
+  "apkSize": 7717064
 }

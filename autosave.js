@@ -64,6 +64,38 @@
   }
 
   const api = {
+// Electron session persistence path: main process saves/loads a session token
+// that survives app quit / restart. Renderer calls requestSave()/flush(), and
+// on app quit the main process writes a snapshot so reopens resume exactly where
+// left off.
+saveSessionToken: "",
+loadSession() {
+  try {
+    const t = String(this.saveSessionToken);
+    if (!t) return;
+    const api2 = window.CapriAutosave || {};
+    if (api2.restoreAll) api2.restoreAll();
+    // also restore dev + cut slots specifically
+    if (window.CapriAutosave) {
+      window.CapriAutosave.restoreAll();
+    }
+  } catch { /* corrupt */ }
+},
+requestSave() { /* will be set below */ },
+flush() {
+  // build snapshot of all slots
+  const snap = {};
+  for (const [name, slot] of slots) {
+    try {
+      const data = typeof slot.capture === "function" ? slot.capture() : null;
+      if (data != null) snap[name] = data;
+    } catch {}
+  }
+  // send to main process for persistent storage
+  try { window.capriNative?.saveSession(JSON.stringify(snap)); } catch {}
+  lastSavedAt = Date.now();
+}
+
     register(name, slot) {
       if (!name || !slot) return;
       slots.set(name, slot);

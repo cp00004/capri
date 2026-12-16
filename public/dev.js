@@ -3566,6 +3566,8 @@
 
   function close() {
     if (!dev.els?.screen) return;
+    // Save studio state before hiding, so reopening picks up exactly where left off
+    try { window.CapriAutosave?.flush(); } catch {}
     dev.open = false;
     dev.els.screen.classList.add("hidden");
     closeNameForm();
