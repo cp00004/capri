@@ -44,3 +44,5 @@ ad/*.log
 android/app/build/
 ad/voice/*.pth
 ad/voice/*.mp3
+
+.capri-dev/
