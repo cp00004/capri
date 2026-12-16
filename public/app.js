@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.4";
+const APP_VERSION = "6.4.5";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -5912,6 +5912,13 @@ window.capriDevBridge = {
 // It is deliberately gentle: un-hide the sheets this page owns, make sure the
 // chat is the visible view, and clear the pointer-events lock the overlay could
 // have left on the body.
+window.addEventListener("capri:autosave:restored", (e) => {
+  try {
+    const slots = (e.detail && e.detail.slots) || [];
+    if (slots.length) showNotice("Resumed your last session (" + slots.join(", ") + ").", null, null, 4000);
+  } catch { /* noop */ }
+});
+
 window.capriAppResume = () => {
   try {
     document.body.classList.remove("dev-open", "cut-open");

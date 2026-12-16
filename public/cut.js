@@ -6072,5 +6072,11 @@
   $("cutTimelineInner").addEventListener("pointercancel", (event) => finishMoveDrag(event, true));
   window.addEventListener("pointerup", (event) => finishMoveDrag(event));
 
+  if (window.CapriAutosave) {
+    window.CapriAutosave.register("cut", {
+      capture: function () { try { if (typeof persist === "function") persist(); } catch (e) {} return null; },
+      restore: function () { return false; }
+    });
+  }
   window.CapriCut = { open, close };
 })();
