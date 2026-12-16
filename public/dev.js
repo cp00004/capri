@@ -3697,13 +3697,14 @@
       const d = JSON.parse(raw);
       if (!d) return false;
       if (d.root) dev.root = d.root;
-      if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: v.state || "ready", resumable: v.resumable }));
+      if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: (v.state === "working" ? "ready" : (v.state || "ready")), resumable: v.resumable }));
       if (d.selected) {
         const m = dev.videos.find((v) => v.path === d.selected);
         if (m) { dev.video = m; dev.info = m.info; }
       }
       if (d.platform) dev.platform = d.platform;
       if (d.contentMode) dev.contentMode = d.contentMode;
+      dev.shortsBusy = false;
       return true;
     } catch (e) { return false; }
   }
@@ -3734,13 +3735,14 @@
         try {
           if (!d) return false;
           if (d.root) dev.root = d.root;
-          if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: v.state || "ready", resumable: v.resumable }));
+          if (Array.isArray(d.videos)) dev.videos = d.videos.map((v) => ({ path: v.path, name: v.name, info: v.info || { duration: 0, hasAudio: true }, state: (v.state === "working" ? "ready" : (v.state || "ready")), resumable: v.resumable }));
           if (d.selected) {
             const m = dev.videos.find((v) => v.path === d.selected);
             if (m) { dev.video = m; dev.info = m.info; }
           }
           if (d.platform) dev.platform = d.platform;
           if (d.contentMode) dev.contentMode = d.contentMode;
+          dev.shortsBusy = false;
           return true;
         } catch (e) { return false; }
       },
