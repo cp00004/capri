@@ -4069,6 +4069,17 @@ async function mistralStt(buffer, type, hint = "", deadline = Date.now() + 25_00
   return null;
 }
 
+function retryAfterMs(headers) {
+  try {
+    const ra = Number(headers.get("retry-after"));
+    if (Number.isFinite(ra) && ra > 0) return ra * 1000;
+    const reset = String(headers.get("x-ratelimit-reset-requests") || "");
+    const m = /([\d.]+)\s*(ms|s|m)/.exec(reset);
+    if (m) { const v = Number(m[1]); return m[2] === "ms" ? v : m[2] === "m" ? v * 60000 : v * 1000; }
+  } catch { /* no usable hint */ }
+  return 0;
+}
+
 async function handleStt(req, res) {
   if (!GROQ_KEYS.length && !GEMINI_KEYS.length && !MISTRAL_KEYS.length) {
     return json(res, 500, { error: "No GROQ_API_KEY set." });
@@ -4108,19 +4119,20 @@ async function handleStt(req, res) {
   const language = /^[a-z]{2}$/.test(lang) && lang !== "auto" ? lang : "";
 
   let limited = false;
+  let limitedRetryMs = 0;
   let failure = null;
   // The mic request has a hard budget. Three Whisper passes plus a Gemini sweep
   // could run for over a minute, which read as "she heard me and froze".
   const started = Date.now();
-  const deadline = started + 26_000;
-  const groqUntil = started + 16_000;
+  const deadline = started + 40_000;
+  const groqUntil = started + 24_000;
   const ordered = GROQ_KEYS.length
     ? GROQ_KEYS.slice(sttRotation % GROQ_KEYS.length).concat(GROQ_KEYS.slice(0, sttRotation % GROQ_KEYS.length))
     : [];
   sttRotation += 1;
 
   outer:
-  for (let pass = 0; pass < 2; pass += 1) {
+  for (let pass = 0; pass < 3; pass += 1) {
     for (const key of ordered) {
       if (Date.now() >= groqUntil) break outer;
       try {
@@ -4142,7 +4154,11 @@ async function handleStt(req, res) {
         const raw = await upstream.text();
         if (!upstream.ok) {
           if (upstream.status === 429 || upstream.status === 401 || upstream.status >= 500) {
-            if (upstream.status === 429) limited = true;
+            if (upstream.status === 429) {
+              limited = true;
+              const ra = retryAfterMs(upstream.headers);
+              if (ra > 0) limitedRetryMs = limitedRetryMs ? Math.min(limitedRetryMs, ra) : ra;
+            }
             failure = friendlyError(upstream.status, raw);
             continue;
           }
@@ -4156,8 +4172,13 @@ async function handleStt(req, res) {
         failure = err.message;
       }
     }
-    // Keys refill on a rolling minute; a beat between passes finds capacity.
-    if (pass < 1) await new Promise((r) => setTimeout(r, 600));
+    // Keys refill on a rolling minute; between passes, honour the soonest
+    // Retry-After the upstream named instead of hammering capped buckets.
+    if (pass < 2) {
+      const pause = Math.min(10_000, Math.max(600, limitedRetryMs || 600));
+      const left = groqUntil - Date.now();
+      if (left > 0) await new Promise((r) => setTimeout(r, Math.min(pause, left)));
+    }
   }
 
   // One bucket can run dry while the account still has capacity elsewhere.
@@ -4175,6 +4196,7 @@ async function handleStt(req, res) {
     return json(res, 429, {
       error: "rate_limited",
       message: "Voice transcription is rate limited right now. Try again shortly.",
+      retryAfter: Math.max(1, Math.round((limitedRetryMs || 5000) / 1000)),
     });
   }
   json(res, 502, { error: "stt_failed", message: failure || "No transcription engine answered." });

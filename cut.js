@@ -1024,7 +1024,23 @@
     return true;
   }
 
+  let lastRenderAt = 0;
+  let renderQueued = false;
+  function renderClock() { return typeof performance !== "undefined" ? performance.now() : Date.now(); }
   function renderAll() {
+    // Drags and batch edits can ask for a full timeline/media/inspector
+    // rebuild many times a second; rebuilding per ask is what surfaced as
+    // the window going "not responding" mid-gesture. Coalesce bursts to
+    // one rebuild per frame — single asks still render immediately.
+    if (renderClock() - lastRenderAt < 50 && typeof requestAnimationFrame === "function" && !renderQueued) {
+      renderQueued = true;
+      requestAnimationFrame(() => { renderQueued = false; renderAllNow(); });
+      return;
+    }
+    renderAllNow();
+  }
+  function renderAllNow() {
+    lastRenderAt = renderClock();
     $("cutProjectName").value = state.project.name || "Untitled edit";
     $("cutUndo").disabled = !state.history.length;
     $("cutRedo").disabled = !state.future.length;

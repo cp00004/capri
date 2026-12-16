@@ -3147,7 +3147,7 @@ ipcMain.handle("capri-hands-undo", () => undoHands());
 const sttCache = require("../lib/clipping/stt-cache-store.cjs");
 const sttCacheDir = () => path.join(app.getPath("userData"), "stt-cache");
 ipcMain.handle("capri-stt-cache-load", (_event, id) => sttCache.load(sttCacheDir(), id));
-ipcMain.handle("capri-stt-cache-save", (_event, id, doc) => sttCache.save(sttCacheDir(), id, doc));
+ipcMain.handle("capri-stt-cache-save", (_event, id, doc) => sttCache.saveAsync(sttCacheDir(), id, doc));
 ipcMain.handle("capri-stt-cache-drop", (_event, id) => sttCache.remove(sttCacheDir(), id));
 // Look for a transcript saved by the previous identity. Its id was built from a
 // path spelling that is no longer recoverable, so the doc's own video record is

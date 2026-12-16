@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.2";
+const APP_VERSION = "6.4.3";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -2230,12 +2230,22 @@ async function transcribe(blob) {
 
   try {
     const clip = await toWav(blob);
-    const res = await api("/api/stt?lang=en", {
-      method: "POST",
-      headers: { "Content-Type": clip.type || "audio/webm" },
-      body: clip,
-    });
-    const data = await res.json().catch(() => ({}));
+    // A capped transcription window is a wait, not a verdict: the clip is
+    // already recorded, so retry it (honouring the server's Retry-After)
+    // before ever telling the user to try again.
+    let res;
+    let data = {};
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      res = await api("/api/stt?lang=en", {
+        method: "POST",
+        headers: { "Content-Type": clip.type || "audio/webm" },
+        body: clip,
+      });
+      data = await res.json().catch(() => ({}));
+      if (res.ok || res.status !== 429) break;
+      const waitS = Math.min(20, Math.max(2, Number(data.retryAfter) || (attempt === 0 ? 4 : 8)));
+      await new Promise((r) => setTimeout(r, waitS * 1000));
+    }
 
     if (!res.ok) {
       setPhase("idle");
@@ -4646,7 +4656,22 @@ function chatMarkup(text) {
     .replace(/^\s*[-*•]\s+/gm, "• ");
 }
 
+const chatPaintQueued = new WeakSet();
 function chatPaint(item) {
+  if (!item) return;
+  // Streamed deltas arrive per token; repainting (full markup pass +
+  // innerHTML reparse + forced scroll layout) per token is what made long
+  // spoken answers hitch the whole window. Paint at most once per frame.
+  if (typeof requestAnimationFrame === "function") {
+    if (chatPaintQueued.has(item)) return;
+    chatPaintQueued.add(item);
+    requestAnimationFrame(() => { chatPaintQueued.delete(item); chatPaintNow(item); });
+    return;
+  }
+  chatPaintNow(item);
+}
+
+function chatPaintNow(item) {
   if (!item) return;
   item.span.innerHTML = item.raw.trim() ? chatMarkup(item.raw) : "";
   chatScroll();
