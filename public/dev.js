@@ -2316,6 +2316,20 @@
       maxCandidates: 12,
     }, 60_000, "the clip planning step");
     const candidates = (plan?.candidates || []).filter((c) => c.end - c.start >= 4);
+    // ClipsAI-style TextTiling (topic boundaries from the transcript itself) adds
+    // windows the planner may have missed. Additive only: planned windows stay
+    // first, and anything within 15s of one is treated as the same moment.
+    try {
+      const tile = CM().textTileCandidates(read, { maxClips: 8 }) || [];
+      let added = 0;
+      for (const t of tile) {
+        if (candidates.length >= 20) break;
+        if (candidates.some((c) => Math.abs(c.start - t.start) + Math.abs(c.end - t.end) < 15)) continue;
+        candidates.push({ start: t.start, end: t.end, kind: "topic" });
+        added += 1;
+      }
+      if (added) report.notes.push(`TextTiling topic-finding (ClipsAI method) added ${added} window${added === 1 ? "" : "s"} the planner had not proposed`);
+    } catch { /* topic tiling is a bonus pass; the plan stands without it */ }
     if (!candidates.length) {
       report.empty = "plan";
       if (!ctx.multi) throw new Error("She read the whole video and found no stretch worth looking at.");
@@ -2705,6 +2719,15 @@
       // thing that differs between a clip and a clip that failed to render.
       state.seq += 1;
       const review = pick.review || {};
+      // Title/hashtag brain, fallback only: when the review carries no name or
+      // tags, hers are generated from what is actually said inside the clip.
+      if (!String(review.title || "").trim() || !(review.hashtags || []).length) {
+        try {
+          const tags = CM().clipTags(read, start, end);
+          if (!String(review.title || "").trim() && tags.title) review.title = tags.title;
+          if (!(review.hashtags || []).length && tags.hashtags.length) review.hashtags = tags.hashtags;
+        } catch { /* keep whatever the review gave */ }
+      }
       const item = {
         // `pick` is the post-ready shape the results panel renders; `plan` keeps
         // the planner's own fields (moment, components, passTwo) for the package
@@ -3553,6 +3576,8 @@
     }),
     // Repaint after a test or a user pokes the state; harmless in normal use.
     repaint: () => paintStudio(),
+    /** Open Developer Mode straight on the clipping studio (shorts). */
+    openShorts: () => { showTab("content"); setContentMode("shorts"); },
     // The resume rule itself, so an automated check can exercise every branch
     // without a real 3-hour video and without poking the DOM.
     offer: resumeOffer,

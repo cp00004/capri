@@ -511,10 +511,239 @@
       .filter((e) => e.end > e.start);
   }
 
+  /* ---------------------------------- ClipsAI-style TextTiling clip finding
+     Port of ClipsAI's ClipFinder/TextTiler (MIT; Hearst's TextTiling) to lexical
+     TF-IDF sentence vectors instead of BERT embeddings — same window pooling,
+     gap/depth scores, mean+std cutoff and multi-round k bands, so the topic
+     boundaries land in the same places for speech-led material. */
+  const TILE_STOP = new Set(("the a an and or but if then else of at by for with about into through after over between out against during without before under around among is are was were be been being have has had do does did will would shall should can could may might must i you he she it we they me him her us them my your his its our their this that these those am " +
+    "yeah like just really know think going" ).split(" "));
+
+  const tileTokens = (text) =>
+    (String(text || "").toLowerCase().match(/[a-z0-9][a-z0-9']*/g) || [])
+      .filter((t) => t.length > 2 && !TILE_STOP.has(t));
+
+  function sentencesFromRead(read) {
+    const words = sortedWords(read?.words);
+    const out = [];
+    if (words.length) {
+      let sent = [];
+      const flush = () => {
+        if (sent.length) out.push({ text: sent.map((w) => w.word).join(" "), start: sent[0].start, end: sent[sent.length - 1].end });
+        sent = [];
+      };
+      for (let i = 0; i < words.length; i += 1) {
+        const w = words[i];
+        if (sent.length && w.start - sent[sent.length - 1].end > 0.7) flush();
+        sent.push(w);
+        if (/[.!?]$/.test(w.word)) flush();
+      }
+      flush();
+      return out.filter((s) => s.text.trim() && s.end > s.start);
+    }
+    const segs = Array.isArray(read?.segments) ? read.segments : [];
+    return segs
+      .filter((s) => Number.isFinite(Number(s?.start)) && Number.isFinite(Number(s?.end)) && String(s.text || "").trim())
+      .map((s) => ({ text: String(s.text).trim(), start: Number(s.start), end: Number(s.end) }));
+  }
+
+  function tfidfVecs(sentences) {
+    const df = new Map();
+    const tfList = sentences.map((s) => {
+      const m = new Map();
+      for (const t of tileTokens(s.text)) m.set(t, (m.get(t) || 0) + 1);
+      for (const t of m.keys()) df.set(t, (df.get(t) || 0) + 1);
+      return m;
+    });
+    const N = sentences.length;
+    return tfList.map((m) => {
+      const v = new Map();
+      let norm = 0;
+      for (const [t, c] of m) {
+        const wgt = (1 + Math.log(c)) * (1 + Math.log((N + 1) / ((df.get(t) || 0) + 1)));
+        v.set(t, wgt);
+        norm += wgt * wgt;
+      }
+      norm = Math.sqrt(norm) || 1;
+      for (const [t, wgt] of v) v.set(t, wgt / norm);
+      return v;
+    });
+  }
+
+  const mapCosine = (a, b) => {
+    if (!a.size || !b.size) return 0;
+    let dot = 0;
+    const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+    for (const [t, w] of small) { const o = big.get(t); if (o) dot += w * o; }
+    let na = 0; let nb = 0;
+    for (const w of a.values()) na += w * w;
+    for (const w of b.values()) nb += w * w;
+    const d = Math.sqrt(na) * Math.sqrt(nb);
+    return d ? dot / d : 0;
+  };
+
+  const mapAdd = (sum, vec, sign) => {
+    for (const [t, w] of vec) {
+      const n = (sum.get(t) || 0) + sign * w;
+      if (Math.abs(n) < 1e-12) sum.delete(t); else sum.set(t, n);
+    }
+  };
+
+  function tileGapScores(vecs, k) {
+    const N = vecs.length;
+    const gaps = new Array(Math.max(0, N - 1)).fill(0);
+    if (N < 2) return gaps;
+    const left = new Map();
+    const right = new Map();
+    mapAdd(left, vecs[0], 1);
+    for (let i = 1; i < Math.min(1 + k, N); i += 1) mapAdd(right, vecs[i], 1);
+    for (let g = 0; g < N - 1; g += 1) {
+      gaps[g] = mapCosine(left, right);
+      // slide both windows one gap to the right
+      if (g + 1 - k >= 0) mapAdd(left, vecs[g + 1 - k], -1);
+      if (g + 1 < N) { mapAdd(left, vecs[g + 1], 1); mapAdd(right, vecs[g + 1], -1); }
+      if (g + 1 + k < N) mapAdd(right, vecs[g + 1 + k], 1);
+    }
+    return gaps;
+  }
+
+  const smooth3 = (xs) => xs.map((x, i) => {
+    const a = xs[Math.max(0, i - 1)];
+    const b = xs[Math.min(xs.length - 1, i + 1)];
+    return (a + x + b) / 3;
+  });
+
+  function tileBoundaries(vecs, k) {
+    const N = vecs.length;
+    const gaps = smooth3(tileGapScores(vecs, k));
+    const depth = gaps.map((score, g) => {
+      let lp = score;
+      for (let i = g; i >= 0; i -= 1) { if (gaps[i] >= lp) lp = gaps[i]; else break; }
+      let rp = score;
+      for (let i = g; i < gaps.length; i += 1) { if (gaps[i] >= rp) rp = gaps[i]; else break; }
+      return (lp - score) + (rp - score);
+    });
+    const mean = depth.reduce((s, x) => s + x, 0) / (depth.length || 1);
+    const sd = Math.sqrt(depth.reduce((s, x) => s + (x - mean) * (x - mean), 0) / (depth.length || 1));
+    const cutoff = mean + sd;
+    const bounds = new Array(N).fill(0);
+    for (let i = 0; i < depth.length; i += 1) {
+      const prev = i > 0 ? depth[i - 1] : -Infinity;
+      const next = i < depth.length - 1 ? depth[i + 1] : -Infinity;
+      if (depth[i] > cutoff && depth[i] >= prev && depth[i] >= next) bounds[i] = 1;
+    }
+    if (N) bounds[N - 1] = 1;
+    return bounds;
+  }
+
+  function tileOnce(items, kIn) {
+    const N = items.length;
+    let k = kIn;
+    if (k >= N) k = Math.max(2, Math.floor(N / 5));
+    const bounds = tileBoundaries(items.map((it) => it.vec), k);
+    const out = [];
+    let from = 0;
+    for (let i = 0; i < N; i += 1) {
+      if (!bounds[i]) continue;
+      const pooled = new Map();
+      for (let j = from; j <= i; j += 1) {
+        for (const [t, w] of items[j].vec) if (w > (pooled.get(t) || 0)) pooled.set(t, w);
+      }
+      out.push({
+        start: items[from].start,
+        end: items[i].end,
+        text: items.slice(from, i + 1).map((x) => x.text).join(" "),
+        vec: pooled,
+      });
+      from = i + 1;
+    }
+    return out.length ? out : items;
+  }
+
+  function textTileClips(sentences, opts = {}) {
+    const maxClips = Math.max(1, Number(opts.maxClips) || 24);
+    const maxDur = 900;
+    if (!Array.isArray(sentences) || sentences.length < 8) return [];
+    const vecs = tfidfVecs(sentences);
+    const base = sentences.map((s, i) => ({ start: s.start, end: s.end, text: s.text, vec: vecs[i] }));
+    const accepted = [];
+    const bands = [
+      { ks: [5, 7], min: 15 },
+      { ks: [11, 17], min: 180 },
+      { ks: [37, 53, 73, 97], min: 600 },
+    ];
+    const isDup = (c) => accepted.some((a) => Math.abs(a.start - c.start) + Math.abs(a.end - c.end) < 15);
+    for (const band of bands) {
+      for (const k of band.ks) {
+        let items = base;
+        let rounds = 0;
+        while (items.length > 8 && rounds < 5) {
+          rounds += 1;
+          items = tileOnce(items, k);
+          for (const seg of items) {
+            const dur = seg.end - seg.start;
+            if (dur < band.min || dur > maxDur) continue;
+            const clip = { start: +seg.start.toFixed(2), end: +seg.end.toFixed(2), text: seg.text, kind: "topic" };
+            if (!isDup(clip)) accepted.push(clip);
+          }
+        }
+        if (accepted.length >= maxClips) return accepted.slice(0, maxClips);
+      }
+    }
+    return accepted.slice(0, maxClips);
+  }
+
+  function textTileCandidates(read, opts = {}) {
+    try { return textTileClips(sentencesFromRead(read), opts); } catch { return []; }
+  }
+
+  function clipTags(read, start, end) {
+    const a = Number(start) || 0;
+    const b = Number(end) || 0;
+    const words = sortedWords(read?.words).filter((w) => w.end > a && w.start < b);
+    let text = words.map((w) => w.word).join(" ");
+    if (!text.trim()) {
+      const segs = Array.isArray(read?.segments) ? read.segments : [];
+      text = segs.filter((s) => Number(s.end) > a && Number(s.start) < b).map((s) => String(s.text || "")).join(" ");
+    }
+    const toks = tileTokens(text);
+    const freq = new Map();
+    for (const t of toks) freq.set(t, (freq.get(t) || 0) + 1);
+    const big = new Map();
+    for (let i = 0; i + 1 < toks.length; i += 1) {
+      const bg = toks[i] + " " + toks[i + 1];
+      big.set(bg, (big.get(bg) || 0) + 1);
+    }
+    const scored = [...freq.entries()]
+      .map(([t, c]) => ({ tag: t, score: c * (t.length > 5 ? 1.25 : 1) }))
+      .concat([...big.entries()].filter(([, c]) => c > 1).map(([t, c]) => ({ tag: t.replace(/ /g, ""), score: c * 1.6 })))
+      .sort((x, y) => y.score - x.score);
+    const hashtags = [];
+    for (const s of scored) { if (s.tag && !hashtags.includes(s.tag)) hashtags.push(s.tag); if (hashtags.length >= 5) break; }
+    const topWords = new Set([...freq.entries()].sort((x, y) => y[1] - x[1]).slice(0, 12).map(([t]) => t));
+    const sents = sentencesFromRead(read).filter((s) => s.end > a && s.start < b);
+    let best = "";
+    let bestScore = -1;
+    for (const s of sents) {
+      const ws = s.text.split(/\s+/).filter(Boolean);
+      if (ws.length < 4 || ws.length > 20) continue;
+      const hits = tileTokens(s.text).filter((t) => topWords.has(t)).length;
+      const score = hits - Math.abs(ws.length - 10) * 0.08;
+      if (score > bestScore) { bestScore = score; best = s.text; }
+    }
+    let title = best.replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
+    const tw = title.split(/\s+/).filter(Boolean);
+    if (tw.length > 9) title = tw.slice(0, 9).join(" ");
+    if (title) title = title.charAt(0).toUpperCase() + title.slice(1);
+    if (!title) title = hashtags.slice(0, 3).map((h) => h.charAt(0).toUpperCase() + h.slice(1)).join(" ") || "Untitled clip";
+    return { title, hashtags };
+  }
+
   const api = {
     snapStart, snapEnd, snapToSilence, refine, finishSentence, trimLeadingTail, growEnd, growStart,
     pausesFromContour, cuesFromWords, cuesFromSegments, buildCues,
     wrapCue, settleCues, eventsWithin,
+    sentencesFromRead, textTileCandidates, clipTags,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.CapriClipMath = api;
