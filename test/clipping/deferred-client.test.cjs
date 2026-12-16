@@ -137,7 +137,9 @@ test("a budget-refused chunk waits, resends, and is kept", async () => {
   assert.strictEqual(report.transcript.budget.pauses, 1);
   assert.strictEqual(report.transcript.budget.rescued, 1);
   // The wait honours the server's Retry-After hint rather than a fixed backoff.
-  assert.ok(delays.includes(45_000), `expected a 45s wait, got ${delays.filter((d) => d < 899_000)}`);
+  // Auto-resume sleeps in <=30s slices (countdown on screen), so 45s arrives
+  // as 30s + 15s rather than one 45s sleep.
+  assert.ok(delays.includes(30_000) && delays.includes(15_000), `expected 45s of sliced waits, got ${delays.filter((d) => d < 899_000)}`);
 });
 
 test("a short or missing hint still waits long enough to matter", async () => {
@@ -147,11 +149,11 @@ test("a short or missing hint still waits long enough to matter", async () => {
   );
   assert.ok(short.delays.includes(30_000), `expected a 30s floor, got ${short.delays}`);
 
-  // No hint at all is a whole minute, not an instant retry.
+  // No hint at all is a whole minute (two 30s slices), not an instant retry.
   const none = await runRead([REGIONS[0]], (index, attempt) =>
     attempt === 1 ? { ok: false, status: 503, detail: { deferred: true } } : wordsAt("only", 0.1)
   );
-  assert.ok(none.delays.includes(60_000), `expected a 60s default, got ${none.delays}`);
+  assert.ok(none.delays.filter((d) => d === 30_000).length >= 2, `expected a 60s default in slices, got ${none.delays}`);
 });
 
 test("a second refusal leaves the region queued, never marked lost", async () => {
@@ -197,7 +199,9 @@ test("a chunk that stays queued is counted once and given up on politely", async
   assert.strictEqual(result.lost.length, 0, "never counted as unreadable");
   assert.strictEqual(result.deferred.length, 1);
   assert.ok(attempts.get(0) > 2, "it must try more than once before giving up");
-  assert.ok(attempts.get(0) <= 13, `must be bounded, made ${attempts.get(0)} attempts`);
+  // Auto-resume patience: up to 80 waits (and 4h wall-clock) per chunk before
+  // parking as resumable — bounded, but it rides out a full window refill.
+  assert.ok(attempts.get(0) <= 81, `must be bounded, made ${attempts.get(0)} attempts`);
 });
 test("a real provider failure is still reported as lost", async () => {
   const hard = {

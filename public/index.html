@@ -81,9 +81,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.3.8" />
-<link rel="stylesheet" href="cut.css?v=6.3.8" />
-<link rel="stylesheet" href="live.css?v=6.3.8" />
+<link rel="stylesheet" href="styles.css?v=6.4.0" />
+<link rel="stylesheet" href="cut.css?v=6.4.0" />
+<link rel="stylesheet" href="live.css?v=6.4.0" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -368,9 +368,20 @@
     <button type="button" class="sheet-tab" data-sheet-tab="features">CAPRI</button>
     <button type="button" class="sheet-tab" data-sheet-tab="access">FULL ACCESS</button>
     <button type="button" class="sheet-tab" data-sheet-tab="account">ACCOUNT</button>
+    <button type="button" class="sheet-tab" data-sheet-tab="links">LINKS</button>
   </nav>
 
   <div class="sheet-body">
+    <div class="field" data-sheet-tab="links">
+      <span class="label">chatgpt</span>
+      <div class="row wrap">
+        <button id="chatgptLinkBtn" class="pill" type="button">LINK CHATGPT</button>
+        <button id="chatgptUnlinkBtn" class="pill hidden" type="button">UNLINK</button>
+        <span class="value" id="chatgptLinkStatus">not linked</span>
+      </div>
+      <p class="hint">Link your own ChatGPT account and Capri's brain — the main chat plus the clipping planner and reviewer — runs on your subscription instead of the free relays. A browser window opens to sign in with OpenAI; the tokens stay encrypted on this PC and are only ever sent to OpenAI.</p>
+    </div>
+
     <div class="field" data-sheet-tab="account">
       <span class="label">account</span>
       <div class="row wrap">
@@ -1423,14 +1434,14 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.3.8"></script>
-<script src="stt-cache.js?v=6.3.8"></script>
-<script src="toon.js?v=6.3.8"></script>
-<script src="zdf.js?v=6.3.8"></script>
-<script src="dev.js?v=6.3.8"></script>
-<script src="cut.js?v=6.3.8"></script>
-<script src="live.js?v=6.3.8"></script>
-<script src="app.js?v=6.3.8"></script>
+<script src="clip-math.js?v=6.4.0"></script>
+<script src="stt-cache.js?v=6.4.0"></script>
+<script src="toon.js?v=6.4.0"></script>
+<script src="zdf.js?v=6.4.0"></script>
+<script src="dev.js?v=6.4.0"></script>
+<script src="cut.js?v=6.4.0"></script>
+<script src="live.js?v=6.4.0"></script>
+<script src="app.js?v=6.4.0"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>

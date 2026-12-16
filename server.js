@@ -628,6 +628,21 @@ function candidateId(p) {
   return `${p.name}|${p.model}|${p.key.slice(-8)}`;
 }
 
+// The user's own ChatGPT account, linked in the desktop app (Settings →
+// Links). The Electron main process owns the OAuth tokens and refreshes the
+// short-lived access token into this file; the server only reads it. When it
+// is present and fresh, ChatGPT is the first brain for chat and clipping —
+// the free relays stay as the fallback chain behind it.
+function chatgptCandidate() {
+  try {
+    const file = process.env.CAPRI_CHATGPT_TOKEN_FILE;
+    if (!file) return null;
+    const tok = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!tok.accessToken || !tok.accountId || Number(tok.expiresAt) <= Date.now() + 30_000) return null;
+    return { name: "chatgpt", base: "https://chatgpt.com/backend-api/codex", key: tok.accessToken, accountId: tok.accountId, model: "gpt-5-codex" };
+  } catch { return null; }
+}
+
 function providerCandidates() {
   // Thinking runs on Groq, Mistral and FreeTheAI; Gemini stays reserved for the voice.
   const freetheai = [];
@@ -647,7 +662,8 @@ function providerCandidates() {
   const primary = CHAT_PROVIDER === "gemini"
     ? [...gemini, ...groq, ...freetheai]
     : CHAT_PROVIDER === "groq" ? [...groq, ...freetheai] : [...freetheai, ...groq];
-  return [...primary, ...mistral, ...openrouter];
+  const cg = chatgptCandidate();
+  return [...(cg ? [cg] : []), ...primary, ...mistral, ...openrouter];
 }
 
 function orderCandidates() {
@@ -861,7 +877,84 @@ function serveStatic(req, res, pathname) {
 const MAX_STEPS = 8;
 const MAX_TOOL_CALLS = 20;
 
+// Translate an OpenAI-style message list into the Responses API input the
+// ChatGPT backend speaks: systems become instructions, tool calls/results
+// become function_call / function_call_output items.
+function responsesInput(messages) {
+  const instructions = [];
+  const input = [];
+  const textOf = (content) => {
+    if (typeof content === "string") return content;
+    if (!Array.isArray(content)) return String(content ?? "");
+    return content.map((p) => (typeof p === "string" ? p : String(p?.text ?? p?.content ?? ""))).filter(Boolean).join("\n");
+  };
+  for (const m of messages || []) {
+    if (!m || typeof m !== "object") continue;
+    if (m.role === "system") { const t = textOf(m.content); if (t) instructions.push(t); continue; }
+    if (m.role === "tool") { input.push({ type: "function_call_output", call_id: m.tool_call_id || m.id || "", output: textOf(m.content) }); continue; }
+    if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+      for (const tc of m.tool_calls) {
+        const fn = tc.function || {};
+        input.push({ type: "function_call", call_id: tc.id || "", name: fn.name || tc.name || "", arguments: typeof fn.arguments === "string" ? fn.arguments : JSON.stringify(fn.arguments ?? {}) });
+      }
+      const t = textOf(m.content);
+      if (t) input.push({ type: "message", role: "assistant", content: [{ type: "output_text", text: t }] });
+      continue;
+    }
+    const t = textOf(m.content);
+    if (t) input.push({ type: "message", role: m.role === "assistant" ? "assistant" : "user", content: [{ type: m.role === "assistant" ? "output_text" : "input_text", text: t }] });
+  }
+  return { instructions: instructions.join("\n\n"), input };
+}
+
+// One non-streaming Responses call, re-emitted as the chat.completion.chunk
+// SSE stream every caller already parses — so chat, the clip planner and the
+// reviewer all run on the linked account without their own changes.
+async function chatgptCompletion(provider, { messages, tools, signal, temperature }) {
+  const { instructions, input } = responsesInput(messages);
+  const payload = { model: provider.model, store: false, stream: false, instructions, input };
+  if (tools && tools.length) {
+    payload.tools = tools.map((t) => ({ type: "function", name: t.function?.name || t.name || "", description: t.function?.description || t.description || "", parameters: t.function?.parameters || t.parameters || { type: "object", properties: {} } }));
+    payload.tool_choice = "auto";
+    payload.parallel_tool_calls = false;
+  }
+  if (Number.isFinite(Number(temperature))) payload.temperature = Number(temperature);
+  let upstream;
+  try {
+    upstream = await fetch(`${provider.base}/responses`, {
+      method: "POST",
+      signal,
+      headers: { Authorization: `Bearer ${provider.key}`, "Content-Type": "application/json", "ChatGPT-Account-Id": provider.accountId, Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) { err.provider = provider.name; throw err; }
+  if (!upstream.ok) {
+    const raw = await upstream.text().catch(() => "");
+    const err = new Error(friendlyError(upstream.status, raw, provider.name, provider.model));
+    err.status = upstream.status;
+    err.body = raw;
+    err.provider = provider.name;
+    err.retryAfter = Number(upstream.headers.get("retry-after") || 0) || 0;
+    throw err;
+  }
+  const json = await upstream.json().catch(() => null);
+  let text = "";
+  const calls = [];
+  for (const item of json?.output || []) {
+    if (item?.type === "message") for (const part of item.content || []) if (part?.type === "output_text" && part.text) text += part.text;
+    if (item?.type === "function_call") calls.push({ id: item.call_id || item.id || "", name: item.name || "", arguments: typeof item.arguments === "string" ? item.arguments : JSON.stringify(item.arguments ?? {}) });
+  }
+  const chunk = (delta, finish) => `data: ${JSON.stringify({ id: "chatcmpl-capri-chatgpt", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: provider.model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  let sse = chunk({ role: "assistant" }, null);
+  if (text) sse += chunk({ content: text }, null);
+  if (calls.length) sse += chunk({ tool_calls: calls.map((c, i) => ({ index: i, id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })) }, null);
+  sse += chunk({}, calls.length ? "tool_calls" : "stop");
+  sse += "data: [DONE]\n\n";
+  return new Response(sse, { headers: { "Content-Type": "text/event-stream" } });
+}
+
 async function chatCompletion({ provider, messages, tools, signal, temperature }) {
+  if (provider.name === "chatgpt") return chatgptCompletion(provider, { messages, tools, signal, temperature });
   const payload = {
     model: provider.model,
     stream: true,
@@ -1124,7 +1217,10 @@ function devHasImages(messages) {
 
 function devCandidates(vision) {
   const gemini = GEMINI_KEYS.map((key) => ({ name: "gemini", base: GEMINI_BASE, key, model: GEMINI_MODEL }));
-  return vision ? [...gemini, ...orderCandidates()] : [...orderCandidates(), ...gemini];
+  // ChatGPT here is text-only wiring: a call carrying pictures must not hand
+  // them to it (they would be dropped silently), so vision passes skip it.
+  const rest = vision ? orderCandidates().filter((c) => c.name !== "chatgpt") : orderCandidates();
+  return vision ? [...gemini, ...rest] : [...rest, ...gemini];
 }
 
 function devToolError(res, status, message) {

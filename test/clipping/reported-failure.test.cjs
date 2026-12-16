@@ -75,6 +75,7 @@ const SOURCE = liftTranscribeChunks();
 async function runOnce(SC, { regions, cachedDoc, budget }) {
   let timerId = 0;
   let served = 0;
+  let refusals = 0;
   const saved = [];
 
   const sandbox = {
@@ -97,8 +98,13 @@ async function runOnce(SC, { regions, cachedDoc, budget }) {
       api: async (url) => {
         const index = Number(new URLSearchParams(url.split("?")[1]).get("i"));
         // The account's hourly window: anything past the budget is queued, and
-        // the answer names all three engines exactly as the report did.
+        // the answer names all three engines exactly as the report did. The
+        // window refills after a few refusals — auto-resume waits it out and
+        // the read finishes (a window that never refills is deferred-client's
+        // case: park after the patience bounds, never lost).
+        if (served >= budget && refusals >= 3) { budget += 1000; refusals = 0; }
         if (served >= budget) {
+          refusals += 1;
           return {
             ok: false,
             status: 503,
@@ -152,7 +158,7 @@ test("Groq's live refusal classifies as a queue, every time", () => {
   }
 });
 
-test("the reported run never records a region as never-read", async () => {
+test("the reported run rides out the refill and finishes the read", async () => {
   const SC = loadCache();
   // 40 regions, room for 17: the shape of the reported 40-region pass.
   const regions = Array.from({ length: 40 }, (_, i) => ({ start: i * 30, end: i * 30 + 28 }));
@@ -162,16 +168,15 @@ test("the reported run never records a region as never-read", async () => {
     const { result, report } = await runOnce(SC, { regions, cachedDoc: doc, budget: 17 });
     assert.strictEqual(result.lost.length, 0,
       `iteration ${i}: a budget refusal must never be a lost chunk (${result.lost[0]?.why})`);
-    assert.strictEqual(result.deferred.length, regions.length - 17,
-      `iteration ${i}: the queued regions must be accounted for`);
-    assert.strictEqual(report.transcript.complete, false, "an incomplete read must say so");
+    assert.strictEqual(result.deferred.length, 0,
+      `iteration ${i}: after the refill auto-resume leaves nothing queued`);
+    assert.strictEqual(result.words.length, regions.length,
+      `iteration ${i}: every region was eventually read`);
+    assert.strictEqual(report.transcript.complete, true, "a read that rode out the refill is complete");
     const text = [...(report.degraded || []), ...(report.notes || [])].join(" | ");
     assert.ok(!/unknown error/i.test(text), `iteration ${i}: no generic failure may appear`);
-    // The banner must name these as queued behind the budget, not as a hole in
-    // the audio that could never be read.
-    const banner = [...(report.degraded || [])].find((d) => /still queued/.test(d));
-    assert.ok(banner, `iteration ${i}: queued regions must be reported as queued`);
-    assert.ok(!/never read|could not be read/.test(banner), `iteration ${i}: queued is not lost`);
+    assert.ok(!/still queued|never read|could not be read/i.test(text),
+      `iteration ${i}: a finished read must not be reported as a hole ${text.slice(0, 200)}`);
   }
 });
 
@@ -189,7 +194,7 @@ test("1000 replays keep every read region and re-read none", async () => {
 
     assert.strictEqual(result.lost.length, 0, `iteration ${i}: nothing may be lost`);
     const kept = SC.size(doc);
-    assert.strictEqual(kept, budget, `iteration ${i}: exactly the read regions are on disk`);
+    assert.strictEqual(kept, regions.length, `iteration ${i}: after the refill every region is on disk`);
     // A second pass over the same doc must reuse them: no region is paid twice.
     assert.ok(result.cached <= kept, `iteration ${i}: cache count ${result.cached} exceeds stored ${kept}`);
   }

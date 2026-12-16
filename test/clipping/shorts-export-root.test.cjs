@@ -382,9 +382,9 @@ test("a speech chunk that times out names the chunk, not a bare abort", () => {
   const ask = src.slice(at, src.indexOf("const collect = (data, offset)", at));
   assert.ok(ask.length > 400, "the chunk request should be findable");
   assert.match(ask, /err\?\.name === "AbortError"/, "an abort is recognised");
-  assert.match(ask, /the speech reader did not answer for \$\{clock\(region\.start\)\} within 900s/,
+  assert.match(ask, /the speech reader did not answer for \$\{clock\(region\.start\)\} within 300s/,
     "and it names the chunk and the clock that stopped it");
   assert.ok(!/signal is aborted/.test(ask), "the browser's wording is replaced, not passed on");
   // It stays a one-shot retry, not a new queue wait.
-  assert.match(ask, /\{ status: 0 \}/, "it is reported as a stopped request");
+  assert.match(ask, /status: 0, wedged: true/, "it is reported as a stopped (wedged) request");
 });

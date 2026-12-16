@@ -11,7 +11,7 @@
 const {
   app, BrowserWindow, Tray, Menu,
   nativeImage, ipcMain, shell, session, screen, Notification, powerMonitor,
-  desktopCapturer, dialog,
+  desktopCapturer, dialog, safeStorage,
   net: electronNet,
   protocol
 } = require("electron");
@@ -28,6 +28,7 @@ try {
 
 const { spawn, execFile, execFileSync } = require("child_process");
 const os = require("os");
+const crypto = require("crypto");
 
 // Her ear runs on an AudioContext that nobody tapped a button to start. With
 // Chromium's default autoplay policy that context comes up suspended, so the
@@ -250,6 +251,7 @@ function startServer() {
       ELECTRON: "1",
       FORCE_COLOR: "0",
       ...(dataDir ? { CAPRI_DATA_DIR: dataDir } : {}),
+      CAPRI_CHATGPT_TOKEN_FILE: path.join(app.getPath("userData"), "chatgpt-access.json"),
     },
     stdio: "pipe",
     shell: false,
@@ -746,6 +748,123 @@ function consumeSeenVersion() {
   catch { /* best effort */ }
   return previous;
 }
+
+// ---------------------------------------------------------------- ChatGPT link
+// Link the user's own ChatGPT account (the same OpenAI OAuth dance the Codex
+// CLI uses: PKCE against auth.openai.com, loopback callback on :1455). The
+// refresh token is stored safeStorage-encrypted in userData; the bundled
+// server reads a short-lived access-token file and puts ChatGPT first in its
+// provider chain for chat + clipping. Tokens never reach the renderer.
+const CHATGPT_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
+const CHATGPT_REDIRECT = "http://localhost:1455/auth/callback";
+const chatgptLinkFile = () => path.join(app.getPath("userData"), "chatgpt-link.json");
+const chatgptAccessFile = () => path.join(app.getPath("userData"), "chatgpt-access.json");
+let chatgptFlow = null;
+function chatgptB64url(buf) { return Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function chatgptReadLink() { try { return JSON.parse(fs.readFileSync(chatgptLinkFile(), "utf8")); } catch { return null; } }
+function chatgptEncrypt(text) {
+  try { if (safeStorage.isEncryptionAvailable()) return "s:" + safeStorage.encryptString(text).toString("base64"); } catch { /* fall through */ }
+  return "p:" + Buffer.from(text, "utf8").toString("base64");
+}
+function chatgptDecrypt(stored) {
+  try {
+    if (String(stored || "").startsWith("s:")) return safeStorage.decryptString(Buffer.from(String(stored).slice(2), "base64"));
+    if (String(stored || "").startsWith("p:")) return Buffer.from(String(stored).slice(2), "base64").toString("utf8");
+  } catch { /* unreadable store counts as unlinked */ }
+  return "";
+}
+function chatgptJwtClaims(token) {
+  try {
+    const part = String(token || "").split(".")[1] || "";
+    return JSON.parse(Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+  } catch { return {}; }
+}
+async function chatgptTokenPost(form) {
+  const res = await electronNet.fetch("https://auth.openai.com/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(form).toString(),
+  });
+  const text = await res.text().catch(() => "");
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* keep null */ }
+  if (!res.ok || !json?.access_token) {
+    throw new Error(`ChatGPT sign-in failed (${res.status}) ${String(json?.error_description || json?.error || text).slice(0, 180)}`);
+  }
+  return json;
+}
+function chatgptStoreTokens(tokens) {
+  const claims = chatgptJwtClaims(tokens.id_token || tokens.access_token);
+  const auth = claims["https://api.openai.com/auth"] || {};
+  const accountId = auth.chatgpt_account_id || claims.chatgpt_account_id || "";
+  const email = claims.email || "";
+  const expiresAt = Number(claims.exp || 0) * 1000 || Date.now() + 55 * 60 * 1000;
+  fs.writeFileSync(chatgptLinkFile(), JSON.stringify({ refreshEnc: chatgptEncrypt(tokens.refresh_token || ""), accountId, email }));
+  fs.writeFileSync(chatgptAccessFile(), JSON.stringify({ accessToken: tokens.access_token, accountId, email, expiresAt }));
+  return { email, accountId };
+}
+async function chatgptRefresh() {
+  const link = chatgptReadLink();
+  const refresh = chatgptDecrypt(link?.refreshEnc);
+  if (!refresh) return null;
+  const tokens = await chatgptTokenPost({ grant_type: "refresh_token", client_id: CHATGPT_CLIENT_ID, refresh_token: refresh, scope: "openid profile email offline_access" });
+  if (!tokens.refresh_token) tokens.refresh_token = refresh;
+  return chatgptStoreTokens(tokens);
+}
+async function chatgptStatus() {
+  const link = chatgptReadLink();
+  if (!link?.refreshEnc) return { linked: false };
+  let access = null;
+  try { access = JSON.parse(fs.readFileSync(chatgptAccessFile(), "utf8")); } catch { /* refresh below */ }
+  if (!access?.accessToken || Number(access.expiresAt) <= Date.now() + 60_000) {
+    try { await chatgptRefresh(); } catch { /* last-known status still answers */ }
+  }
+  return { linked: true, email: link.email || access?.email || "", accountId: link.accountId || access?.accountId || "" };
+}
+function chatgptLink() {
+  if (chatgptFlow) return Promise.resolve({ ok: false, error: "A ChatGPT sign-in is already open in your browser." });
+  const verifier = chatgptB64url(crypto.randomBytes(64));
+  const challenge = chatgptB64url(crypto.createHash("sha256").update(verifier).digest());
+  const state = chatgptB64url(crypto.randomBytes(32));
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (payload) => { if (settled) return; settled = true; chatgptFlow = null; try { server.close(); } catch { /* already closed */ } resolve(payload); };
+    const server = http.createServer(async (req, res) => {
+      const page = (msg) => { res.writeHead(200, { "Content-Type": "text/html" }); res.end(`<title>Capri</title><body style="font-family:sans-serif;max-width:520px;margin:60px auto;text-align:center">${msg}</body>`); };
+      try {
+        const u = new URL(req.url, CHATGPT_REDIRECT);
+        if (u.pathname !== "/auth/callback") { res.writeHead(404); res.end("not found"); return; }
+        if (u.searchParams.get("error")) { page("ChatGPT linking was cancelled. You can close this tab."); finish({ ok: false, error: u.searchParams.get("error_description") || "sign-in cancelled" }); return; }
+        const code = u.searchParams.get("code");
+        if (!code || u.searchParams.get("state") !== state) { page("This sign-in did not match Capri's request. You can close this tab."); finish({ ok: false, error: "sign-in did not match this app's request" }); return; }
+        const tokens = await chatgptTokenPost({ grant_type: "authorization_code", client_id: CHATGPT_CLIENT_ID, code, redirect_uri: CHATGPT_REDIRECT, code_verifier: verifier });
+        const stored = chatgptStoreTokens(tokens);
+        page("ChatGPT linked to Capri. You can close this tab and return to the app.");
+        finish({ ok: true, email: stored.email });
+      } catch (err) {
+        try { page("Linking hit a problem — you can close this tab and try again in Capri."); } catch { /* response already gone */ }
+        finish({ ok: false, error: String(err?.message || err) });
+      }
+    });
+    chatgptFlow = { server };
+    server.on("error", (err) => finish({ ok: false, error: `Could not listen on localhost:1455 (${err.message}).` }));
+    server.listen(1455, "127.0.0.1", () => {
+      const qs = new URLSearchParams({ client_id: CHATGPT_CLIENT_ID, response_type: "code", redirect_uri: CHATGPT_REDIRECT, scope: "openid profile email offline_access", code_challenge: challenge, code_challenge_method: "S256", state });
+      shell.openExternal(`https://auth.openai.com/oauth/authorize?${qs.toString()}`).catch(() => {});
+      const killer = setTimeout(() => finish({ ok: false, error: "timed out waiting for the browser sign-in" }), 300_000);
+      if (killer.unref) killer.unref();
+    });
+  });
+}
+function chatgptUnlink() {
+  for (const f of [chatgptLinkFile(), chatgptAccessFile()]) { try { fs.unlinkSync(f); } catch { /* already gone */ } }
+  return { linked: false };
+}
+ipcMain.handle("capri-chatgpt-status", () => chatgptStatus());
+ipcMain.handle("capri-chatgpt-link", () => chatgptLink());
+ipcMain.handle("capri-chatgpt-unlink", () => chatgptUnlink());
+const chatgptKeepAlive = setInterval(() => { chatgptStatus().catch(() => {}); }, 20 * 60 * 1000);
+if (chatgptKeepAlive.unref) chatgptKeepAlive.unref();
 
 ipcMain.handle("capri-version", () => app.getVersion());
 

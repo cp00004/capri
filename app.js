@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.3.8";
+const APP_VERSION = "6.4.0";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3551,7 +3551,48 @@ function showSheetTab(name) {
   document.querySelectorAll("#settings .field[data-sheet-tab]").forEach((f) => {
     f.classList.toggle("tab-hidden", f.getAttribute("data-sheet-tab") !== name);
   });
+  if (name === "links") refreshChatgptLink();
 }
+
+/* ----------------------------------------------------- ChatGPT account link */
+// Linking asks the main process to run OpenAI sign-in; only the outcome and
+// the account email come back here, never a token.
+async function refreshChatgptLink() {
+  const statusEl = document.getElementById("chatgptLinkStatus");
+  const linkBtn = document.getElementById("chatgptLinkBtn");
+  const unlinkBtn = document.getElementById("chatgptUnlinkBtn");
+  if (!statusEl) return;
+  const bridge = window.capriChatgpt;
+  if (!bridge) { statusEl.textContent = "open the Capri desktop app to link"; return; }
+  try {
+    const st = await bridge.status();
+    if (st?.linked) {
+      statusEl.textContent = `linked${st.email ? ` as ${st.email}` : ""}`;
+      linkBtn?.classList.add("hidden");
+      unlinkBtn?.classList.remove("hidden");
+    } else {
+      statusEl.textContent = "not linked";
+      linkBtn?.classList.remove("hidden");
+      unlinkBtn?.classList.add("hidden");
+    }
+  } catch { statusEl.textContent = "link status unavailable"; }
+}
+document.getElementById("chatgptLinkBtn")?.addEventListener("click", async () => {
+  const statusEl = document.getElementById("chatgptLinkStatus");
+  if (statusEl) statusEl.textContent = "opening ChatGPT sign-in…";
+  try {
+    const r = await window.capriChatgpt?.link();
+    if (r?.ok) { if (typeof toast === "function") toast("ChatGPT linked — Capri now thinks with your account"); }
+    else if (statusEl) statusEl.textContent = r?.error || "linking was cancelled";
+  } catch (e) { if (statusEl) statusEl.textContent = String(e?.message || e); }
+  refreshChatgptLink();
+});
+
+document.getElementById("chatgptUnlinkBtn")?.addEventListener("click", async () => {
+  try { await window.capriChatgpt?.unlink(); } catch { /* status refresh below tells the truth */ }
+  refreshChatgptLink();
+});
+refreshChatgptLink();
 
 document.querySelectorAll(".sheet-tab").forEach((b) => {
   b.addEventListener("click", () => showSheetTab(b.getAttribute("data-sheet-tab")));

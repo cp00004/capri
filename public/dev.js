@@ -1793,8 +1793,13 @@
         // holding the request past the HTTP client's 300s patience, so resending
         // is normal, not a failure. These bound the total wait so one chunk can
         // never stall the whole read forever.
-        const MAX_QUEUE_WAITS = 12;
-        const QUEUE_BUDGET_MS = 3_600_000;
+        // Auto-resume: when the speech window is spent the reader waits for it
+        // to refill and carries on by itself (checkpointed per chunk), instead
+        // of parking the rest of the video behind a button the user must press.
+        // The bounds stay as a last resort: hours spent, still no window, then
+        // park (resumable) rather than stall forever.
+        const MAX_QUEUE_WAITS = 80;
+        const QUEUE_BUDGET_MS = 14_400_000;
         const queueStart = Date.now();
         let queueWaits = 0;
 
@@ -1821,21 +1826,27 @@
               // Honour the server's hint, but never return in under half a
               // minute: a window that just emptied cannot have refilled yet.
               const hint = Number(err.retryAfter) > 0 ? Number(err.retryAfter) * 1000 : 60_000;
-              if (hint > 120_000) {
-                // The window needs minutes-to-hours to refill. Parking this
-                // chunk and every one after it (resumable) beats re-asking
-                // each region on a timer nobody can wait out in one run.
-                budgetDead = true;
-                deferred.push({ start: region.start, end: region.end, why: String(err?.message || err) });
-                break;
-              }
+              // No parking here: the checkpoint (every chunk read so far is
+              // already saved) is the position, and the wait below ends with
+              // the same chunk asked again. A window that emptied refills on
+              // its own schedule; the run simply rides it out, in short naps
+              // with the countdown on screen, up to the patience bounds above.
               const wait = Math.max(30_000, Math.min(600_000, hint));
               deferredCount += 1;
-              shortsProgress(
-                `READING THE VIDEO\npaused - the speech budget is spent, resuming in ${Math.round(wait / 1000)}s` +
-                ` (${done}/${regions.length} read so far)`
-              );
-              await new Promise((r) => setTimeout(r, wait));
+              // Sleep in slices so the countdown stays on screen; the slice
+              // count derives from the wait itself, never from the wall clock.
+              const slices = Math.max(1, Math.ceil(wait / 30_000));
+              for (let slice = 0; slice < slices; slice += 1) {
+                const left = wait - slice * 30_000;
+                const leftTxt = left > 65_000
+                  ? `${Math.floor(left / 60_000)}m ${Math.floor((left % 60_000) / 1000)}s`
+                  : `${Math.ceil(left / 1000)}s`;
+                shortsProgress(
+                  `READING THE VIDEO\nSPEECH BUDGET FULL — checkpoint saved at ${clock(region.start)} · waiting ${leftTxt} for the window to refill, then resuming on its own` +
+                  ` (${done}/${regions.length} read so far)`
+                );
+                await new Promise((r) => setTimeout(r, Math.min(30_000, left)));
+              }
               continue;
             }
 
@@ -2327,6 +2338,29 @@
    * Nothing here decides what is funny. The endpoints do that, and the ranker
    * compares every survivor together with one rubric.
    */
+  // Cross-run clip history: windows already exported from a video are not
+  // proposed again on the next run (CONTINUE used to hand back the very same
+  // clips). Keyed by video path + duration; recorded at export, consulted
+  // once per run before any review time is spent.
+  function producedKey(videoPath, duration) {
+    return `${videoPath || ""}|${Math.round(Number(duration) || 0)}`;
+  }
+  function producedWindows(key) {
+    try {
+      const all = JSON.parse(localStorage.getItem("capri.clips.produced.v1") || "{}");
+      return Array.isArray(all[key]) ? all[key] : [];
+    } catch { return []; }
+  }
+  function recordProduced(key, start, end) {
+    try {
+      const all = JSON.parse(localStorage.getItem("capri.clips.produced.v1") || "{}");
+      const list = Array.isArray(all[key]) ? all[key] : [];
+      list.push({ start: Math.round(Number(start) || 0), end: Math.round(Number(end) || 0) });
+      all[key] = list.slice(-400);
+      localStorage.setItem("capri.clips.produced.v1", JSON.stringify(all));
+    } catch { /* history is a courtesy, never a blocker */ }
+  }
+
   async function runPlatform(ctx) {
     const { entry, video, info, read, platform, tag, report, stamp, state } = ctx;
     const feed = PLATFORMS[platform].name;
@@ -2358,6 +2392,27 @@
       }
       if (added) report.notes.push(`TextTiling topic-finding (ClipsAI method) added ${added} window${added === 1 ? "" : "s"} the planner had not proposed`);
     } catch { /* topic tiling is a bonus pass; the plan stands without it */ }
+    // Skip windows an earlier run already exported from this video: a resumed
+    // or repeated run should find NEW moments, not re-cut the same ones.
+    if (ctx.dedupe !== false) {
+      const produced = producedWindows(producedKey(video.path, info.duration));
+      if (produced.length) {
+        const kept = candidates.filter((c) => {
+          const len = Math.max(1, c.end - c.start);
+          const mid = (c.start + c.end) / 2;
+          return !produced.some((p) => {
+            if (mid >= p.start + 4 && mid <= p.end - 4) return true;
+            const overlap = Math.min(c.end, p.end) - Math.max(c.start, p.start);
+            return overlap >= len * 0.5;
+          });
+        });
+        if (kept.length < candidates.length) {
+          report.notes.push(`skipped ${candidates.length - kept.length} window(s) already exported from earlier runs of this video`);
+          candidates.length = 0;
+          candidates.push(...kept);
+        }
+      }
+    }
     if (!candidates.length) {
       report.empty = "plan";
       if (!ctx.multi) throw new Error("She read the whole video and found no stretch worth looking at.");
@@ -2832,6 +2887,7 @@
         item.meta = metaFor(item);
         await D.writeShorts(`shorts/${item.base}.txt`, item.meta);
         item.status = "exported";
+        recordProduced(producedKey(item.video, item.info?.duration), start, end);
         item.error = "";
       } catch (err) {
         // A clip is not thrown away because its MP4 failed. The analysis is done
@@ -2990,6 +3046,9 @@
           const results = [];
           for (const platform of targets) {
             ctx.platform = platform;
+            // Dedupe against earlier runs only on the first platform pass:
+            // the same run still owes every platform its own encode.
+            ctx.dedupe = results.length === 0;
             try {
               results.push(await runPlatform(ctx));
             } catch (err) {
@@ -3425,8 +3484,7 @@
         const canResume = kept > 0 || t.regions > (lostCount + queued);
         if (queued) {
           lines.unshift(
-            "TO FINISH THIS TRANSCRIPT: press CONTINUE once the speech window refills."
-            + " The pause is the account's hourly audio limit, not a problem with the video."
+            "TO FINISH THIS TRANSCRIPT: Capri waits for the speech window and resumes on its own — or press CONTINUE to pick it up right now. The pause is the account's hourly audio limit, not a problem with the video."
             + (canResume ? " The regions already read are saved, so it continues from there instead of starting over." : "")
           );
         } else if (canResume) {

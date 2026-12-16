@@ -133,6 +133,15 @@ contextBridge.exposeInMainWorld("capriDev", {
 
 // Capri Live studio (recording / streaming). Capture stays in the renderer;
 // the main process owns sources, saving, the RTMP push and game polling.
+// ChatGPT account link (Settings → Links). The OAuth dance and the tokens
+// live in the main process; the renderer only ever sees linked/not-linked.
+contextBridge.exposeInMainWorld("capriChatgpt", {
+  isElectron: true,
+  status: () => ipcRenderer.invoke("capri-chatgpt-status"),
+  link: () => ipcRenderer.invoke("capri-chatgpt-link"),
+  unlink: () => ipcRenderer.invoke("capri-chatgpt-unlink"),
+});
+
 contextBridge.exposeInMainWorld("capriLive", {
   isElectron: true,
   sources: () => ipcRenderer.invoke("live-sources"),
