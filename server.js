@@ -806,6 +806,16 @@ function cooldownFrom(err, candidate) {
   return coolDown(candidate, 20);
 }
 
+function soonestCooldownAt(list) {
+  const now = Date.now();
+  let soonest = Infinity;
+  for (const c of list) {
+    const until = providerCooldown.get(candidateId(c)) || 0;
+    if (until > now) soonest = Math.min(soonest, until);
+  }
+  return soonest;
+}
+
 function cappedMessage() {
   const now = Date.now();
   let soonest = Infinity;
@@ -2987,9 +2997,10 @@ async function runAgent({ history, userText, toolsOn, res, controller, profile, 
   if (!candidates.length) throw new Error("No chat key is set. Add GROQ_API_KEY, MISTRAL_API_KEY or FREETHEAI_API_KEY in the hosting panel.");
   let candIdx = 0;
   let attempts = 0;
-  // Four links is enough to cover a capped bucket or two; walking every free
-  // relay in the chain is what made a single turn feel like a dead app.
-  const maxAttempts = Math.max(1, Math.min(candidates.length, 6));
+  // Walk deep enough to outlast a capped bucket or two (ChatGPT first when
+  // linked, then the relay chains) — but not so deep the turn feels dead:
+  // if the whole sweep is capped, the patient wait below re-sweeps.
+  const maxAttempts = Math.max(1, Math.min(candidates.length, 14));
   // A long list or a multi-part question legitimately takes minutes to stream.
   // The old 46s clock cut the turn mid-answer; the idle read in the stream loop
   // is what catches a dead relay now.
@@ -3113,7 +3124,7 @@ async function runAgent({ history, userText, toolsOn, res, controller, profile, 
       const transient = !status || provider.name === "chatgpt" || [401, 402, 403, 404, 408, 409, 413, 429, 500, 502, 503, 504, 529].includes(status);
 
       // A capped or broken bucket: cool it and hand the turn to the next one.
-      if (transient && attempts < maxAttempts) {
+      if (transient && (attempts < maxAttempts || Date.now() < turnUntil - 2000)) {
         console.warn(`[capri] relay ${provider.name}/${provider.model} failed (${status || err.message}) â€” trying the next one`);
         if (status === 429) {
           coolDown(provider, Number(err.retryAfter) || 20);
@@ -3137,11 +3148,25 @@ async function runAgent({ history, userText, toolsOn, res, controller, profile, 
           }
         }
         sse(res, { type: "status", label: "switching link" });
-        // Everything is cooling: wait out the shortest window instead of failing.
-        if (candIdx % candidates.length === 0 && !waitSlept) {
-          waitSlept = true;
-          const wait = Math.min(1200, 300 + attempts * 300);
-          await new Promise((r) => setTimeout(r, wait));
+        if (attempts >= maxAttempts) {
+          // The whole sweep came back capped/refused. That is a wait, not a
+          // verdict: ride out the soonest refill window (in slices, so the
+          // socket stays alive), then sweep again. Only the turn deadline
+          // itself ends the patient loop — after it, the capped message
+          // below is the truthful answer.
+          const soonest = soonestCooldownAt(candidates);
+          let waitLeft = Math.min(
+            turnUntil - Date.now() - 500,
+            Math.max(1500, (Number.isFinite(soonest) ? soonest - Date.now() + 250 : 3000)),
+          );
+          waitLeft = Math.min(30_000, Math.max(1000, waitLeft));
+          while (waitLeft > 0) {
+            sse(res, { type: "status", label: "waiting for a link to free up" });
+            const nap = Math.min(5000, waitLeft);
+            await new Promise((r) => setTimeout(r, nap));
+            waitLeft -= nap;
+          }
+          attempts = 0;
         }
         step -= 1;
         continue;
