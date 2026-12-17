@@ -1822,42 +1822,12 @@
             break;
           } catch (err) {
             if (err?.deferred) {
-              queueWaits += 1;
-              const outOfPatience =
-                queueWaits > MAX_QUEUE_WAITS || Date.now() - queueStart > QUEUE_BUDGET_MS;
-              if (outOfPatience) {
-                // Still queued after a fair wait. Keep it pending rather than
-                // calling it unreadable: the audio is fine, the window is not.
-                deferred.push({ start: region.start, end: region.end, why: String(err?.message || err) });
-                break;
-              }
-              // Honour the server's hint, but never return in under half a
-              // minute: a window that just emptied cannot have refilled yet.
-              const hint = Number(err.retryAfter) > 0 ? Number(err.retryAfter) * 1000 : 60_000;
-              // No parking here: the checkpoint (every chunk read so far is
-              // already saved) is the position, and the wait below ends with
-              // the same chunk asked again. A window that emptied refills on
-              // its own schedule; the run simply rides it out, in short naps
-              // with the countdown on screen, up to the patience bounds above.
-              const wait = Math.max(30_000, Math.min(600_000, hint));
-              deferredCount += 1;
-              // Sleep in slices so the countdown stays on screen; the slice
-              // count derives from the wait itself, never from the wall clock.
-              const slices = Math.max(1, Math.ceil(wait / 30_000));
-              for (let slice = 0; slice < slices; slice += 1) {
-                const left = wait - slice * 30_000;
-                const leftTxt = left > 65_000
-                  ? `${Math.floor(left / 60_000)}m ${Math.floor((left % 60_000) / 1000)}s`
-                  : `${Math.ceil(left / 1000)}s`;
-                shortsProgress(
-                  `READING THE VIDEO\nSPEECH BUDGET FULL — checkpoint saved at ${clock(region.start)} · waiting ${leftTxt} for the window to refill, then resuming on its own` +
-                  ` (${done}/${regions.length} read so far)`
-                );
-                await new Promise((r) => setTimeout(r, Math.min(30_000, left)));
-              }
-              continue;
+              // Speech budget exhausted: park this region as deferred (resumable)
+              // and move on. No waiting timer - the run finishes the regions it
+              // can and CONTINUE resumes the parked ones later from the cache.
+              deferred.push({ start: region.start, end: region.end, why: String(err?.message || err) });
+              break;
             }
-
             if (err?.wedged) {
               // The reader stopped answering at all. Two wedges in a row means
               // the pipe is dead, not the chunk: park this one unread and stop
