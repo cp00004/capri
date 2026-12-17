@@ -164,5 +164,8 @@ contextBridge.exposeInMainWorld("capriLive", {
   craftListMods: (dir) => ipcRenderer.invoke("craft-list-mods", String(dir || "")),
   craftRemoveMod: (name, dir) => ipcRenderer.invoke("craft-remove-mod", { name: String(name||""), dir: String(dir||"") }),
   craftLaunch: (cfg) => ipcRenderer.invoke("craft-launch", cfg || {}),
+  craftListAccounts: () => ipcRenderer.invoke("craft-list-accounts"),
+  craftAddAccount: (acc) => ipcRenderer.invoke("craft-add-account", acc || {}),
+  craftRemoveAccount: (id) => ipcRenderer.invoke("craft-remove-account", String(id||"")),
 
 });

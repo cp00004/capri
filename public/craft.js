@@ -14,6 +14,8 @@
   let versions = [];
   let mods = [];
   let selectedVersion = "";
+  let accounts = [];
+  let activeAccount = "";
 
   function native() { return bridge(); }
 
@@ -28,6 +30,29 @@
     if (!n || !n.craftListMods) { mods = []; renderMods(); return; }
     try { mods = await n.craftListMods(settings.modsDir); } catch { mods = []; }
     renderMods();
+  }
+
+  async function refreshAccounts() {
+    const n = native();
+    if (!n || !n.craftListAccounts) { accounts = []; renderAccounts(); return; }
+    try { accounts = await n.craftListAccounts(); } catch { accounts = []; }
+    renderAccounts();
+  }
+  function renderAccounts() {
+    const box = $("craftAccounts");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!accounts.length) { box.innerHTML = "<div style=\"color:#8a93a0;font-size:12px\">No accounts. Add one below.</div>"; return; }
+    accounts.forEach((a) => {
+      const d = document.createElement("div");
+      d.className = "craft-mod";
+      d.innerHTML = "<span>" + a.name + " <small style=\"opacity:.6\">(" + a.type + ")</small></span>";
+      const b = document.createElement("button");
+      b.className = "craft-btn danger"; b.textContent = "Remove";
+      b.onclick = async () => { try { await native()?.craftRemoveAccount?.(a.id); } catch {} await refreshAccounts(); };
+      d.appendChild(b);
+      box.appendChild(d);
+    });
   }
 
   function renderVersions() {
@@ -88,6 +113,7 @@
     if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
     refreshVersions();
     refreshMods();
+    refreshAccounts();
   }
   function close() {
     const screen = $("craftScreen");
@@ -104,6 +130,13 @@
     $("craftRefreshMods")?.addEventListener("click", refreshMods);
     $("craftRefreshVersions")?.addEventListener("click", refreshVersions);
     $("craftCloseBtn")?.addEventListener("click", close);
+    $("craftAddAccountBtn")?.addEventListener("click", async () => {
+      const name = $("craftAccountName")?.value?.trim() || "Player";
+      const type = $("craftAccountType")?.value || "offline";
+      try { await native()?.craftAddAccount?.({ name, type }); } catch {}
+      if ($("craftAccountName")) $("craftAccountName").value = "";
+      await refreshAccounts();
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
 

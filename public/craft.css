@@ -18,3 +18,13 @@
 .craft-input { background: #1a1f27; border: 1px solid #2a313b; color: #e8e8e8; border-radius: 6px; padding: 6px 8px; flex: 1; }
 .craft-mod { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #1a1f27; border-radius: 6px; margin-bottom: 4px; }
 .craft-log { font-family: monospace; font-size: 11px; background: #0a0c0f; padding: 8px; border-radius: 6px; height: 120px; overflow: auto; white-space: pre-wrap; }
+
+/* Glass look */
+#craftScreen { background: linear-gradient(135deg, rgba(12,16,24,.85), rgba(8,10,16,.9)); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+.craft-panel { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 8px 32px rgba(0,0,0,.35); }
+.craft-top { background: rgba(255,255,255,.03); backdrop-filter: blur(10px); flex-wrap: wrap; gap: 8px; }
+.craft-top .craft-btn { padding: 6px 10px; font-size: 12px; }
+.craft-list li { background: rgba(255,255,255,.05); }
+.craft-mod { background: rgba(255,255,255,.05); }
+.craft-input { background: rgba(255,255,255,.06); }
+.craft-log { background: rgba(0,0,0,.4); }

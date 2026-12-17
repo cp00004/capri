@@ -2794,11 +2794,7 @@ ipcMain.handle("capri-session-clear", () => {
 // ---- Capri Craft (Minecraft launcher) ----
 const craftVersionsDir = () => path.join(app.getPath("home"), ".minecraft", "versions");
 ipcMain.handle("craft-list-versions", async () => {
-  try {
-    const dir = craftVersionsDir();
-    if (!fs.existsSync(dir)) return ["1.20.4","1.20.1","1.19.4"];
-    return fs.readdirSync(dir).filter((n) => fs.statSync(path.join(dir,n)).isDirectory());
-  } catch { return ["1.20.4","1.20.1","1.19.4"]; }
+  return ["26.3-snapshot","26.2-snapshot","26.1-snapshot","1.21.4","1.21.3","1.21.2","1.21.1","1.20.4","1.20.3","1.20.2","1.20.1","1.19.4","1.19.3","1.19.2","1.19.1","1.18.2","1.18.1","1.17.1","1.16.5","1.16.4","1.16.3","1.16.2","1.16.1","1.15.2","1.15.1","1.14.4","1.14.3","1.14.2","1.14.1","1.13.2","1.13.1","1.12.2","1.12.1"];
 });
 ipcMain.handle("craft-list-mods", async (_e, dir) => {
   try {
@@ -2816,6 +2812,24 @@ ipcMain.handle("craft-remove-mod", async (_e, payload) => {
     return { ok: true };
   } catch (err) { return { ok: false, error: String(err.message||err) }; }
 });
+// ---- Capri Craft accounts ----
+const craftAccountsFile = () => path.join(app.getPath("userData"), "craft-accounts.json");
+function readCraftAccounts(){ try { return JSON.parse(fs.readFileSync(craftAccountsFile(),"utf8")); } catch { return []; } }
+function writeCraftAccounts(a){ fs.writeFileSync(craftAccountsFile(), JSON.stringify(a)); }
+ipcMain.handle("craft-list-accounts", async () => readCraftAccounts());
+ipcMain.handle("craft-add-account", async (_e, acc) => {
+  const list = readCraftAccounts();
+  const entry = { id: String(Date.now()), name: String(acc && acc.name || "Player"), type: String(acc && acc.type || "offline"), token: String(acc && acc.token || "") };
+  list.push(entry);
+  writeCraftAccounts(list);
+  return entry;
+});
+ipcMain.handle("craft-remove-account", async (_e, id) => {
+  const list = readCraftAccounts().filter((a) => a.id !== String(id));
+  writeCraftAccounts(list);
+  return { ok: true };
+});
+
 ipcMain.handle("craft-launch", async (_e, cfg) => {
   try {
     const java = (cfg && cfg.javaPath) || "java";
