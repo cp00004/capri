@@ -59,6 +59,19 @@ contextBridge.exposeInMainWorld("capriNative", {
   onEyeSet: (cb) => {
     if (typeof cb === "function") ipcRenderer.on("capri-eye-set", (_event, on) => cb(Boolean(on)));
   },
+  craftListVersions: () => ipcRenderer.invoke("craft-list-versions"),
+  craftListMods: (dir) => ipcRenderer.invoke("craft-list-mods", String(dir || "")),
+  craftRemoveMod: (name, dir) => ipcRenderer.invoke("craft-remove-mod", { name: String(name||""), dir: String(dir||"") }),
+  craftLaunch: (cfg) => ipcRenderer.invoke("craft-launch", cfg || {}),
+  mcManifest: () => ipcRenderer.invoke("mc-manifest"),
+  mcInstallVersion: (id) => ipcRenderer.invoke("mc-install-version", String(id||"")),
+  mcLaunch: (cfg) => ipcRenderer.invoke("mc-launch", cfg || {}),
+  mcHardware: () => ipcRenderer.invoke("mc-hardware"),
+  mcMsDeviceCode: () => ipcRenderer.invoke("mc-ms-device-code"),
+  mcMsPoll: (dc) => ipcRenderer.invoke("mc-ms-poll", String(dc||"")),
+  craftListAccounts: () => ipcRenderer.invoke("craft-list-accounts"),
+  craftAddAccount: (acc) => ipcRenderer.invoke("craft-add-account", acc || {}),
+  craftRemoveAccount: (id) => ipcRenderer.invoke("craft-remove-account", String(id||"")),
   onUpdate:   (cb) => {
     if (typeof cb !== "function") return;
     ipcRenderer.on("capri-update", (_event, data) => cb(data || {}));
@@ -160,18 +173,4 @@ contextBridge.exposeInMainWorld("capriLive", {
   gameMonitor: (on) => ipcRenderer.invoke("live-game-monitor", Boolean(on)),
   onGame: (cb) => { if (typeof cb === "function") ipcRenderer.on("live-game", (_e, d) => cb(d || {})); },
   onStreamStatus: (cb) => { if (typeof cb === "function") ipcRenderer.on("live-stream-status", (_e, d) => cb(d || {})); },
-  craftListVersions: () => ipcRenderer.invoke("craft-list-versions"),
-  craftListMods: (dir) => ipcRenderer.invoke("craft-list-mods", String(dir || "")),
-  craftRemoveMod: (name, dir) => ipcRenderer.invoke("craft-remove-mod", { name: String(name||""), dir: String(dir||"") }),
-  craftLaunch: (cfg) => ipcRenderer.invoke("craft-launch", cfg || {}),
-  mcManifest: () => ipcRenderer.invoke("mc-manifest"),
-  mcInstallVersion: (id) => ipcRenderer.invoke("mc-install-version", String(id||"")),
-  mcLaunch: (cfg) => ipcRenderer.invoke("mc-launch", cfg || {}),
-  mcHardware: () => ipcRenderer.invoke("mc-hardware"),
-  mcMsDeviceCode: () => ipcRenderer.invoke("mc-ms-device-code"),
-  mcMsPoll: (dc) => ipcRenderer.invoke("mc-ms-poll", String(dc||"")),
-  craftListAccounts: () => ipcRenderer.invoke("craft-list-accounts"),
-  craftAddAccount: (acc) => ipcRenderer.invoke("craft-add-account", acc || {}),
-  craftRemoveAccount: (id) => ipcRenderer.invoke("craft-remove-account", String(id||"")),
-
 });
