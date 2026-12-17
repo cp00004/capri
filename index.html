@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.26" />
-<link rel="stylesheet" href="cut.css?v=6.4.26" />
-<link rel="stylesheet" href="live.css?v=6.4.26" />
-<link rel="stylesheet" href="craft.css?v=6.4.26" />
+<link rel="stylesheet" href="styles.css?v=6.4.27" />
+<link rel="stylesheet" href="cut.css?v=6.4.27" />
+<link rel="stylesheet" href="live.css?v=6.4.27" />
+<link rel="stylesheet" href="craft.css?v=6.4.27" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1446,6 +1446,9 @@
     <div class="craft-brand"><div class="logo">C</div><div class="name">CAPRI CRAFT</div></div>
     <button class="craft-navbtn active" data-page="home"><span class="ico">&#9679;</span> Home</button>
     <button class="craft-navbtn" data-page="installations"><span class="ico">&#9679;</span> Installations</button>
+    <button class="craft-navbtn" data-page="accounts"><span class="ico">&#9679;</span> Accounts</button>
+    <button class="craft-navbtn" data-page="mods"><span class="ico">&#9679;</span> Mods / Packs</button>
+    <button class="craft-navbtn" data-page="servers"><span class="ico">&#9679;</span> Quick Connect</button>
     <button class="craft-navbtn" data-page="adapt"><span class="ico">&#9679;</span> Adapt to Device</button>
     <button class="craft-navbtn" data-page="mods"><span class="ico">&#9679;</span> Mods</button>
     <button class="craft-navbtn" data-page="crash"><span class="ico">&#9679;</span> Crash Diagnostics</button>
@@ -1487,11 +1490,44 @@
           <div class="craft-log" id="craftLog"></div>
         </div>
       </div>
-                <ul class="craft-list" id="craftVersions"></ul>
         </div>
       </div>
       <div id="craftPage-installations" class="craft-page">
         <div class="craft-glass"><p style="color:#8a93a0;font-size:13px">Installations are stored in ~/.capricraft/versions. Each version has its own directory.</p></div>
+      </div>
+      <div id="craftPage-accounts" class="craft-page">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">ACCOUNTS</h3>
+          <div class="craft-row"><button class="craft-btn" id="craftMsAccountBtn" type="button">Microsoft Sign-In</button><button class="craft-btn secondary" id="craftOfflineAccountBtn" type="button">Offline Account</button></div>
+          <div id="craftAccountInfo" style="margin-top:10px;color:#9ab0cc;font-size:13px">No account signed in.</div>
+          <div id="craftOfflineSkinRow" style="margin-top:10px;display:none">
+            <input type="file" id="craftSkinFile" accept="image/png" style="display:none">
+            <button class="craft-btn secondary" id="craftSkinPickBtn" type="button">Add Skin (PNG)</button>
+            <span id="craftSkinStatus" style="font-size:11px;color:#9ab0cc;margin-left:8px"></span>
+          </div>
+        </div>
+      </div>
+      <div id="craftPage-mods" class="craft-page">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">MODS / PACKS (MODRINTH)</h3>
+          <div class="craft-row">
+            <input class="craft-input" id="craftModSearch" placeholder="Search mods..." style="flex:1">
+            <select class="craft-select" id="craftModType"><option value="mod">Mods</option><option value="modpack">Modpacks</option><option value="resourcepack">Resource Packs</option><option value="shader">Shaders</option></select>
+            <button class="craft-btn" id="craftModSearchBtn" type="button">Search</button>
+          </div>
+          <div id="craftModResults" style="margin-top:10px;max-height:320px;overflow:auto"></div>
+        </div>
+      </div>
+      <button id="craftAccountFloat" style="position:fixed;bottom:16px;left:16px;width:44px;height:44px;border-radius:50%;border:none;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;font-size:18px;cursor:pointer;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,.4)" title="Account">&#128100;</button>
+      <div id="craftPage-servers" class="craft-page">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">QUICK CONNECT</h3>
+          <div class="craft-row">
+            <input class="craft-input" id="craftServerAddr" placeholder="server.ip:port" style="flex:1">
+            <button class="craft-btn" id="craftServerConnectBtn" type="button">Connect</button>
+          </div>
+          <div id="craftServerStatus" style="margin-top:10px;color:#9ab0cc;font-size:13px"></div>
+        </div>
       </div>
       <div id="craftPage-adapt" class="craft-page">
         <div class="craft-glass">
@@ -1537,15 +1573,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.26"></script>
-<script src="stt-cache.js?v=6.4.26"></script>
-<script src="autosave.js?v=6.4.26"></script>
-<script src="zdf.js?v=6.4.26"></script>
-<script src="dev.js?v=6.4.26"></script>
-<script src="cut.js?v=6.4.26"></script>
-<script src="live.js?v=6.4.26"></script>
-<script src="craft.js?v=6.4.26"></script>
-<script src="app.js?v=6.4.26"></script>
+<script src="clip-math.js?v=6.4.27"></script>
+<script src="stt-cache.js?v=6.4.27"></script>
+<script src="autosave.js?v=6.4.27"></script>
+<script src="zdf.js?v=6.4.27"></script>
+<script src="dev.js?v=6.4.27"></script>
+<script src="cut.js?v=6.4.27"></script>
+<script src="live.js?v=6.4.27"></script>
+<script src="craft.js?v=6.4.27"></script>
+<script src="app.js?v=6.4.27"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
