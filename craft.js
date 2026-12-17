@@ -196,8 +196,8 @@
 
   function open() {
     const n = native();
-    if (!n) console.warn("[CapriCraft] no native bridge - running in web mode");
-    else console.log("[CapriCraft] native bridge OK, mcInstallVersion=" + typeof n.mcInstallVersion);
+    if (!n) { console.warn("[CapriCraft] no native bridge - running in web mode"); log("NOTE: You are on the web build. Download the Capri desktop app from GitHub releases for native features."); }
+    else { console.log("[CapriCraft] native bridge OK, mcInstallVersion=" + typeof n.mcInstallVersion); if (!n.mcInstallVersion) log("Native handlers missing - please update Capri to the latest version via Settings."); }
     const screen = $("craftScreen");
     if (screen) { screen.classList.add("open"); screen.style.display = "flex"; }
     selectedVersion = settings.version;
