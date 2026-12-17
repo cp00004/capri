@@ -152,8 +152,18 @@
     const n = native();
     try {
       const r = await n?.mcMsDeviceCode?.();
-      if (r && r.user_code) log("Go to " + r.verification_uri + " and enter code: " + r.user_code);
-      else log("Device code unavailable (needs registered Azure client id). " + JSON.stringify(r));
+      if (!r || !r.user_code) { log("Device code unavailable: " + JSON.stringify(r)); return; }
+      log("Go to " + r.verification_uri + " and enter code: " + r.user_code);
+      // poll
+      const interval = (r.interval || 5) * 1000;
+      const expires = Date.now() + (r.expires_in || 900) * 1000;
+      while (Date.now() < expires) {
+        await new Promise((res) => setTimeout(res, interval));
+        const p = await n?.mcMsPoll?.(r.device_code);
+        if (p && p.ok) { log("Signed in as " + (p.account && p.account.name)); await refreshAccounts(); return; }
+        if (p && p.error && p.error !== "authorization_pending") { log("Auth error: " + p.error + " " + (p.error_description||"")); return; }
+      }
+      log("Device code expired.");
     } catch (e) { log("Error: " + (e.message || e)); }
   }
 

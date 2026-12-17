@@ -169,6 +169,7 @@ contextBridge.exposeInMainWorld("capriLive", {
   mcLaunch: (cfg) => ipcRenderer.invoke("mc-launch", cfg || {}),
   mcHardware: () => ipcRenderer.invoke("mc-hardware"),
   mcMsDeviceCode: () => ipcRenderer.invoke("mc-ms-device-code"),
+  mcMsPoll: (dc) => ipcRenderer.invoke("mc-ms-poll", String(dc||"")),
   craftListAccounts: () => ipcRenderer.invoke("craft-list-accounts"),
   craftAddAccount: (acc) => ipcRenderer.invoke("craft-add-account", acc || {}),
   craftRemoveAccount: (id) => ipcRenderer.invoke("craft-remove-account", String(id||"")),

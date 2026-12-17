@@ -2984,17 +2984,69 @@ ipcMain.handle("mc-hardware", async () => {
 
 // ---- Microsoft device code auth (placeholder client id) ----
 ipcMain.handle("mc-ms-device-code", async () => {
-  // Returns a user code + verification uri. Requires a real Azure client_id.
-  const clientId = "00000000-0000-0000-0000-000000000000"; // replace with registered app
+  const clientId = "785fffe5-adfe-4237-ab88-d0569bcf0e54";
   try {
     const r = await fetch("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ client_id: clientId, scope: "XboxLive.signin offline_access" }),
     });
-    return await r.json();
+    const data = await r.json();
+    return data;
   } catch (e) { return { error: String(e.message || e) }; }
 });
+
+ipcMain.handle("mc-ms-poll", async (_e, deviceCode) => {
+  const clientId = "785fffe5-adfe-4237-ab88-d0569bcf0e54";
+  try {
+    // Poll for MS token
+    const r = await fetch("https://login.microsoftonline.com/consumers/oauth2/v2.0/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:device_code", client_id: clientId, device_code: deviceCode }),
+    });
+    const tok = await r.json();
+    if (tok.error) return { error: tok.error, error_description: tok.error_description };
+    const msToken = tok.access_token;
+    // Xbox Live
+    const xbl = await fetch("https://user.auth.xboxlive.com/user/authenticate", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ Properties: { AuthMethod: "RPS", SiteName: "user.auth.xboxlive.com", RpsTicket: "d=" + msToken }, RelyingParty: "http://auth.xboxlive.com", TokenType: "JWT" }),
+    });
+    const xblData = await xbl.json();
+    const xblToken = xblData.Token;
+    const uhs = xblData.DisplayClaims.xui[0].uhs;
+    // XSTS
+    const xsts = await fetch("https://xsts.auth.xboxlive.com/xsts/authorize", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ Properties: { SandboxId: "RETAIL", UserTokens: [xblToken] }, RelyingParty: "rp://api.minecraftservices.com/", TokenType: "JWT" }),
+    });
+    const xstsData = await xsts.json();
+    if (xstsData.XErr) return { error: "XSTS error " + xstsData.XErr };
+    const xstsToken = xstsData.Token;
+    // Minecraft services
+    const mc = await fetch("https://api.minecraftservices.com/authentication/login_with_xbox", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identityToken: "XBL3.0 x=" + uhs + ";" + xstsToken }),
+    });
+    const mcData = await mc.json();
+    if (!mcData.access_token) return { error: "Minecraft auth failed", detail: mcData };
+    // Profile
+    const prof = await fetch("https://api.minecraftservices.com/minecraft/profile", {
+      headers: { Authorization: "Bearer " + mcData.access_token },
+    });
+    const profile = await prof.json();
+    // Save account
+    const accFile = path.join(app.getPath("userData"), "craft-accounts.json");
+    let list = [];
+    try { list = JSON.parse(fs.readFileSync(accFile, "utf8")); } catch {}
+    const entry = { id: String(Date.now()), name: profile.name || "Player", type: "microsoft", token: mcData.access_token, uuid: profile.id };
+    list.push(entry);
+    fs.writeFileSync(accFile, JSON.stringify(list));
+    return { ok: true, account: entry, profile };
+  } catch (e) { return { error: String(e.message || e) }; }
+});
+
 
 
 
