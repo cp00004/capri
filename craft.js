@@ -32,7 +32,7 @@
   async function refreshVersions() {
     const n = native();
     if (n && n.mcManifest) {
-      try { const m = await n.mcManifest(); versions = (m || []).map((v) => v.id); renderVersions(); return; } catch {}
+      try { const m = await n.mcManifest(); const arr = (m && m.versions) ? m.versions : (Array.isArray(m)?m:[]); versions = arr.map((v) => v.id || v); renderVersions(); return; } catch (e) { console.error(e); }
     }
     // Web fallback: fetch Mojang manifest directly
     try {
