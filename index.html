@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.17" />
-<link rel="stylesheet" href="cut.css?v=6.4.17" />
-<link rel="stylesheet" href="live.css?v=6.4.17" />
-<link rel="stylesheet" href="craft.css?v=6.4.17" />
+<link rel="stylesheet" href="styles.css?v=6.4.18" />
+<link rel="stylesheet" href="cut.css?v=6.4.18" />
+<link rel="stylesheet" href="live.css?v=6.4.18" />
+<link rel="stylesheet" href="craft.css?v=6.4.18" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1441,35 +1441,96 @@
 </section>
 
 <section id="craftScreen" aria-label="Capri Craft">
-  <div class="craft-top">
-    <h2>CAPRI CRAFT</h2>
-    <span class="spacer"></span>
-    <button class="craft-btn" id="craftRefreshVersions" type="button">Refresh versions</button>
-    <button class="craft-btn" id="craftCloseBtn" type="button">Close</button>
-  </div>
-  <div class="craft-body">
-    <div class="craft-panel">
-      <h3>VERSIONS</h3>
-      <div class="craft-row"><input class="craft-input" id="craftVersionSearch" placeholder="Search versions..." /></div>
-      <ul class="craft-list" id="craftVersions"></ul>
+  <button class="craft-close" id="craftCloseBtn" type="button">&times;</button>
+  <aside class="craft-sidebar">
+    <div class="craft-brand"><div class="logo">C</div><div class="name">CAPRI CRAFT</div></div>
+    <button class="craft-navbtn active" data-page="home"><span class="ico">&#9679;</span> Home</button>
+    <button class="craft-navbtn" data-page="versions"><span class="ico">&#9679;</span> Versions</button>
+    <button class="craft-navbtn" data-page="installations"><span class="ico">&#9679;</span> Installations</button>
+    <button class="craft-navbtn" data-page="adapt"><span class="ico">&#9679;</span> Adapt to Device</button>
+    <button class="craft-navbtn" data-page="mods"><span class="ico">&#9679;</span> Mods</button>
+    <button class="craft-navbtn" data-page="crash"><span class="ico">&#9679;</span> Crash Diagnostics</button>
+    <button class="craft-navbtn" data-page="accounts"><span class="ico">&#9679;</span> Accounts</button>
+    <button class="craft-navbtn" data-page="settings"><span class="ico">&#9679;</span> Settings</button>
+  </aside>
+  <div class="craft-main">
+    <div class="craft-topbar">
+      <h2 id="craftPageTitle">Home</h2>
+      <span class="spacer"></span>
+      <span id="craftSelVersion" style="font-size:12px;color:#9ab0cc">none</span>
     </div>
-    <div class="craft-panel">
-      <h3>LAUNCH</h3>
-      <div class="craft-row"><label>Java</label><input class="craft-input" id="craftJava" placeholder="java" /></div>
-      <div class="craft-row"><label>RAM (MB)</label><input class="craft-input" id="craftRam" type="number" value="2048" /></div>
-      <div class="craft-row"><button class="craft-btn" id="craftInstallBtn" type="button">Install version</button><button class="craft-btn" id="craftLaunchBtn" type="button">Launch Minecraft</button></div>
-      <div class="craft-row"><button class="craft-btn" id="craftAdaptBtn" type="button">Adapt to Device</button><button class="craft-btn" id="craftMsLoginBtn" type="button">Microsoft Sign-In</button></div>
-      <h3>ACCOUNTS</h3>
-      <div id="craftAccounts"></div>
-      <div class="craft-row"><input class="craft-input" id="craftAccountName" placeholder="Username" /><select class="craft-input" id="craftAccountType"><option value="offline">Offline</option><option value="microsoft">Microsoft</option></select><button class="craft-btn" id="craftAddAccountBtn" type="button">Add</button></div>
-      <h3>LOG</h3>
-      <div class="craft-log" id="craftLog"></div>
-    </div>
-    <div class="craft-panel">
-      <h3>MODS FOLDER</h3>
-      <div class="craft-row"><input class="craft-input" id="craftModsDir" placeholder="C:\...\mods" /></div>
-      <div class="craft-row"><button class="craft-btn" id="craftRefreshMods" type="button">Refresh mods</button></div>
-      <div id="craftMods"></div>
+    <div class="craft-content">
+      <div id="craftPage-home" class="craft-page active">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">SELECTED INSTALLATION</h3>
+          <div class="craft-stat"><span class="label">Version</span><span class="value" id="craftSelVersion2">none</span></div>
+          <div class="craft-stat"><span class="label">Java</span><span class="value" id="craftJavaVal">java</span></div>
+          <div class="craft-stat"><span class="label">RAM</span><span class="value" id="craftRamVal">2048 MB</span></div>
+          <div class="craft-row" style="margin-top:12px">
+            <button class="craft-btn" id="craftInstallBtn" type="button">Install version</button>
+            <button class="craft-btn" id="craftLaunchBtn" type="button">Launch Minecraft</button>
+          </div>
+        </div>
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">QUICK ACTIONS</h3>
+          <div class="craft-row">
+            <button class="craft-btn secondary" id="craftAdaptBtn" type="button">Adapt to Device</button>
+            <button class="craft-btn secondary" id="craftMsLoginBtn" type="button">Microsoft Sign-In</button>
+          </div>
+        </div>
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">LOG</h3>
+          <div class="craft-log" id="craftLog"></div>
+        </div>
+      </div>
+      <div id="craftPage-versions" class="craft-page">
+        <div class="craft-glass">
+          <div class="craft-row">
+            <input class="craft-input" id="craftVersionSearch" placeholder="Search versions..." />
+            <button class="craft-btn secondary" id="craftRefreshVersions" type="button">Refresh</button>
+            <span id="craftVersionCount" style="font-size:12px;color:#9ab0cc"></span>
+          </div>
+          <ul class="craft-list" id="craftVersions"></ul>
+        </div>
+      </div>
+      <div id="craftPage-installations" class="craft-page">
+        <div class="craft-glass"><p style="color:#8a93a0;font-size:13px">Installations are stored in ~/.capricraft/versions. Each version has its own directory.</p></div>
+      </div>
+      <div id="craftPage-adapt" class="craft-page">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;color:#9ab0cc">HARDWARE</h3>
+          <div id="craftHw"></div>
+          <div class="craft-row" style="margin-top:12px"><button class="craft-btn" id="craftAdaptBtn2" type="button">Analyze &amp; Apply</button></div>
+        </div>
+      </div>
+      <div id="craftPage-mods" class="craft-page">
+        <div class="craft-glass">
+          <div class="craft-row">
+            <input class="craft-input" id="craftModsDir" placeholder="Mods folder path" />
+            <button class="craft-btn secondary" id="craftRefreshMods" type="button">Refresh</button>
+          </div>
+          <div id="craftMods"></div>
+        </div>
+      </div>
+      <div id="craftPage-crash" class="craft-page">
+        <div class="craft-glass"><p style="color:#8a93a0;font-size:13px">Crash diagnostics: launch logs and crash reports will appear here after a launch.</p><div class="craft-log" id="craftCrashLog"></div></div>
+      </div>
+      <div id="craftPage-accounts" class="craft-page">
+        <div class="craft-glass">
+          <div id="craftAccounts"></div>
+          <div class="craft-row" style="margin-top:10px">
+            <input class="craft-input" id="craftAccountName" placeholder="Username" />
+            <select class="craft-input" id="craftAccountType" style="flex:0 0 120px"><option value="offline">Offline</option><option value="microsoft">Microsoft</option></select>
+            <button class="craft-btn" id="craftAddAccountBtn" type="button">Add</button>
+          </div>
+        </div>
+      </div>
+      <div id="craftPage-settings" class="craft-page">
+        <div class="craft-glass">
+          <div class="craft-row"><label>Java path</label><input class="craft-input" id="craftJava" placeholder="java" /></div>
+          <div class="craft-row"><label>RAM (MB)</label><input class="craft-input" id="craftRam" type="number" value="2048" /></div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -1479,15 +1540,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.17"></script>
-<script src="stt-cache.js?v=6.4.17"></script>
-<script src="autosave.js?v=6.4.17"></script>
-<script src="zdf.js?v=6.4.17"></script>
-<script src="dev.js?v=6.4.17"></script>
-<script src="cut.js?v=6.4.17"></script>
-<script src="live.js?v=6.4.17"></script>
-<script src="craft.js?v=6.4.17"></script>
-<script src="app.js?v=6.4.17"></script>
+<script src="clip-math.js?v=6.4.18"></script>
+<script src="stt-cache.js?v=6.4.18"></script>
+<script src="autosave.js?v=6.4.18"></script>
+<script src="zdf.js?v=6.4.18"></script>
+<script src="dev.js?v=6.4.18"></script>
+<script src="cut.js?v=6.4.18"></script>
+<script src="live.js?v=6.4.18"></script>
+<script src="craft.js?v=6.4.18"></script>
+<script src="app.js?v=6.4.18"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>

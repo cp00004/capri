@@ -1,44 +1,83 @@
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const bridge = () => window.capriNative || null;
+  const native = () => window.capriNative || null;
 
   const SETTINGS_KEY = "capri-craft-settings-v1";
-  function loadSettings() {
-    const def = { javaPath: "java", ram: 2048, version: "", modsDir: "" };
-    try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return def; }
-  }
-  let settings = loadSettings();
+  let settings = { javaPath: "java", ram: 2048, version: "", modsDir: "", account: "" };
+  try { settings = { ...settings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch {}
   function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {} }
 
-  let versions = [];
-  let mods = [];
-  let selectedVersion = "";
+  let versions = [], mods = [], accounts = [], hardware = null;
+  let selectedVersion = settings.version || "";
   let versionFilter = "";
-  let accounts = [];
-  let activeAccount = "";
+  let currentPage = "home";
 
-  function native() { return bridge(); }
+  function log(msg) {
+    const el = $("craftLog");
+    if (!el) return;
+    el.textContent += msg + "\n";
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function showPage(name) {
+    currentPage = name;
+    const t = $("craftPageTitle"); if (t) t.textContent = name.charAt(0).toUpperCase()+name.slice(1);
+    document.querySelectorAll(".craft-page").forEach((p) => p.classList.remove("active"));
+    const p = $("craftPage-" + name);
+    if (p) p.classList.add("active");
+    document.querySelectorAll(".craft-navbtn").forEach((b) => b.classList.toggle("active", b.dataset.page === name));
+  }
 
   async function refreshVersions() {
     const n = native();
     if (n && n.mcManifest) {
-      try {
-        const m = await n.mcManifest();
-        versions = (m || []).map((v) => v.id);
-        renderVersions();
-        return;
-      } catch {}
+      try { const m = await n.mcManifest(); versions = (m || []).map((v) => v.id); renderVersions(); return; } catch {}
     }
-    if (!n || !n.craftListVersions) { versions = ["1.21.4","1.21","1.20.4","1.19.4","1.18.2","1.12.2"]; renderVersions(); return; }
-    try { versions = await n.craftListVersions(); } catch { versions = []; }
+    if (n && n.craftListVersions) {
+      try { versions = await n.craftListVersions(); renderVersions(); return; } catch {}
+    }
+    versions = ["1.21.4","1.21","1.20.4","1.19.4","1.18.2","1.17.1","1.16.5","1.15.2","1.14.4","1.13.2","1.12.2"];
     renderVersions();
   }
+  function renderVersions() {
+    const ul = $("craftVersions");
+    if (!ul) return;
+    ul.innerHTML = "";
+    const filtered = versionFilter ? versions.filter((v) => v.toLowerCase().includes(versionFilter.toLowerCase())) : versions;
+    (filtered.length ? filtered : ["(none)"]).forEach((v) => {
+      const li = document.createElement("li");
+      const isSnap = /snapshot|pre|rc|w\d{2}/i.test(v);
+      li.innerHTML = `<span>${v}</span><span class="badge ${isSnap ? "snap" : ""}">${isSnap ? "snapshot" : "release"}</span>`;
+      if (v === selectedVersion) li.classList.add("sel");
+      li.onclick = () => { selectedVersion = v; settings.version = v; saveSettings(); renderVersions(); const el = $("craftSelVersion"); if (el) el.textContent = v; };
+      ul.appendChild(li);
+    });
+    const cnt = $("craftVersionCount");
+    if (cnt) cnt.textContent = filtered.length + " / " + versions.length;
+  }
+
   async function refreshMods() {
     const n = native();
     if (!n || !n.craftListMods) { mods = []; renderMods(); return; }
     try { mods = await n.craftListMods(settings.modsDir); } catch { mods = []; }
     renderMods();
+  }
+  function renderMods() {
+    const box = $("craftMods");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!mods.length) { box.innerHTML = "<div style='color:#8a93a0;font-size:12px;padding:8px'>No mods found.</div>"; return; }
+    mods.forEach((m) => {
+      const d = document.createElement("div");
+      d.className = "craft-mod";
+      d.innerHTML = `<span>${m}</span>`;
+      const b = document.createElement("button");
+      b.className = "craft-btn danger"; b.textContent = "Remove"; b.style.padding = "4px 10px"; b.style.fontSize = "11px";
+      b.onclick = async () => { try { await native()?.craftRemoveMod?.(m, settings.modsDir); } catch {} await refreshMods(); };
+      d.appendChild(b);
+      box.appendChild(d);
+    });
   }
 
   async function refreshAccounts() {
@@ -51,51 +90,71 @@
     const box = $("craftAccounts");
     if (!box) return;
     box.innerHTML = "";
-    if (!accounts.length) { box.innerHTML = "<div style=\"color:#8a93a0;font-size:12px\">No accounts. Add one below.</div>"; return; }
+    if (!accounts.length) { box.innerHTML = "<div style='color:#8a93a0;font-size:12px;padding:8px'>No accounts. Add one below.</div>"; return; }
     accounts.forEach((a) => {
       const d = document.createElement("div");
       d.className = "craft-mod";
-      d.innerHTML = "<span>" + a.name + " <small style=\"opacity:.6\">(" + a.type + ")</small></span>";
+      d.innerHTML = `<span>${a.name} <small style="opacity:.6">(${a.type})</small></span>`;
       const b = document.createElement("button");
-      b.className = "craft-btn danger"; b.textContent = "Remove";
+      b.className = "craft-btn danger"; b.textContent = "Remove"; b.style.padding = "4px 10px"; b.style.fontSize = "11px";
       b.onclick = async () => { try { await native()?.craftRemoveAccount?.(a.id); } catch {} await refreshAccounts(); };
       d.appendChild(b);
       box.appendChild(d);
     });
   }
 
-  function renderVersions() {
-    const ul = $("craftVersions");
-    if (!ul) return;
-    ul.innerHTML = "";
-    const filtered = versionFilter ? versions.filter((v)=>v.toLowerCase().includes(versionFilter.toLowerCase())) : versions;
-    (filtered.length ? filtered : ["(none)"]).forEach((v) => {
-      const li = document.createElement("li");
-      li.textContent = v;
-      if (v === selectedVersion) li.classList.add("sel");
-      li.onclick = () => { selectedVersion = v; settings.version = v; saveSettings(); renderVersions(); };
-      ul.appendChild(li);
-    });
+  async function adaptToDevice() {
+    log("Adapting to device...");
+    const n = native();
+    let hw = null;
+    try { hw = await n?.mcHardware?.(); } catch {}
+    if (!hw) { log("Hardware detection unavailable (no native bridge)."); return; }
+    hardware = hw;
+    const el = $("craftHw");
+    if (el) el.innerHTML = `
+      <div class="craft-stat"><span class="label">CPU</span><span class="value">${hw.cpu}</span></div>
+      <div class="craft-stat"><span class="label">Cores</span><span class="value">${hw.cores}</span></div>
+      <div class="craft-stat"><span class="label">RAM</span><span class="value">${hw.ram} GB (${hw.freeRam} free)</span></div>
+      <div class="craft-stat"><span class="label">Platform</span><span class="value">${hw.platform}</span></div>`;
+    const ram = Math.min(Math.round(hw.ram * 0.5 * 1024), 4096);
+    settings.ram = ram;
+    if ($("craftRam")) $("craftRam").value = ram;
+    saveSettings();
+    log("CPU: " + hw.cpu + " (" + hw.cores + " cores)");
+    log("RAM: " + hw.ram + " GB -> recommended " + ram + " MB");
+    log("Profile: Balanced. Render distance 8, sim 6.");
   }
-  function renderMods() {
-    const box = $("craftMods");
-    if (!box) return;
-    box.innerHTML = "";
-    if (!mods.length) { box.innerHTML = "<div style='color:#8a93a0;font-size:12px'>No mods found.</div>"; return; }
-    mods.forEach((m) => {
-      const d = document.createElement("div");
-      d.className = "craft-mod";
-      d.innerHTML = `<span>${m}</span>`;
-      const b = document.createElement("button");
-      b.className = "craft-btn danger";
-      b.textContent = "Remove";
-      b.onclick = async () => {
-        try { await native()?.craftRemoveMod?.(m, settings.modsDir); } catch {}
-        await refreshMods();
-      };
-      d.appendChild(b);
-      box.appendChild(d);
-    });
+
+  async function installVersion() {
+    const v = selectedVersion || settings.version;
+    if (!v) { log("Select a version first."); return; }
+    log("Installing " + v + "...");
+    const n = native();
+    try {
+      const r = await n?.mcInstallVersion?.(v);
+      log(r && r.ok ? "Installed " + v + "." : "Install failed: " + (r && r.error || "unknown"));
+    } catch (e) { log("Error: " + (e.message || e)); }
+  }
+
+  async function launch() {
+    const v = selectedVersion || settings.version;
+    if (!v) { log("Select a version first."); return; }
+    log("Launching " + v + "...");
+    const n = native();
+    try {
+      const r = await n?.mcLaunch?.({ version: v, javaPath: settings.javaPath, ram: settings.ram, username: settings.account || "Player" });
+      log(r && r.ok ? "Launched " + v + "." : "Launch failed: " + (r && r.error || "no native bridge"));
+    } catch (e) { log("Error: " + (e.message || e)); }
+  }
+
+  async function msLogin() {
+    log("Starting Microsoft device code flow...");
+    const n = native();
+    try {
+      const r = await n?.mcMsDeviceCode?.();
+      if (r && r.user_code) log("Go to " + r.verification_uri + " and enter code: " + r.user_code);
+      else log("Device code unavailable (needs registered Azure client id). " + JSON.stringify(r));
+    } catch (e) { log("Error: " + (e.message || e)); }
   }
 
   function log(msg) {
@@ -105,22 +164,17 @@
     el.scrollTop = el.scrollHeight;
   }
 
-  async function launch() {
-    log("Launching " + (selectedVersion || settings.version || "?") + "...");
-    try {
-      const r = await native()?.craftLaunch?.({ version: selectedVersion || settings.version, javaPath: settings.javaPath, ram: settings.ram, modsDir: settings.modsDir });
-      log(r ? (r.ok ? "Launched." : "Failed: " + (r.error || "unknown")) : "No native bridge (web build).");
-    } catch (e) { log("Error: " + (e.message || e)); }
-  }
-
   function open() {
-    if (!window.capriCraft?.isElectron && !native()) {}
     const screen = $("craftScreen");
     if (screen) { screen.classList.add("open"); screen.style.display = "flex"; }
     selectedVersion = settings.version;
     if ($("craftJava")) $("craftJava").value = settings.javaPath;
     if ($("craftRam")) $("craftRam").value = settings.ram;
     if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
+    if ($("craftSelVersion")) $("craftSelVersion").textContent = selectedVersion || "none";
+    if ($("craftSelVersion2")) $("craftSelVersion2").textContent = selectedVersion || "none";
+    if ($("craftJavaVal")) $("craftJavaVal").textContent = settings.javaPath;
+    if ($("craftRamVal")) $("craftRamVal").textContent = settings.ram + " MB";
     refreshVersions();
     refreshMods();
     refreshAccounts();
@@ -128,52 +182,22 @@
   function close() {
     const screen = $("craftScreen");
     if (screen) { screen.classList.remove("open"); screen.style.display = "none"; }
-    try { saveSettings(); } catch {}
+    saveSettings();
   }
 
-  // wire inputs
   function wire() {
+    document.querySelectorAll(".craft-navbtn").forEach((b) => b.addEventListener("click", () => showPage(b.dataset.page)));
     $("craftJava")?.addEventListener("change", (e) => { settings.javaPath = e.target.value; saveSettings(); });
     $("craftRam")?.addEventListener("change", (e) => { settings.ram = Number(e.target.value) || 2048; saveSettings(); });
     $("craftModsDir")?.addEventListener("change", (e) => { settings.modsDir = e.target.value; saveSettings(); refreshMods(); });
+    $("craftVersionSearch")?.addEventListener("input", (e) => { versionFilter = e.target.value; renderVersions(); });
+    $("craftInstallBtn")?.addEventListener("click", installVersion);
     $("craftLaunchBtn")?.addEventListener("click", launch);
+    $("craftAdaptBtn")?.addEventListener("click", adaptToDevice);
+    $("craftAdaptBtn2")?.addEventListener("click", adaptToDevice);
+    $("craftMsLoginBtn")?.addEventListener("click", msLogin);
     $("craftRefreshMods")?.addEventListener("click", refreshMods);
     $("craftRefreshVersions")?.addEventListener("click", refreshVersions);
-    $("craftVersionSearch")?.addEventListener("input", (e) => { versionFilter = e.target.value; renderVersions(); });
-    $("craftCloseBtn")?.addEventListener("click", close);
-    $("craftInstallBtn")?.addEventListener("click", async () => {
-      const v = selectedVersion || settings.version;
-      if (!v) { log("Select a version first."); return; }
-      log("Installing " + v + " (downloading client, libraries, assets)...");
-      try {
-        const r = await native()?.mcInstallVersion?.(v);
-        log(r && r.ok ? "Installed " + v + "." : "Install failed: " + (r && r.error || "unknown"));
-      } catch (e) { log("Error: " + (e.message||e)); }
-    });
-    $("craftAdaptBtn")?.addEventListener("click", async () => {
-      log("Adapting to device...");
-      try {
-        const hw = await native()?.mcHardware?.();
-        if (hw) {
-          log("CPU: " + hw.cpu + " (" + hw.cores + " cores)");
-          log("RAM: " + hw.ram + " GB (" + hw.freeRam + " free)");
-          log("Platform: " + hw.platform);
-          const ram = Math.min(Math.round(hw.ram * 0.5 * 1024), 4096);
-          settings.ram = ram;
-          if ($("craftRam")) $("craftRam").value = ram;
-          saveSettings();
-          log("Recommended RAM: " + ram + " MB. Profile: Balanced.");
-        } else { log("No hardware info (web build)."); }
-      } catch (e) { log("Error: " + (e.message||e)); }
-    });
-    $("craftMsLoginBtn")?.addEventListener("click", async () => {
-      log("Starting Microsoft device code flow...");
-      try {
-        const r = await native()?.mcMsDeviceCode?.();
-        if (r && r.user_code) { log("Go to " + r.verification_uri + " and enter code: " + r.user_code); }
-        else { log("Device code not available (needs registered Azure client id). " + JSON.stringify(r)); }
-      } catch (e) { log("Error: " + (e.message||e)); }
-    });
     $("craftAddAccountBtn")?.addEventListener("click", async () => {
       const name = $("craftAccountName")?.value?.trim() || "Player";
       const type = $("craftAccountType")?.value || "offline";
@@ -181,6 +205,7 @@
       if ($("craftAccountName")) $("craftAccountName").value = "";
       await refreshAccounts();
     });
+    $("craftCloseBtn")?.addEventListener("click", close);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
 
