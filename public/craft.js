@@ -14,6 +14,7 @@
   let versions = [];
   let mods = [];
   let selectedVersion = "";
+  let versionFilter = "";
   let accounts = [];
   let activeAccount = "";
 
@@ -59,7 +60,8 @@
     const ul = $("craftVersions");
     if (!ul) return;
     ul.innerHTML = "";
-    (versions.length ? versions : ["(none)"]).forEach((v) => {
+    const filtered = versionFilter ? versions.filter((v)=>v.toLowerCase().includes(versionFilter.toLowerCase())) : versions;
+    (filtered.length ? filtered : ["(none)"]).forEach((v) => {
       const li = document.createElement("li");
       li.textContent = v;
       if (v === selectedVersion) li.classList.add("sel");
@@ -129,6 +131,7 @@
     $("craftLaunchBtn")?.addEventListener("click", launch);
     $("craftRefreshMods")?.addEventListener("click", refreshMods);
     $("craftRefreshVersions")?.addEventListener("click", refreshVersions);
+    $("craftVersionSearch")?.addEventListener("input", (e) => { versionFilter = e.target.value; renderVersions(); });
     $("craftCloseBtn")?.addEventListener("click", close);
     $("craftAddAccountBtn")?.addEventListener("click", async () => {
       const name = $("craftAccountName")?.value?.trim() || "Player";
