@@ -144,10 +144,20 @@
       return;
     }
     log("Installing " + v + " (this may take a few minutes)...");
+    const bar = $("craftProgressBar");
+    const txt = $("craftProgressText");
+    let pct = 0;
+    const timer = setInterval(() => { pct = Math.min(95, pct + 2); if (bar) bar.style.width = pct + "%"; if (txt) txt.textContent = pct + "%"; }, 500);
     try {
       const r = await n.mcInstallVersion(v);
+      clearInterval(timer);
+      if (bar) bar.style.width = "100%";
+      if (txt) txt.textContent = "100%";
       log(r && r.ok ? "Installed " + v + "." : "Install failed: " + (r && r.error || "unknown"));
-    } catch (e) { log("Error: " + (e.message || e)); }
+      // add to download dropdown
+      const sel = $("craftDownloadSelect");
+      if (sel && r && r.ok) { const o = document.createElement("option"); o.textContent = v + " (installed)"; sel.appendChild(o); }
+    } catch (e) { clearInterval(timer); log("Error: " + (e.message || e)); }
   }
 
   async function launch() {
