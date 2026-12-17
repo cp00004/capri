@@ -160,4 +160,9 @@ contextBridge.exposeInMainWorld("capriLive", {
   gameMonitor: (on) => ipcRenderer.invoke("live-game-monitor", Boolean(on)),
   onGame: (cb) => { if (typeof cb === "function") ipcRenderer.on("live-game", (_e, d) => cb(d || {})); },
   onStreamStatus: (cb) => { if (typeof cb === "function") ipcRenderer.on("live-stream-status", (_e, d) => cb(d || {})); },
+  craftListVersions: () => ipcRenderer.invoke("craft-list-versions"),
+  craftListMods: (dir) => ipcRenderer.invoke("craft-list-mods", String(dir || "")),
+  craftRemoveMod: (name, dir) => ipcRenderer.invoke("craft-remove-mod", { name: String(name||""), dir: String(dir||"") }),
+  craftLaunch: (cfg) => ipcRenderer.invoke("craft-launch", cfg || {}),
+
 });

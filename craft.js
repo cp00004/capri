@@ -1,0 +1,111 @@
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const bridge = () => window.capriNative || null;
+
+  const SETTINGS_KEY = "capri-craft-settings-v1";
+  function loadSettings() {
+    const def = { javaPath: "java", ram: 2048, version: "", modsDir: "" };
+    try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return def; }
+  }
+  let settings = loadSettings();
+  function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {} }
+
+  let versions = [];
+  let mods = [];
+  let selectedVersion = "";
+
+  function native() { return bridge(); }
+
+  async function refreshVersions() {
+    const n = native();
+    if (!n || !n.craftListVersions) { versions = ["1.20.4", "1.20.1", "1.19.4", "1.18.2"]; renderVersions(); return; }
+    try { versions = await n.craftListVersions(); } catch { versions = []; }
+    renderVersions();
+  }
+  async function refreshMods() {
+    const n = native();
+    if (!n || !n.craftListMods) { mods = []; renderMods(); return; }
+    try { mods = await n.craftListMods(settings.modsDir); } catch { mods = []; }
+    renderMods();
+  }
+
+  function renderVersions() {
+    const ul = $("craftVersions");
+    if (!ul) return;
+    ul.innerHTML = "";
+    (versions.length ? versions : ["(none)"]).forEach((v) => {
+      const li = document.createElement("li");
+      li.textContent = v;
+      if (v === selectedVersion) li.classList.add("sel");
+      li.onclick = () => { selectedVersion = v; settings.version = v; saveSettings(); renderVersions(); };
+      ul.appendChild(li);
+    });
+  }
+  function renderMods() {
+    const box = $("craftMods");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!mods.length) { box.innerHTML = "<div style='color:#8a93a0;font-size:12px'>No mods found.</div>"; return; }
+    mods.forEach((m) => {
+      const d = document.createElement("div");
+      d.className = "craft-mod";
+      d.innerHTML = `<span>${m}</span>`;
+      const b = document.createElement("button");
+      b.className = "craft-btn danger";
+      b.textContent = "Remove";
+      b.onclick = async () => {
+        try { await native()?.craftRemoveMod?.(m, settings.modsDir); } catch {}
+        await refreshMods();
+      };
+      d.appendChild(b);
+      box.appendChild(d);
+    });
+  }
+
+  function log(msg) {
+    const el = $("craftLog");
+    if (!el) return;
+    el.textContent += msg + "\n";
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function launch() {
+    log("Launching " + (selectedVersion || settings.version || "?") + "...");
+    try {
+      const r = await native()?.craftLaunch?.({ version: selectedVersion || settings.version, javaPath: settings.javaPath, ram: settings.ram, modsDir: settings.modsDir });
+      log(r ? (r.ok ? "Launched." : "Failed: " + (r.error || "unknown")) : "No native bridge (web build).");
+    } catch (e) { log("Error: " + (e.message || e)); }
+  }
+
+  function open() {
+    if (!window.capriCraft?.isElectron && !native()) {}
+    const screen = $("craftScreen");
+    if (screen) { screen.classList.add("open"); screen.style.display = "flex"; }
+    selectedVersion = settings.version;
+    if ($("craftJava")) $("craftJava").value = settings.javaPath;
+    if ($("craftRam")) $("craftRam").value = settings.ram;
+    if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
+    refreshVersions();
+    refreshMods();
+  }
+  function close() {
+    const screen = $("craftScreen");
+    if (screen) { screen.classList.remove("open"); screen.style.display = "none"; }
+    try { saveSettings(); } catch {}
+  }
+
+  // wire inputs
+  function wire() {
+    $("craftJava")?.addEventListener("change", (e) => { settings.javaPath = e.target.value; saveSettings(); });
+    $("craftRam")?.addEventListener("change", (e) => { settings.ram = Number(e.target.value) || 2048; saveSettings(); });
+    $("craftModsDir")?.addEventListener("change", (e) => { settings.modsDir = e.target.value; saveSettings(); refreshMods(); });
+    $("craftLaunchBtn")?.addEventListener("click", launch);
+    $("craftRefreshMods")?.addEventListener("click", refreshMods);
+    $("craftRefreshVersions")?.addEventListener("click", refreshVersions);
+    $("craftCloseBtn")?.addEventListener("click", close);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
+
+  window.CapriCraft = { open, close, isElectron: Boolean(native()?.isElectron) };
+})();

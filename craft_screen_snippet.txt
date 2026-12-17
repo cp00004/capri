@@ -1,0 +1,28 @@
+<section id="craftScreen" aria-label="Capri Craft">
+  <div class="craft-top">
+    <h2>CAPRI CRAFT</h2>
+    <span class="spacer"></span>
+    <button class="craft-btn" id="craftRefreshVersions" type="button">Refresh versions</button>
+    <button class="craft-btn" id="craftCloseBtn" type="button">Close</button>
+  </div>
+  <div class="craft-body">
+    <div class="craft-panel">
+      <h3>VERSIONS</h3>
+      <ul class="craft-list" id="craftVersions"></ul>
+    </div>
+    <div class="craft-panel">
+      <h3>LAUNCH</h3>
+      <div class="craft-row"><label>Java</label><input class="craft-input" id="craftJava" placeholder="java" /></div>
+      <div class="craft-row"><label>RAM (MB)</label><input class="craft-input" id="craftRam" type="number" value="2048" /></div>
+      <div class="craft-row"><button class="craft-btn" id="craftLaunchBtn" type="button">Launch Minecraft</button></div>
+      <h3>LOG</h3>
+      <div class="craft-log" id="craftLog"></div>
+    </div>
+    <div class="craft-panel">
+      <h3>MODS FOLDER</h3>
+      <div class="craft-row"><input class="craft-input" id="craftModsDir" placeholder="C:\...\mods" /></div>
+      <div class="craft-row"><button class="craft-btn" id="craftRefreshMods" type="button">Refresh mods</button></div>
+      <div id="craftMods"></div>
+    </div>
+  </div>
+</section>

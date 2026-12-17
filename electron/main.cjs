@@ -2791,6 +2791,46 @@ ipcMain.handle("capri-session-clear", () => {
   return true;
 });
 
+// ---- Capri Craft (Minecraft launcher) ----
+const craftVersionsDir = () => path.join(app.getPath("home"), ".minecraft", "versions");
+ipcMain.handle("craft-list-versions", async () => {
+  try {
+    const dir = craftVersionsDir();
+    if (!fs.existsSync(dir)) return ["1.20.4","1.20.1","1.19.4"];
+    return fs.readdirSync(dir).filter((n) => fs.statSync(path.join(dir,n)).isDirectory());
+  } catch { return ["1.20.4","1.20.1","1.19.4"]; }
+});
+ipcMain.handle("craft-list-mods", async (_e, dir) => {
+  try {
+    const d = dir || path.join(app.getPath("home"), ".minecraft", "mods");
+    if (!fs.existsSync(d)) return [];
+    return fs.readdirSync(d).filter((n) => n.endsWith(".jar") || n.endsWith(".zip"));
+  } catch { return []; }
+});
+ipcMain.handle("craft-remove-mod", async (_e, payload) => {
+  try {
+    const name = (payload && payload.name) || "";
+    const dir = (payload && payload.dir) || path.join(app.getPath("home"), ".minecraft", "mods");
+    const p = path.join(dir, name);
+    if (fs.existsSync(p)) fs.unlinkSync(p);
+    return { ok: true };
+  } catch (err) { return { ok: false, error: String(err.message||err) }; }
+});
+ipcMain.handle("craft-launch", async (_e, cfg) => {
+  try {
+    const java = (cfg && cfg.javaPath) || "java";
+    const ram = (cfg && cfg.ram) || 2048;
+    const { spawn } = require("child_process");
+    const mcLauncher = path.join(app.getPath("home"), ".minecraft", "launcher.jar");
+    if (fs.existsSync(mcLauncher)) {
+      spawn(java, ["-Xmx"+ram+"M", "-jar", mcLauncher], { detached: true, stdio: "ignore" }).unref();
+      return { ok: true };
+    }
+    return { ok: false, error: "Minecraft launcher not found. Install Minecraft first." };
+  } catch (err) { return { ok: false, error: String(err.message||err) }; }
+});
+
+
 // ── My side recorder (owner only) ────────────────────────────────────────────
 // The gate is a file that exists only in this machine's Capri profile. It never
 // ships in the repo, so a fresh install has no recorder at all.

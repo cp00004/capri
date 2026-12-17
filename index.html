@@ -81,9 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.13" />
-<link rel="stylesheet" href="cut.css?v=6.4.13" />
-<link rel="stylesheet" href="live.css?v=6.4.13" />
+<link rel="stylesheet" href="styles.css?v=6.4.14" />
+<link rel="stylesheet" href="cut.css?v=6.4.14" />
+<link rel="stylesheet" href="live.css?v=6.4.14" />
+<link rel="stylesheet" href="craft.css?v=6.4.14" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -248,6 +249,11 @@
       <button class="eco-card" type="button" data-eco-app="live">
 <span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.4" y="5.6" width="13" height="12.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16.4 10.4 21 7.6v8.8l-4.6-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
         <span class="eco-body"><span class="eco-name">CAPRI LIVE</span><span class="eco-desc">Recording &amp; AI clipping</span></span>
+        <span class="eco-chip eco-chip-new">NEW</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="craft">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI CRAFT</span><span class="eco-desc">Minecraft launcher &amp; mods</span></span>
         <span class="eco-chip eco-chip-new">NEW</span>
       </button>
       <button class="eco-card" type="button" data-eco-app="dev" id="ecoDevCard">
@@ -1392,6 +1398,11 @@
         <span class="os-app-name">CAPRI LIVE</span>
         <span class="os-app-desc">Recording &amp; AI clipping.</span>
       </button>
+      <button class="os-app" type="button" data-eco-app="craft">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI CRAFT</span>
+        <span class="os-app-desc">Minecraft launcher &amp; mods.</span>
+      </button>
       <button class="os-app" type="button" data-eco-app="dev" id="ecoDevCardSheet">
         <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
         <span class="os-app-name">CLIPPING / AI VIDEOS</span>
@@ -1429,19 +1440,49 @@
   </div>
 </section>
 
+<section id="craftScreen" aria-label="Capri Craft">
+  <div class="craft-top">
+    <h2>CAPRI CRAFT</h2>
+    <span class="spacer"></span>
+    <button class="craft-btn" id="craftRefreshVersions" type="button">Refresh versions</button>
+    <button class="craft-btn" id="craftCloseBtn" type="button">Close</button>
+  </div>
+  <div class="craft-body">
+    <div class="craft-panel">
+      <h3>VERSIONS</h3>
+      <ul class="craft-list" id="craftVersions"></ul>
+    </div>
+    <div class="craft-panel">
+      <h3>LAUNCH</h3>
+      <div class="craft-row"><label>Java</label><input class="craft-input" id="craftJava" placeholder="java" /></div>
+      <div class="craft-row"><label>RAM (MB)</label><input class="craft-input" id="craftRam" type="number" value="2048" /></div>
+      <div class="craft-row"><button class="craft-btn" id="craftLaunchBtn" type="button">Launch Minecraft</button></div>
+      <h3>LOG</h3>
+      <div class="craft-log" id="craftLog"></div>
+    </div>
+    <div class="craft-panel">
+      <h3>MODS FOLDER</h3>
+      <div class="craft-row"><input class="craft-input" id="craftModsDir" placeholder="C:\...\mods" /></div>
+      <div class="craft-row"><button class="craft-btn" id="craftRefreshMods" type="button">Refresh mods</button></div>
+      <div id="craftMods"></div>
+    </div>
+  </div>
+</section>
+
 <div id="notice" class="toast hidden">
   <span id="noticeText"></span>
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.13"></script>
-<script src="stt-cache.js?v=6.4.13"></script>
-<script src="autosave.js?v=6.4.13"></script>
-<script src="zdf.js?v=6.4.13"></script>
-<script src="dev.js?v=6.4.13"></script>
-<script src="cut.js?v=6.4.13"></script>
-<script src="live.js?v=6.4.13"></script>
-<script src="app.js?v=6.4.13"></script>
+<script src="clip-math.js?v=6.4.14"></script>
+<script src="stt-cache.js?v=6.4.14"></script>
+<script src="autosave.js?v=6.4.14"></script>
+<script src="zdf.js?v=6.4.14"></script>
+<script src="dev.js?v=6.4.14"></script>
+<script src="cut.js?v=6.4.14"></script>
+<script src="live.js?v=6.4.14"></script>
+<script src="craft.js?v=6.4.14"></script>
+<script src="app.js?v=6.4.14"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
