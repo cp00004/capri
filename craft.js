@@ -22,7 +22,15 @@
 
   async function refreshVersions() {
     const n = native();
-    if (!n || !n.craftListVersions) { versions = ["1.20.4", "1.20.1", "1.19.4", "1.18.2"]; renderVersions(); return; }
+    if (n && n.mcManifest) {
+      try {
+        const m = await n.mcManifest();
+        versions = (m || []).map((v) => v.id);
+        renderVersions();
+        return;
+      } catch {}
+    }
+    if (!n || !n.craftListVersions) { versions = ["1.21.4","1.21","1.20.4","1.19.4","1.18.2","1.12.2"]; renderVersions(); return; }
     try { versions = await n.craftListVersions(); } catch { versions = []; }
     renderVersions();
   }
@@ -133,6 +141,39 @@
     $("craftRefreshVersions")?.addEventListener("click", refreshVersions);
     $("craftVersionSearch")?.addEventListener("input", (e) => { versionFilter = e.target.value; renderVersions(); });
     $("craftCloseBtn")?.addEventListener("click", close);
+    $("craftInstallBtn")?.addEventListener("click", async () => {
+      const v = selectedVersion || settings.version;
+      if (!v) { log("Select a version first."); return; }
+      log("Installing " + v + " (downloading client, libraries, assets)...");
+      try {
+        const r = await native()?.mcInstallVersion?.(v);
+        log(r && r.ok ? "Installed " + v + "." : "Install failed: " + (r && r.error || "unknown"));
+      } catch (e) { log("Error: " + (e.message||e)); }
+    });
+    $("craftAdaptBtn")?.addEventListener("click", async () => {
+      log("Adapting to device...");
+      try {
+        const hw = await native()?.mcHardware?.();
+        if (hw) {
+          log("CPU: " + hw.cpu + " (" + hw.cores + " cores)");
+          log("RAM: " + hw.ram + " GB (" + hw.freeRam + " free)");
+          log("Platform: " + hw.platform);
+          const ram = Math.min(Math.round(hw.ram * 0.5 * 1024), 4096);
+          settings.ram = ram;
+          if ($("craftRam")) $("craftRam").value = ram;
+          saveSettings();
+          log("Recommended RAM: " + ram + " MB. Profile: Balanced.");
+        } else { log("No hardware info (web build)."); }
+      } catch (e) { log("Error: " + (e.message||e)); }
+    });
+    $("craftMsLoginBtn")?.addEventListener("click", async () => {
+      log("Starting Microsoft device code flow...");
+      try {
+        const r = await native()?.mcMsDeviceCode?.();
+        if (r && r.user_code) { log("Go to " + r.verification_uri + " and enter code: " + r.user_code); }
+        else { log("Device code not available (needs registered Azure client id). " + JSON.stringify(r)); }
+      } catch (e) { log("Error: " + (e.message||e)); }
+    });
     $("craftAddAccountBtn")?.addEventListener("click", async () => {
       const name = $("craftAccountName")?.value?.trim() || "Player";
       const type = $("craftAccountType")?.value || "offline";

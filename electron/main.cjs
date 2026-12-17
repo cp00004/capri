@@ -2844,6 +2844,159 @@ ipcMain.handle("craft-launch", async (_e, cfg) => {
   } catch (err) { return { ok: false, error: String(err.message||err) }; }
 });
 
+// ---- Capri Craft: Mojang manifest + download + launch ----
+const mcRoot = () => path.join(app.getPath("appData"), ".capricraft");
+const mcVersionsDir = () => path.join(mcRoot(), "versions");
+const mcLibsDir = () => path.join(mcRoot(), "libraries");
+const mcAssetsDir = () => path.join(mcRoot(), "assets");
+
+async function fetchJson(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+function ensureDir(d) { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); }
+
+ipcMain.handle("mc-manifest", async () => {
+  try {
+    const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
+    const releases = (m.versions || []).filter((v) => v.type === "release" || v.type === "snapshot");
+    // filter >= 1.12.2 roughly: keep all releases + snapshots, sort
+    return releases.map((v) => ({ id: v.id, type: v.type, url: v.url }));
+  } catch (e) { return []; }
+});
+
+ipcMain.handle("mc-install-version", async (_e, versionId) => {
+  try {
+    ensureDir(mcRoot()); ensureDir(mcVersionsDir()); ensureDir(mcLibsDir()); ensureDir(mcAssetsDir());
+    // find version url from manifest
+    const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
+    const v = (m.versions || []).find((x) => x.id === versionId);
+    if (!v) return { ok: false, error: "Version not found" };
+    const vjson = await fetchJson(v.url);
+    const vdir = path.join(mcVersionsDir(), versionId);
+    ensureDir(vdir);
+    fs.writeFileSync(path.join(vdir, versionId + ".json"), JSON.stringify(vjson));
+    // download client jar
+    if (vjson.downloads && vjson.downloads.client) {
+      const cpath = path.join(vdir, versionId + ".jar");
+      if (!fs.existsSync(cpath)) {
+        const r = await fetch(vjson.downloads.client.url);
+        const buf = Buffer.from(await r.arrayBuffer());
+        fs.writeFileSync(cpath, buf);
+      }
+    }
+    // download libraries
+    for (const lib of (vjson.libraries || [])) {
+      if (!lib.downloads || !lib.downloads.artifact) continue;
+      const art = lib.downloads.artifact;
+      const lpath = path.join(mcLibsDir(), art.path);
+      if (!fs.existsSync(lpath)) {
+        ensureDir(path.dirname(lpath));
+        try {
+          const r = await fetch(art.url);
+          const buf = Buffer.from(await r.arrayBuffer());
+          fs.writeFileSync(lpath, buf);
+        } catch {}
+      }
+    }
+    // download asset index + objects
+    if (vjson.assetIndex) {
+      const aidx = vjson.assetIndex;
+      const afile = path.join(mcAssetsDir(), "indexes", aidx.id + ".json");
+      ensureDir(path.dirname(afile));
+      if (!fs.existsSync(afile)) {
+        const r = await fetch(aidx.url);
+        fs.writeFileSync(afile, Buffer.from(await r.arrayBuffer()));
+      }
+      try {
+        const idx = JSON.parse(fs.readFileSync(afile, "utf8"));
+        const objs = idx.objects || {};
+        for (const k of Object.keys(objs)) {
+          const o = objs[k];
+          const hash = o.hash;
+          const sub = hash.slice(0, 2);
+          const opath = path.join(mcAssetsDir(), "objects", sub, hash);
+          if (!fs.existsSync(opath)) {
+            ensureDir(path.dirname(opath));
+            try {
+              const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash);
+              fs.writeFileSync(opath, Buffer.from(await r.arrayBuffer()));
+            } catch {}
+          }
+        }
+      } catch {}
+    }
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+
+ipcMain.handle("mc-launch", async (_e, cfg) => {
+  try {
+    const versionId = (cfg && cfg.version) || "";
+    const vdir = path.join(mcVersionsDir(), versionId);
+    const vjson = JSON.parse(fs.readFileSync(path.join(vdir, versionId + ".json"), "utf8"));
+    const cp = [path.join(vdir, versionId + ".jar")];
+    for (const lib of (vjson.libraries || [])) {
+      if (!lib.downloads || !lib.downloads.artifact) continue;
+      cp.push(path.join(mcLibsDir(), lib.downloads.artifact.path));
+    }
+    const ram = (cfg && cfg.ram) || 2048;
+    const java = (cfg && cfg.javaPath) || "java";
+    const mainClass = vjson.mainClass || "net.minecraft.client.main.Main";
+    const assetIndex = (vjson.assetIndex && vjson.assetIndex.id) || "legacy";
+    const gameDir = path.join(mcRoot(), "game");
+    ensureDir(gameDir);
+    const args = [
+      "-Xmx" + ram + "M",
+      "-cp", cp.join(path.delimiter),
+      mainClass,
+      "--username", (cfg && cfg.username) || "Player",
+      "--version", versionId,
+      "--gameDir", gameDir,
+      "--assetsDir", mcAssetsDir(),
+      "--assetIndex", assetIndex,
+      "--uuid", "00000000-0000-0000-0000-000000000000",
+      "--accessToken", "0",
+      "--userType", "msa",
+    ];
+    const { spawn } = require("child_process");
+    const proc = spawn(java, args, { detached: true, stdio: "ignore", cwd: gameDir });
+    proc.unref();
+    return { ok: true };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+
+// ---- Adapt to Device ----
+ipcMain.handle("mc-hardware", async () => {
+  try {
+    const os = require("os");
+    const cpus = os.cpus();
+    return {
+      cpu: cpus && cpus[0] ? cpus[0].model : "Unknown",
+      cores: cpus ? cpus.length : 0,
+      ram: Math.round(os.totalmem() / (1024*1024*1024)),
+      platform: process.platform,
+      freeRam: Math.round(os.freemem() / (1024*1024*1024)),
+    };
+  } catch (e) { return { cpu: "Unknown", cores: 0, ram: 0, platform: process.platform, freeRam: 0 }; }
+});
+
+// ---- Microsoft device code auth (placeholder client id) ----
+ipcMain.handle("mc-ms-device-code", async () => {
+  // Returns a user code + verification uri. Requires a real Azure client_id.
+  const clientId = "00000000-0000-0000-0000-000000000000"; // replace with registered app
+  try {
+    const r = await fetch("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: clientId, scope: "XboxLive.signin offline_access" }),
+    });
+    return await r.json();
+  } catch (e) { return { error: String(e.message || e) }; }
+});
+
+
 
 // ── My side recorder (owner only) ────────────────────────────────────────────
 // The gate is a file that exists only in this machine's Capri profile. It never
