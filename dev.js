@@ -2379,9 +2379,11 @@
           const len = Math.max(1, c.end - c.start);
           const mid = (c.start + c.end) / 2;
           return !produced.some((p) => {
-            if (mid >= p.start + 4 && mid <= p.end - 4) return true;
+            const pmid = (p.start + p.end) / 2;
+            if (Math.abs(mid - pmid) <= 10) return true;
+            if (mid >= p.start - 4 && mid <= p.end + 4) return true;
             const overlap = Math.min(c.end, p.end) - Math.max(c.start, p.start);
-            return overlap >= len * 0.5;
+            return overlap >= len * 0.4;
           });
         });
         if (kept.length < candidates.length) {
