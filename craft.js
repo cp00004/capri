@@ -34,6 +34,14 @@
     if (n && n.mcManifest) {
       try { const m = await n.mcManifest(); versions = (m || []).map((v) => v.id); renderVersions(); return; } catch {}
     }
+    // Web fallback: fetch Mojang manifest directly
+    try {
+      const r = await fetch("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
+      const m = await r.json();
+      versions = (m.versions || []).map((v) => v.id);
+      renderVersions();
+      return;
+    } catch {}
     if (n && n.craftListVersions) {
       try { versions = await n.craftListVersions(); renderVersions(); return; } catch {}
     }
@@ -106,9 +114,10 @@
   async function adaptToDevice() {
     log("Adapting to device...");
     const n = native();
+    if (!n || !n.mcHardware) { log("Hardware detection requires the Capri Desktop app. You are on the web build."); return; }
     let hw = null;
-    try { hw = await n?.mcHardware?.(); } catch {}
-    if (!hw) { log("Hardware detection unavailable (no native bridge)."); return; }
+    try { hw = await n.mcHardware(); } catch {}
+    if (!hw) { log("Hardware detection failed."); return; }
     hardware = hw;
     const el = $("craftHw");
     if (el) el.innerHTML = `
@@ -128,10 +137,15 @@
   async function installVersion() {
     const v = selectedVersion || settings.version;
     if (!v) { log("Select a version first."); return; }
-    log("Installing " + v + "...");
     const n = native();
+    if (!n || !n.mcInstallVersion) {
+      log("This feature requires the Capri Desktop app (Electron).");
+      log("You are running the web build. Download Capri from the installer to use native features.");
+      return;
+    }
+    log("Installing " + v + " (this may take a few minutes)...");
     try {
-      const r = await n?.mcInstallVersion?.(v);
+      const r = await n.mcInstallVersion(v);
       log(r && r.ok ? "Installed " + v + "." : "Install failed: " + (r && r.error || "unknown"));
     } catch (e) { log("Error: " + (e.message || e)); }
   }
@@ -139,11 +153,15 @@
   async function launch() {
     const v = selectedVersion || settings.version;
     if (!v) { log("Select a version first."); return; }
-    log("Launching " + v + "...");
     const n = native();
+    if (!n || !n.mcLaunch) {
+      log("Launch requires the Capri Desktop app. You are on the web build.");
+      return;
+    }
+    log("Launching " + v + "...");
     try {
-      const r = await n?.mcLaunch?.({ version: v, javaPath: settings.javaPath, ram: settings.ram, username: settings.account || "Player" });
-      log(r && r.ok ? "Launched " + v + "." : "Launch failed: " + (r && r.error || "no native bridge"));
+      const r = await n.mcLaunch({ version: v, javaPath: settings.javaPath, ram: settings.ram, username: settings.account || "Player" });
+      log(r && r.ok ? "Launched " + v + "." : "Launch failed: " + (r && r.error || "unknown"));
     } catch (e) { log("Error: " + (e.message || e)); }
   }
 
