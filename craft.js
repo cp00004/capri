@@ -114,7 +114,7 @@
   async function adaptToDevice() {
     log("Adapting to device...");
     const n = native();
-    if (!n || !n.mcHardware) { log("Hardware detection requires the Capri Desktop app. You are on the web build."); return; }
+    if (!n || !n.mcHardware) { log("Hardware detection not available. Restart Capri or update to the latest version."); return; }
     let hw = null;
     try { hw = await n.mcHardware(); } catch {}
     if (!hw) { log("Hardware detection failed."); return; }
@@ -139,8 +139,8 @@
     if (!v) { log("Select a version first."); return; }
     const n = native();
     if (!n || !n.mcInstallVersion) {
-      log("This feature requires the Capri Desktop app (Electron).");
-      log("You are running the web build. Download Capri from the installer to use native features.");
+      log("Native feature not available. Your Capri app may need updating or restarting.");
+      log("Please restart Capri and ensure you are on the latest version (check Settings > About).");
       return;
     }
     log("Installing " + v + " (this may take a few minutes)...");
@@ -155,7 +155,7 @@
     if (!v) { log("Select a version first."); return; }
     const n = native();
     if (!n || !n.mcLaunch) {
-      log("Launch requires the Capri Desktop app. You are on the web build.");
+      log("Launch not available. Restart Capri or update to the latest version.");
       return;
     }
     log("Launching " + v + "...");
@@ -170,7 +170,7 @@
     const n = native();
     try {
       const r = await n?.mcMsDeviceCode?.();
-      if (!r) { log("No native bridge (web build) - Microsoft sign-in requires the desktop app."); return; }
+      if (!r) { log("Microsoft sign-in not available. Restart Capri or update to the latest version."); return; }
       if (r.error) { log("Microsoft auth error: " + r.error + " - " + (r.error_description||"")); log("Fix: In Azure Portal -> App registrations -> this app -> Authentication, enable 'Allow public client flows'."); return; }
       if (!r.user_code) { log("Device code unavailable: " + JSON.stringify(r)); return; }
       log("Go to " + r.verification_uri + " and enter code: " + r.user_code);
@@ -195,6 +195,9 @@
   }
 
   function open() {
+    const n = native();
+    if (!n) console.warn("[CapriCraft] no native bridge - running in web mode");
+    else console.log("[CapriCraft] native bridge OK, mcInstallVersion=" + typeof n.mcInstallVersion);
     const screen = $("craftScreen");
     if (screen) { screen.classList.add("open"); screen.style.display = "flex"; }
     selectedVersion = settings.version;
