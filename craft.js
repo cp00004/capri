@@ -152,7 +152,9 @@
     const n = native();
     try {
       const r = await n?.mcMsDeviceCode?.();
-      if (!r || !r.user_code) { log("Device code unavailable: " + JSON.stringify(r)); return; }
+      if (!r) { log("No native bridge (web build) - Microsoft sign-in requires the desktop app."); return; }
+      if (r.error) { log("Microsoft auth error: " + r.error + " - " + (r.error_description||"")); log("Fix: In Azure Portal -> App registrations -> this app -> Authentication, enable 'Allow public client flows'."); return; }
+      if (!r.user_code) { log("Device code unavailable: " + JSON.stringify(r)); return; }
       log("Go to " + r.verification_uri + " and enter code: " + r.user_code);
       // poll
       const interval = (r.interval || 5) * 1000;
