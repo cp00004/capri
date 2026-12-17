@@ -215,7 +215,11 @@
     if ($("craftRam")) $("craftRam").value = settings.ram;
     if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
     if ($("craftSelVersion")) $("craftSelVersion").textContent = selectedVersion || "none";
-    const vs = $("craftVersionSelect"); if (vs) { vs.value = selectedVersion; vs.addEventListener("change", (e) => { selectedVersion = e.target.value; settings.version = selectedVersion; saveSettings(); const el = $("craftSelVersion"); if (el) el.textContent = selectedVersion; const el2 = $("craftSelVersion2"); if (el2) el2.textContent = selectedVersion; }); }
+    const vs = $("craftVersionSelect"); if (vs) {
+      vs.innerHTML = "";
+      versions.forEach(v => { const o=document.createElement("option"); o.value=v; o.textContent=v; if(v===selectedVersion) o.selected=true; vs.appendChild(o); });
+      vs.addEventListener("change", (e) => { selectedVersion = e.target.value; settings.version = selectedVersion; saveSettings(); const el = $("craftSelVersion"); if (el) el.textContent = selectedVersion; });
+    }
     if ($("craftSelVersion2")) $("craftSelVersion2").textContent = selectedVersion || "none";
     if ($("craftJavaVal")) $("craftJavaVal").textContent = settings.javaPath;
     if ($("craftRamVal")) $("craftRamVal").textContent = settings.ram + " MB";
