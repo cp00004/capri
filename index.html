@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.35" />
-<link rel="stylesheet" href="cut.css?v=6.4.35" />
-<link rel="stylesheet" href="live.css?v=6.4.35" />
-<link rel="stylesheet" href="craft.css?v=6.4.35" />
+<link rel="stylesheet" href="styles.css?v=6.4.36" />
+<link rel="stylesheet" href="cut.css?v=6.4.36" />
+<link rel="stylesheet" href="live.css?v=6.4.36" />
+<link rel="stylesheet" href="craft.css?v=6.4.36" />
 <link rel="stylesheet" href="ui-refresh.css?v=1" />
 </head>
 <body data-state="idle">
@@ -1459,11 +1459,6 @@
         <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
         <span>Play</span>
       </button>
-      <button class="craft-navbtn" data-page="instances" type="button">
-        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></span>
-        <span>Instances</span>
-        <span class="craft-badge" id="craftInstanceCount">0</span>
-      </button>
       <button class="craft-navbtn" data-page="mods" type="button">
         <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.42 1.15H21a2 2 0 1 1 0 4h-.09c-.65.13-1.16.55-1.51 1.15Z"/></svg></span>
         <span>Mods &amp; Packs</span>
@@ -1572,6 +1567,29 @@
           </div>
         </div>
 
+        <div class="craft-glass" style="margin-bottom:12px">
+          <div class="craft-card-head">
+            <h3>Instances</h3>
+            <button class="craft-btn" id="craftNewInstanceBtn" type="button">+ New Folder</button>
+          </div>
+          <div id="craftNewInstanceForm" style="display:none;margin-top:10px">
+            <div class="craft-row"><input class="craft-input" id="craftNewInstanceName" placeholder="Instance name" style="flex:1"></div>
+            <div class="craft-row">
+              <select class="craft-select" id="craftNewInstanceVersion" style="flex:1"></select>
+              <select class="craft-select" id="craftNewInstanceLoader"><option value="vanilla">Vanilla</option><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="quilt">Quilt</option></select>
+            </div>
+            <div class="craft-row">
+              <input class="craft-input" id="craftNewInstanceParent" placeholder="Parent folder (versions)" style="flex:1" readonly>
+              <button class="craft-btn secondary" id="craftNewInstancePickParent" type="button">Browse</button>
+            </div>
+            <div class="craft-row">
+              <button class="craft-btn" id="craftNewInstanceCreate" type="button">Create</button>
+              <button class="craft-btn secondary" id="craftNewInstanceCancel" type="button">Cancel</button>
+            </div>
+          </div>
+          <div id="craftInstancesList" style="margin-top:10px"></div>
+        </div>
+
         <div class="craft-home-grid">
           <div class="craft-glass">
             <div class="craft-card-head">
@@ -1610,24 +1628,6 @@
         </div>
       </div>
 
-      <!-- INSTANCES PAGE -->
-      <div id="craftPage-instances" class="craft-page">
-        <div class="craft-glass">
-          <div class="craft-row">
-            <input class="craft-input" id="craftVersionSearch" placeholder="Search Minecraft versions..." style="flex:1">
-            <select class="craft-select" id="craftVersionTypeFilter">
-              <option value="release">Releases</option>
-              <option value="snapshot">Snapshots</option>
-              <option value="all">Releases + Snapshots</option>
-              <option value="installed">Installed Only</option>
-            </select>
-            <select class="craft-select" id="craftVersionLoader">
-              <option value="vanilla">Vanilla</option><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="quilt">Quilt</option>
-            </select>
-            <button class="craft-btn secondary" id="craftRefreshVersions" type="button">Refresh</button>
-            <button class="craft-btn" id="craftInstallBtn" type="button">Install Selected</button>
-            <button class="craft-btn" id="craftNewFolderBtn" type="button">New Folder</button>
-          </div>
           <div class="craft-row" style="margin:8px 0">
             <input class="craft-input" id="craftNewInstanceName" placeholder="Instance name" style="flex:1">
             <input class="craft-input" id="craftInstancePath" placeholder="Folder to create instance in" style="flex:2">
@@ -1842,15 +1842,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.35"></script>
-<script src="stt-cache.js?v=6.4.35"></script>
-<script src="autosave.js?v=6.4.35"></script>
-<script src="zdf.js?v=6.4.35"></script>
-<script src="dev.js?v=6.4.35"></script>
-<script src="cut.js?v=6.4.35"></script>
-<script src="live.js?v=6.4.35"></script>
-<script src="craft.js?v=6.4.35"></script>
-<script src="app.js?v=6.4.35"></script>
+<script src="clip-math.js?v=6.4.36"></script>
+<script src="stt-cache.js?v=6.4.36"></script>
+<script src="autosave.js?v=6.4.36"></script>
+<script src="zdf.js?v=6.4.36"></script>
+<script src="dev.js?v=6.4.36"></script>
+<script src="cut.js?v=6.4.36"></script>
+<script src="live.js?v=6.4.36"></script>
+<script src="craft.js?v=6.4.36"></script>
+<script src="app.js?v=6.4.36"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
