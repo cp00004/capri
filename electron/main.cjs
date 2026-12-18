@@ -520,7 +520,7 @@ function otherCapriProcs() {
   try {
     const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
       `Get-CimInstance Win32_Process -Filter "Name='Capri.exe'" | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -notmatch '--type=' -and $_.CommandLine -notmatch '--nnn-guard' } | ForEach-Object { "$($_.ProcessId)|$($_.ExecutablePath)" }`,
-    ], { encoding: "utf8", timeout: 8000, windowsHide: true });
+    ], { encoding: "utf8", timeout: 2000, windowsHide: true });
     return String(out).split(/\r?\n/).map((line) => {
       const at = line.indexOf("|");
       if (at < 1) return null;
@@ -4388,8 +4388,9 @@ app.whenReady().then(async () => {
   logLine(`start v${app.getVersion()} pid=${process.pid} electron=${process.versions.electron}`);
   if (GUARD_MODE) { nnnGuardBoot(); return; }
   try { keepEnvSafe(); } catch { /* the backup must never block startup */ }
-  if (!HIDDEN_MODE && dedupeTakeover()) return;
+  // Defer dedupe so the window can show immediately (avoids "Not Responding").
   if (handoffToNewer()) return;
+  setTimeout(() => { try { if (!HIDDEN_MODE && dedupeTakeover()) {} } catch {} }, 1500);
   // Deleting old builds can take a while and must never hold the window shut.
   setTimeout(() => pruneOldVersions(readCurrent()?.dir || ""), 8000);
   // Pick a bindable port first; the bundled server is only a fallback, so a
