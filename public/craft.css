@@ -849,16 +849,23 @@
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* Responsive: small screens */
-@media (max-width: 1024px) {
+@media (max-width: 1100px) {
   .craft-sidebar { width: 180px; padding: 12px 8px 10px; }
   .craft-navbtn span:last-child { font-size: 11px; }
   .craft-topbar { padding: 8px 12px; }
   .craft-content { padding: 10px; }
+  .craft-row { flex-wrap: wrap; }
+  .craft-mod-search-bar, #craftModSearchBar { flex-wrap: wrap; }
+  .craft-btn { font-size: 11px; padding: 6px 10px; }
 }
-@media (max-width: 768px) {
+@media (max-width: 820px) {
   .craft-sidebar { width: 60px; padding: 8px 4px; }
   .craft-sidebar .craft-brand .name, .craft-sidebar .craft-navbtn span:last-child, .craft-account-card { display: none; }
   .craft-navbtn { justify-content: center; padding: 10px 4px; }
   .craft-main { min-width: 0; }
   .craft-home-grid { grid-template-columns: 1fr; }
+  .craft-row { flex-wrap: wrap; gap: 6px; }
+  .craft-input, .craft-select { min-width: 0; flex: 1 1 100%; }
+  .craft-btn { font-size: 11px; padding: 6px 8px; }
+  .craft-mod-results { max-height: 300px; overflow-y: auto; }
 }
