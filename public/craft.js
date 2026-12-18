@@ -238,6 +238,9 @@
       installedVersions.forEach((v) => {
         items.push({ kind: "installed", id: v.id, label: `${v.id} (${v.loader})`, tag: "Installed" });
       });
+      craftInstances.forEach((inst) => {
+        items.push({ kind: "instance", id: inst.path, label: `${inst.name} (${inst.version} ${inst.loader})`, tag: "Instance" });
+      });
     }
     if (pickerTab === "all" || pickerTab === "versions") {
       versions.filter((v) => v.type === "release").slice(0, 80).forEach((v) => {
@@ -268,7 +271,17 @@
       row.className = "craft-dropdown-item" + ((item.kind === "version" || item.kind === "installed") && item.id === selectedVersion ? " sel" : "");
       row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.label)}</span><span class="tag ${item.tag === "Installed" ? "inst" : ""}">${esc(item.tag)}</span>`;
       row.onclick = () => {
-        if (item.kind === "version" || item.kind === "installed") {
+        if (item.kind === "instance") {
+          const inst = craftInstances.find((x) => x.path === item.id);
+          if (inst) { selectedVersion = inst.version; settings.version = inst.version; }
+          settings.instanceDir = item.id;
+          settings.modsDir = item.id + "\mods";
+          saveSettings();
+          renderCraftInstances();
+          refreshMods();
+          updateSummaryUI();
+          renderPickerDropdown();
+        } else if (item.kind === "version" || item.kind === "installed") {
           selectedVersion = item.id;
           settings.version = item.id;
           saveSettings();
