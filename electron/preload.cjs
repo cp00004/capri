@@ -76,6 +76,9 @@ contextBridge.exposeInMainWorld("capriNative", {
   onCraftInstallProgress: (cb) => {
     if (typeof cb === "function") ipcRenderer.on("craft-install-progress", (_e, d) => cb(d || {}));
   },
+  onCraftGameLog: (cb) => {
+    if (typeof cb === "function") ipcRenderer.on("craft-game-log", (_e, line) => cb(String(line || "")));
+  },
   mcLaunch: (cfg) => ipcRenderer.invoke("mc-launch", cfg || {}),
   mcHardware: () => ipcRenderer.invoke("mc-hardware"),
   mcMsDeviceCode: () => ipcRenderer.invoke("mc-ms-device-code"),

@@ -938,6 +938,9 @@
       if ($("craftProgressText")) $("craftProgressText").textContent = `${d.pct || 0}%`;
       if ($("craftLaunchStatus") && d.stage) $("craftLaunchStatus").textContent = d.stage;
     });
+    native()?.onCraftGameLog?.((line) => {
+      if (line) log("[MC] " + line);
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);

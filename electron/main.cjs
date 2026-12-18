@@ -2931,6 +2931,79 @@ ipcMain.handle("mc-manifest", async () => {
   } catch (e) { return []; }
 });
 
+function libAllowedOnWin(lib) {
+  if (!Array.isArray(lib.rules) || !lib.rules.length) return true;
+  let allow = false;
+  for (const rule of lib.rules) {
+    const match = !rule.os || rule.os.name === "windows";
+    if (match) allow = rule.action === "allow";
+  }
+  return allow;
+}
+
+function extractJarNatives(jarPath, nativesDir) {
+  if (!fs.existsSync(jarPath)) return;
+  ensureDir(nativesDir);
+  const { execFileSync } = require("child_process");
+  try {
+    execFileSync("tar", ["-xf", jarPath, "-C", nativesDir], { stdio: "ignore", timeout: 15000 });
+  } catch {
+    try {
+      execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${jarPath.replace(/'/g, "''")}', '${nativesDir.replace(/'/g, "''")}', $true)`], { stdio: "ignore", timeout: 20000 });
+    } catch {}
+  }
+}
+
+function findJavaExecutable(preferred) {
+  const { spawnSync } = require("child_process");
+  if (preferred && preferred !== "java" && fs.existsSync(preferred)) return preferred;
+  const candidates = [];
+  const roots = [
+    "C:\\Program Files\\Eclipse Adoptium",
+    "C:\\Program Files\\Java",
+    "C:\\Program Files\\Microsoft",
+    "C:\\Program Files\\BellSoft",
+    "C:\\Program Files\\Zulu",
+    "C:\\Program Files (x86)\\Minecraft Launcher\\runtime",
+    path.join(process.env.LOCALAPPDATA || "", "Packages", "Microsoft.4297127D64EC6_8wekyb3d8bbwe", "LocalCache", "Local", "runtime"),
+  ];
+  for (const base of roots) {
+    try {
+      if (!base || !fs.existsSync(base)) continue;
+      for (const entry of fs.readdirSync(base)) {
+        const direct = path.join(base, entry, "bin", "java.exe");
+        if (fs.existsSync(direct)) candidates.push(direct);
+        const nested = path.join(base, entry, "windows-x64", entry, "bin", "java.exe");
+        if (fs.existsSync(nested)) candidates.push(nested);
+      }
+    } catch {}
+  }
+  // Prefer Java 21 / delta runtime if present
+  const preferred21 = candidates.find((c) => /21|delta/i.test(c));
+  if (preferred21) return preferred21;
+  if (candidates.length) return candidates[0];
+  try {
+    const w = spawnSync(process.platform === "win32" ? "where" : "which", ["java"], { encoding: "utf8" });
+    if (w.status === 0 && w.stdout) {
+      const first = w.stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+      if (first && fs.existsSync(first)) return first;
+    }
+  } catch {}
+  return null;
+}
+
+async function downloadInBatches(items, concurrency, worker, onTick) {
+  let done = 0;
+  for (let i = 0; i < items.length; i += concurrency) {
+    const batch = items.slice(i, i + concurrency);
+    await Promise.all(batch.map(async (item) => {
+      try { await worker(item); } catch {}
+      done++;
+      if (onTick) onTick(done, items.length);
+    }));
+  }
+}
+
 ipcMain.handle("mc-install-version", async (event, versionId) => {
   const sendProg = (pct, stage) => {
     try { event.sender.send("craft-install-progress", { version: versionId, pct, stage }); } catch {}
@@ -2943,30 +3016,41 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
     if (!v) return { ok: false, error: "Version not found" };
     const vjson = await fetchJson(v.url);
     const vdir = path.join(mcVersionsDir(), versionId);
-    ensureDir(vdir);
+    const nativesDir = path.join(vdir, "natives");
+    ensureDir(vdir); ensureDir(nativesDir);
     fs.writeFileSync(path.join(vdir, versionId + ".json"), JSON.stringify(vjson));
     sendProg(10, "Downloading client jar...");
     if (vjson.downloads && vjson.downloads.client) {
       const cpath = path.join(vdir, versionId + ".jar");
       if (!fs.existsSync(cpath)) {
         const r = await fetch(vjson.downloads.client.url);
-        const buf = Buffer.from(await r.arrayBuffer());
-        fs.writeFileSync(cpath, buf);
+        fs.writeFileSync(cpath, Buffer.from(await r.arrayBuffer()));
       }
     }
-    const libs = (vjson.libraries || []).filter((l) => l.downloads && l.downloads.artifact);
-    for (let i = 0; i < libs.length; i++) {
-      const art = libs[i].downloads.artifact;
+
+    const libsToFetch = [];
+    for (const lib of (vjson.libraries || [])) {
+      if (!libAllowedOnWin(lib)) continue;
+      if (lib.downloads && lib.downloads.artifact) {
+        libsToFetch.push({ art: lib.downloads.artifact, isNative: /natives-windows/i.test(lib.downloads.artifact.path || lib.name || "") });
+      }
+      const natKey = lib.natives && lib.natives.windows ? lib.natives.windows.replace("${arch}", "64") : null;
+      if (natKey && lib.downloads && lib.downloads.classifiers && lib.downloads.classifiers[natKey]) {
+        libsToFetch.push({ art: lib.downloads.classifiers[natKey], isNative: true });
+      }
+    }
+    await downloadInBatches(libsToFetch, 8, async ({ art, isNative }) => {
       const lpath = path.join(mcLibsDir(), art.path);
       if (!fs.existsSync(lpath)) {
         ensureDir(path.dirname(lpath));
-        try {
-          const r = await fetch(art.url);
-          fs.writeFileSync(lpath, Buffer.from(await r.arrayBuffer()));
-        } catch {}
+        const r = await fetch(art.url);
+        if (r.ok) fs.writeFileSync(lpath, Buffer.from(await r.arrayBuffer()));
       }
-      if (i % 5 === 0) sendProg(15 + Math.round((i / Math.max(1, libs.length)) * 35), `Downloading libraries (${i}/${libs.length})...`);
-    }
+      if (isNative && fs.existsSync(lpath)) extractJarNatives(lpath, nativesDir);
+    }, (done, total) => {
+      if (done % 5 === 0 || done === total) sendProg(15 + Math.round((done / Math.max(1, total)) * 35), `Downloading libraries (${done}/${total})...`);
+    });
+
     if (vjson.assetIndex) {
       sendProg(52, "Downloading asset index...");
       const aidx = vjson.assetIndex;
@@ -2979,19 +3063,18 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
       try {
         const idx = JSON.parse(fs.readFileSync(afile, "utf8"));
         const keys = Object.keys(idx.objects || {});
-        for (let i = 0; i < keys.length; i++) {
-          const hash = idx.objects[keys[i]].hash;
+        await downloadInBatches(keys, 16, async (k) => {
+          const hash = idx.objects[k].hash;
           const sub = hash.slice(0, 2);
           const opath = path.join(mcAssetsDir(), "objects", sub, hash);
           if (!fs.existsSync(opath)) {
             ensureDir(path.dirname(opath));
-            try {
-              const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash);
-              fs.writeFileSync(opath, Buffer.from(await r.arrayBuffer()));
-            } catch {}
+            const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash);
+            if (r.ok) fs.writeFileSync(opath, Buffer.from(await r.arrayBuffer()));
           }
-          if (i % 40 === 0) sendProg(55 + Math.round((i / Math.max(1, keys.length)) * 43), `Downloading assets (${i}/${keys.length})...`);
-        }
+        }, (done, total) => {
+          if (done % 40 === 0 || done === total) sendProg(55 + Math.round((done / Math.max(1, total)) * 43), `Downloading assets (${done}/${total})...`);
+        });
       } catch {}
     }
     sendProg(100, "Installed " + versionId);
@@ -2999,34 +3082,70 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
-ipcMain.handle("mc-launch", async (_e, cfg) => {
+ipcMain.handle("mc-launch", async (event, cfg) => {
   try {
     const versionId = (cfg && cfg.version) || "";
     if (!versionId) return { ok: false, error: "No version selected." };
     let vdir = path.join(mcVersionsDir(), versionId);
+    let libsBase = mcLibsDir();
     if (!fs.existsSync(path.join(vdir, versionId + ".json"))) {
       vdir = path.join(craftVersionsDir(), versionId);
+      libsBase = path.join(app.getPath("home"), ".minecraft", "libraries");
     }
     if (!fs.existsSync(path.join(vdir, versionId + ".json"))) {
       return { ok: false, error: "Version " + versionId + " is not installed yet." };
     }
-    const vjson = JSON.parse(fs.readFileSync(path.join(vdir, versionId + ".json"), "utf8"));
-    const cp = [];
-    const jarPath = path.join(vdir, versionId + ".jar");
-    if (fs.existsSync(jarPath)) cp.push(jarPath);
-    for (const lib of (vjson.libraries || [])) {
-      if (!lib.downloads || !lib.downloads.artifact) continue;
-      const lp = path.join(mcLibsDir(), lib.downloads.artifact.path);
-      if (fs.existsSync(lp)) cp.push(lp);
+
+    const java = findJavaExecutable(cfg && cfg.javaPath);
+    if (!java) {
+      return { ok: false, error: "Java runtime not found. Install Java 21 (Adoptium) or set Java path in Settings." };
     }
+
+    let vjson = JSON.parse(fs.readFileSync(path.join(vdir, versionId + ".json"), "utf8"));
+    let allLibs = [...(vjson.libraries || [])];
+    let clientJar = path.join(vdir, versionId + ".jar");
+    if (vjson.inheritsFrom) {
+      const parentDir = fs.existsSync(path.join(mcVersionsDir(), vjson.inheritsFrom, vjson.inheritsFrom + ".json"))
+        ? path.join(mcVersionsDir(), vjson.inheritsFrom)
+        : path.join(craftVersionsDir(), vjson.inheritsFrom);
+      const pJsonPath = path.join(parentDir, vjson.inheritsFrom + ".json");
+      if (fs.existsSync(pJsonPath)) {
+        const pjson = JSON.parse(fs.readFileSync(pJsonPath, "utf8"));
+        allLibs = [...(pjson.libraries || []), ...allLibs];
+        if (!fs.existsSync(clientJar)) clientJar = path.join(parentDir, vjson.inheritsFrom + ".jar");
+        if (!vjson.assetIndex) vjson.assetIndex = pjson.assetIndex;
+      }
+    }
+
+    const nativesDir = path.join(vdir, "natives");
+    ensureDir(nativesDir);
+    const cp = [];
+    if (fs.existsSync(clientJar)) cp.push(clientJar);
+    for (const lib of allLibs) {
+      if (!libAllowedOnWin(lib)) continue;
+      if (lib.downloads && lib.downloads.artifact) {
+        let lp = path.join(libsBase, lib.downloads.artifact.path);
+        if (!fs.existsSync(lp)) lp = path.join(mcLibsDir(), lib.downloads.artifact.path);
+        if (fs.existsSync(lp)) {
+          cp.push(lp);
+          if (/natives-windows/i.test(lp)) extractJarNatives(lp, nativesDir);
+        }
+      }
+      const natKey = lib.natives && lib.natives.windows ? lib.natives.windows.replace("${arch}", "64") : null;
+      if (natKey && lib.downloads && lib.downloads.classifiers && lib.downloads.classifiers[natKey]) {
+        const np = path.join(libsBase, lib.downloads.classifiers[natKey].path);
+        if (fs.existsSync(np)) extractJarNatives(np, nativesDir);
+      }
+    }
+
     const ram = (cfg && cfg.ram) || 2048;
-    const java = (cfg && cfg.javaPath) || "java";
     const mainClass = vjson.mainClass || "net.minecraft.client.main.Main";
     const assetIndex = (vjson.assetIndex && vjson.assetIndex.id) || "legacy";
     const gameDir = mcGameDir();
     ensureDir(gameDir); ensureDir(mcModsDir());
     const args = [
       "-Xmx" + ram + "M",
+      "-Djava.library.path=" + nativesDir,
       "-cp", cp.join(path.delimiter),
       mainClass,
       "--username", (cfg && cfg.username) || "Player",
@@ -3043,11 +3162,42 @@ ipcMain.handle("mc-launch", async (_e, cfg) => {
       if (host) args.push("--server", host);
       if (port) args.push("--port", port);
     }
+
     const { spawn } = require("child_process");
-    const proc = spawn(java, args, { detached: true, stdio: "ignore", cwd: gameDir });
-    proc.on("error", () => {});
-    proc.unref();
-    return { ok: true };
+    const proc = spawn(java, args, { detached: true, stdio: ["ignore", "pipe", "pipe"], cwd: gameDir });
+    const sendLog = (txt) => {
+      try { event.sender.send("craft-game-log", String(txt || "")); } catch {}
+    };
+    let stderrTail = "";
+    proc.stdout?.on("data", (d) => sendLog(d.toString("utf8").trim()));
+    proc.stderr?.on("data", (d) => {
+      const s = d.toString("utf8").trim();
+      stderrTail = (stderrTail + "\n" + s).slice(-800);
+      sendLog(s);
+    });
+
+    return await new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        proc.unref();
+        resolve({ ok: true, pid: proc.pid, java });
+      }, 1800);
+
+      proc.on("error", (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: false, error: "Failed to start Java (" + java + "): " + (err.message || err) });
+      });
+      proc.on("exit", (code) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ ok: false, error: "Minecraft exited immediately (code " + code + "). " + (stderrTail || "Check Java version / Launcher Log.") });
+      });
+    });
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
