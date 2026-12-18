@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.30" />
-<link rel="stylesheet" href="cut.css?v=6.4.30" />
-<link rel="stylesheet" href="live.css?v=6.4.30" />
-<link rel="stylesheet" href="craft.css?v=6.4.30" />
+<link rel="stylesheet" href="styles.css?v=6.4.31" />
+<link rel="stylesheet" href="cut.css?v=6.4.31" />
+<link rel="stylesheet" href="live.css?v=6.4.31" />
+<link rel="stylesheet" href="craft.css?v=6.4.31" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -1441,103 +1441,374 @@
 </section>
 
 <section id="craftScreen" aria-label="Capri Craft">
-  <button class="craft-close" id="craftCloseBtn" type="button">&times;</button>
   <aside class="craft-sidebar">
-    <div class="craft-brand"><div class="logo">C</div><div class="name">CAPRI CRAFT</div></div>
-    <button class="craft-navbtn active" data-page="home"><span class="ico">&#9658;</span> Play</button>
-    <button class="craft-navbtn" data-page="instances"><span class="ico">&#9632;</span> Instances <span class="craft-badge" id="craftInstanceCount">0</span></button>
-    <button class="craft-navbtn" data-page="mods"><span class="ico">&#9737;</span> Mods &amp; Packs</button>
-    <button class="craft-navbtn" data-page="servers"><span class="ico">&#9881;</span> Servers</button>
-    <button class="craft-navbtn" data-page="saves"><span class="ico">&#9679;</span> Saves</button>
-    <button class="craft-navbtn" data-page="settings"><span class="ico">&#9881;</span> Settings</button>
+    <div class="craft-brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>
+      </div>
+      <div class="craft-brand-text">
+        <div class="name">CAPRI CRAFT</div>
+        <div class="sub" id="craftBrandSub">Launcher &amp; Mods</div>
+      </div>
+    </div>
+    <div class="craft-brand-rule"></div>
+
+    <nav class="craft-nav">
+      <button class="craft-navbtn active" data-page="home" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+        <span>Play</span>
+      </button>
+      <button class="craft-navbtn" data-page="instances" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></span>
+        <span>Instances</span>
+        <span class="craft-badge" id="craftInstanceCount">0</span>
+      </button>
+      <button class="craft-navbtn" data-page="mods" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.42 1.15H21a2 2 0 1 1 0 4h-.09c-.65.13-1.16.55-1.51 1.15Z"/></svg></span>
+        <span>Mods &amp; Packs</span>
+      </button>
+      <button class="craft-navbtn" data-page="servers" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span>
+        <span>Servers</span>
+      </button>
+      <button class="craft-navbtn" data-page="saves" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg></span>
+        <span>Saves</span>
+      </button>
+      <button class="craft-navbtn" data-page="settings" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg></span>
+        <span>Settings</span>
+      </button>
+    </nav>
+
     <div class="craft-account-card" id="craftAccountCard">
-      <div class="craft-skin" id="craftSkinPreview"></div>
-      <div class="craft-account-name" id="craftAccountName">Steve_Capri</div>
-      <div class="craft-account-status" id="craftAccountStatus">Online • Connected</div>
-      <button class="craft-btn secondary" id="craftSwitchAccount" type="button" style="margin-top:8px;width:100%">Switch Account</button>
+      <div class="craft-skin" id="craftSkinPreview">
+        <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true">
+          <rect width="32" height="32" rx="6" fill="#1e293b"/>
+          <rect x="6" y="6" width="20" height="20" rx="2" fill="#d49b72"/>
+          <rect x="6" y="6" width="20" height="6" fill="#3b2618"/>
+          <rect x="9" y="14" width="4" height="3" fill="#fff"/>
+          <rect x="11" y="14" width="2" height="3" fill="#2563eb"/>
+          <rect x="19" y="14" width="4" height="3" fill="#fff"/>
+          <rect x="19" y="14" width="2" height="3" fill="#2563eb"/>
+          <rect x="13" y="20" width="6" height="2" fill="#7c4a2d"/>
+        </svg>
+      </div>
+      <div class="craft-account-meta">
+        <div class="craft-account-name" id="craftAccountName">Not Signed In</div>
+        <div class="craft-account-status" id="craftAccountStatus">Click to sign in</div>
+      </div>
+      <button class="craft-btn secondary craft-account-switch" id="craftSwitchAccount" type="button">
+        <span>Switch Account</span>
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
     </div>
   </aside>
+
   <div class="craft-main">
     <div class="craft-topbar">
-      <h2 id="craftPageTitle">Home</h2>
+      <h2 id="craftPageTitle">Play</h2>
+      <span class="craft-pill" id="craftSelVersion">No version selected</span>
       <span class="spacer"></span>
-      <span id="craftSelVersion" style="font-size:12px;color:#9ab0cc">none</span>
+      <button class="craft-close" id="craftCloseBtn" type="button" aria-label="Close Capri Craft">&times;</button>
     </div>
+
     <div class="craft-content">
+      <!-- PLAY / HOME PAGE -->
       <div id="craftPage-home" class="craft-page active">
-        <div class="craft-banner">
-          <span class="craft-banner-label">MINECRAFT 1.21.4</span>
-          <span class="craft-banner-label" style="left:140px">FABRIC • 48 MODS</span>
+        <div class="craft-banner" id="craftBanner">
+          <div class="craft-banner-art" aria-hidden="true"></div>
+          <div class="craft-banner-badges">
+            <span class="craft-banner-label" id="craftBannerVersion">MINECRAFT —</span>
+            <span class="craft-banner-label accent" id="craftBannerLoader">VANILLA • 0 MODS</span>
+          </div>
+          <div class="craft-banner-title">
+            <div class="craft-banner-heading" id="craftBannerTitle">Ready to Launch</div>
+            <div class="craft-banner-sub" id="craftBannerSub">Select a Minecraft version, mod, or modpack below</div>
+          </div>
         </div>
-        <div class="craft-row" style="margin-top:12px">
-          <button class="craft-btn play" id="craftPlayBtn" type="button">&#9658; PLAY</button>
-          <select class="craft-select" id="craftVersionSelect" style="min-width:180px"></select>
-          <select class="craft-select" id="craftInstanceSelect" style="min-width:220px;flex:1"></select>
-          <button class="craft-btn secondary" id="craftInstanceSettingsBtn" type="button">&#9881;</button>
-          <span id="craftLaunchStatus" style="font-size:12px;color:#9ab0cc">Ready to Launch</span>
+
+        <div class="craft-playbar">
+          <button class="craft-btn play" id="craftPlayBtn" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <span id="craftPlayLabel">PLAY</span>
+          </button>
+
+          <div class="craft-picker-wrap" id="craftLaunchPickerWrap">
+            <button class="craft-picker-btn" id="craftLaunchPickerBtn" type="button" aria-expanded="false">
+              <span class="craft-picker-icon">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>
+              </span>
+              <span class="craft-picker-text" id="craftLaunchPickerText">Select Version / Modpack</span>
+              <svg class="craft-picker-chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+
+            <div class="craft-dropdown hidden" id="craftLaunchDropdown">
+              <div class="craft-dropdown-head">
+                <input class="craft-input" id="craftPickerSearch" placeholder="Search versions, mods, modpacks..." />
+                <div class="craft-dropdown-tabs" id="craftPickerTabs">
+                  <button type="button" class="craft-chip active" data-tab="all">All</button>
+                  <button type="button" class="craft-chip" data-tab="installed">Installed</button>
+                  <button type="button" class="craft-chip" data-tab="versions">Versions</button>
+                  <button type="button" class="craft-chip" data-tab="mods">Mods</button>
+                  <button type="button" class="craft-chip" data-tab="modpacks">Modpacks</button>
+                </div>
+              </div>
+              <div class="craft-dropdown-list" id="craftPickerList"></div>
+            </div>
+          </div>
+
+          <button class="craft-btn secondary icon-only" id="craftInstanceSettingsBtn" type="button" title="Launch Settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+          </button>
+
+          <div class="craft-launch-meta">
+            <span id="craftLaunchStatus">Ready to Launch</span>
+            <div class="craft-progress hidden" id="craftProgressWrap">
+              <div class="craft-progress-fill" id="craftProgressBar"></div>
+              <span class="craft-progress-txt" id="craftProgressText">0%</span>
+            </div>
+          </div>
         </div>
-        <div class="craft-row" style="margin-top:12px;gap:12px">
-          <div class="craft-glass" style="flex:1">
-            <h3>Current Instance</h3>
-            <div class="craft-stat"><span class="label">Fabric</span><span class="value" id="craftInstanceName">none</span></div>
-            <div class="craft-stat"><span class="label">RAM</span><span class="value" id="craftRamVal">2048 MB</span></div>
+
+        <div class="craft-home-grid">
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Current Instance</h3>
+              <button class="craft-link-btn" id="craftOpenFolderBtn" type="button">Open Folder</button>
+            </div>
+            <div class="craft-stat"><span class="label">Version</span><span class="value" id="craftInstanceName">None</span></div>
+            <div class="craft-stat"><span class="label">Allocated RAM</span><span class="value" id="craftRamVal">2048 MB</span></div>
             <div class="craft-stat"><span class="label">Java</span><span class="value" id="craftJavaVal">java</span></div>
+            <div class="craft-stat"><span class="label">Mods Loaded</span><span class="value" id="craftModsCountVal">0</span></div>
           </div>
-          <div class="craft-glass" style="flex:1">
-            <h3>News &amp; Updates</h3>
-            <div id="craftNews" style="font-size:12px;color:#9ab0cc">Loading news...</div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>News &amp; Updates</h3>
+              <button class="craft-link-btn" id="craftRefreshNewsBtn" type="button">Refresh</button>
+            </div>
+            <div id="craftNews" class="craft-news-list">Loading Minecraft news...</div>
           </div>
-          <div class="craft-glass" style="flex:1">
-            <h3>Quick Connect Servers</h3>
-            <div id="craftQuickServers" style="font-size:12px;color:#9ab0cc">No servers</div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Quick Connect Servers</h3>
+              <button class="craft-link-btn" id="craftManageServersBtn" type="button">Manage</button>
+            </div>
+            <div id="craftQuickServers" class="craft-server-list">No servers saved.</div>
           </div>
         </div>
-        <div class="craft-glass" style="margin-top:12px">
-          <h3>LOG</h3>
+
+        <div class="craft-glass craft-log-card">
+          <div class="craft-card-head">
+            <h3>Launcher Log</h3>
+            <button class="craft-link-btn" id="craftClearLogBtn" type="button">Clear</button>
+          </div>
           <div class="craft-log" id="craftLog"></div>
         </div>
       </div>
+
+      <!-- INSTANCES PAGE -->
       <div id="craftPage-instances" class="craft-page">
-        <div class="craft-glass"><p style="color:#8a93a0;font-size:13px">Instances are stored in ~/.capricraft/versions.</p><div id="craftInstancesList"></div></div>
-      </div>
-      <div id="craftPage-mods" class="craft-page">
-        <div class="craft-glass">
-          <div class="craft-row" id="craftModVersionTabs" style="gap:6px;flex-wrap:wrap"></div>
-          <div class="craft-row" style="margin-top:8px">
-            <input class="craft-input" id="craftModSearch" placeholder="Search mods..." style="flex:1">
-            <select class="craft-select" id="craftModType"><option value="mod">Mods</option><option value="modpack">Modpacks</option><option value="resourcepack">Resource Packs</option><option value="shader">Shaders</option></select>
-            <button class="craft-btn" id="craftModSearchBtn" type="button">Search</button>
-          </div>
-          <div id="craftModResults" style="margin-top:10px;max-height:400px;overflow:auto"></div>
-        </div>
-      </div>
-      <div id="craftPage-servers" class="craft-page">
         <div class="craft-glass">
           <div class="craft-row">
-            <input class="craft-input" id="craftServerAddr" placeholder="server.ip:port" style="flex:1">
-            <button class="craft-btn" id="craftServerConnectBtn" type="button">Connect</button>
+            <input class="craft-input" id="craftVersionSearch" placeholder="Filter versions (e.g. 1.21.4, 1.20.1, snapshot)..." style="flex:1">
+            <select class="craft-select" id="craftVersionTypeFilter">
+              <option value="release">Releases</option>
+              <option value="all">All (Releases + Snapshots)</option>
+              <option value="installed">Installed Only</option>
+            </select>
+            <button class="craft-btn secondary" id="craftRefreshVersions" type="button">Refresh</button>
+            <button class="craft-btn" id="craftInstallBtn" type="button">Install Selected</button>
           </div>
-          <div id="craftServerStatus" style="margin-top:10px;color:#9ab0cc;font-size:13px"></div>
+          <div style="font-size:12px;color:var(--craft-muted);margin-bottom:8px" id="craftVersionCount">0 versions</div>
+          <ul class="craft-list" id="craftVersions"></ul>
         </div>
       </div>
+
+      <!-- MODS & PACKS PAGE -->
+      <div id="craftPage-mods" class="craft-page">
+        <div class="craft-glass">
+          <div class="craft-row" style="justify-content:space-between">
+            <div class="craft-source-tabs" id="craftModSourceTabs">
+              <button type="button" class="craft-chip active" data-source="modrinth">Modrinth</button>
+              <button type="button" class="craft-chip" data-source="curseforge">CurseForge</button>
+              <button type="button" class="craft-chip" data-source="installed">Installed (<span id="craftInstalledModCount">0</span>)</button>
+            </div>
+            <button class="craft-btn secondary" id="craftOpenModsFolderBtn" type="button">Open Mods Folder</button>
+          </div>
+
+          <div class="craft-row" id="craftModVersionTabs" style="gap:6px;flex-wrap:wrap;margin-top:4px"></div>
+
+          <div class="craft-row" id="craftModSearchBar" style="margin-top:8px">
+            <input class="craft-input" id="craftModSearch" placeholder="Search Modrinth / CurseForge mods, modpacks, shaders..." style="flex:1">
+            <select class="craft-select" id="craftModType">
+              <option value="mod">Mods</option>
+              <option value="modpack">Modpacks</option>
+              <option value="resourcepack">Resource Packs</option>
+              <option value="shader">Shaders</option>
+            </select>
+            <select class="craft-select" id="craftModLoader">
+              <option value="all">All Loaders</option>
+              <option value="fabric">Fabric</option>
+              <option value="forge">Forge</option>
+              <option value="neoforge">NeoForge</option>
+              <option value="quilt">Quilt</option>
+            </select>
+            <button class="craft-btn" id="craftModSearchBtn" type="button">Search</button>
+          </div>
+
+          <div id="craftModResults" class="craft-mod-results"></div>
+        </div>
+      </div>
+
+      <!-- SERVERS PAGE -->
+      <div id="craftPage-servers" class="craft-page">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 12px">Add &amp; Connect Server</h3>
+          <div class="craft-row">
+            <input class="craft-input" id="craftServerName" placeholder="Server Name (e.g. Hypixel)">
+            <input class="craft-input" id="craftServerAddr" placeholder="Address (e.g. mc.hypixel.net)" style="flex:1.5">
+            <button class="craft-btn secondary" id="craftServerAddBtn" type="button">Save Server</button>
+            <button class="craft-btn" id="craftServerConnectBtn" type="button">Quick Connect</button>
+          </div>
+          <div id="craftServerStatus" style="margin:6px 0 12px;color:var(--craft-muted);font-size:12px"></div>
+          <div id="craftServersFullList" class="craft-server-list"></div>
+        </div>
+      </div>
+
+      <!-- SAVES PAGE -->
       <div id="craftPage-saves" class="craft-page">
-        <div class="craft-glass"><p style="color:#8a93a0;font-size:13px">Saves will appear here.</p></div>
-      </div>
-      <div id="craftPage-settings" class="craft-page">
         <div class="craft-glass">
-          <div class="craft-row"><label>Java path</label><input class="craft-input" id="craftJava" placeholder="java" /></div>
-          <div class="craft-row"><label>RAM (MB)</label><input class="craft-input" id="craftRam" type="number" value="2048" /></div>
-          <div class="craft-row"><button class="craft-btn" id="craftAdaptBtn" type="button">Adapt to Device</button></div>
+          <div class="craft-card-head">
+            <h3>Worlds &amp; Saves</h3>
+            <div style="display:flex;gap:8px">
+              <button class="craft-btn secondary" id="craftRefreshSavesBtn" type="button">Refresh</button>
+              <button class="craft-btn" id="craftOpenSavesBtn" type="button">Open Saves Folder</button>
+            </div>
+          </div>
+          <div id="craftSavesList" style="margin-top:10px"></div>
         </div>
       </div>
-      <div id="craftPage-accounts" class="craft-page">
-        <div class="craft-glass">
-          <div class="craft-row"><button class="craft-btn" id="craftMsAccountBtn" type="button">Microsoft Sign-In</button><button class="craft-btn secondary" id="craftOfflineAccountBtn" type="button">Offline Account</button></div>
-          <div id="craftAccountInfo" style="margin-top:10px;color:#9ab0cc;font-size:13px">No account signed in.</div>
-          <div id="craftOfflineSkinRow" style="margin-top:10px;display:none">
+
+      <!-- SETTINGS PAGE -->
+      <div id="craftPage-settings" class="craft-page">
+        <div class="craft-settings-grid">
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Device &amp; Performance</h3>
+              <button class="craft-btn" id="craftAdaptBtn" type="button">Adapt to Device</button>
+            </div>
+            <div id="craftHw" class="craft-hw-box">Click <strong>Adapt to Device</strong> to detect CPU, RAM, and optimal Java settings.</div>
+            <div class="craft-field">
+              <label>Java Executable Path</label>
+              <input class="craft-input" id="craftJava" placeholder="java" />
+            </div>
+            <div class="craft-field">
+              <label>Allocated RAM (MB): <strong id="craftRamSliderVal">2048 MB</strong></label>
+              <div class="craft-row" style="margin:6px 0 0">
+                <input type="range" id="craftRamRange" min="1024" max="16384" step="512" value="2048" style="flex:1">
+                <input class="craft-input" id="craftRam" type="number" min="512" max="32768" step="256" value="2048" style="max-width:110px;flex:0">
+              </div>
+            </div>
+            <div class="craft-field">
+              <label>Custom Mods Directory (optional)</label>
+              <input class="craft-input" id="craftModsDir" placeholder="Default (~/.capricraft/game/mods)" />
+            </div>
+          </div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Design &amp; Gradients</h3>
+              <button class="craft-link-btn" id="craftResetDesignBtn" type="button">Reset Default</button>
+            </div>
+            <div class="craft-field">
+              <label>Theme Gradient Presets</label>
+              <div class="craft-preset-grid" id="craftDesignPresets">
+                <button type="button" class="craft-preset active" data-preset="emerald" style="--p1:#10b981;--p2:#06b6d4"><span>Emerald Cyber</span></button>
+                <button type="button" class="craft-preset" data-preset="violet" style="--p1:#8b5cf6;--p2:#ec4899"><span>Capri Violet</span></button>
+                <button type="button" class="craft-preset" data-preset="ocean" style="--p1:#0ea5e9;--p2:#22d3ee"><span>Oceanic Cyan</span></button>
+                <button type="button" class="craft-preset" data-preset="sunset" style="--p1:#f59e0b;--p2:#ef4444"><span>Sunset Ember</span></button>
+                <button type="button" class="craft-preset" data-preset="crimson" style="--p1:#ef4444;--p2:#ec4899"><span>Crimson Core</span></button>
+              </div>
+            </div>
+            <div class="craft-row" style="margin-top:12px">
+              <div class="craft-field" style="flex:1">
+                <label>Primary Accent</label>
+                <input type="color" id="craftColor1" value="#10b981" class="craft-color-input">
+              </div>
+              <div class="craft-field" style="flex:1">
+                <label>Secondary Gradient</label>
+                <input type="color" id="craftColor2" value="#06b6d4" class="craft-color-input">
+              </div>
+            </div>
+            <div class="craft-field">
+              <label>Ambient Background Glow: <strong id="craftGlowVal">75%</strong></label>
+              <input type="range" id="craftGlowRange" min="0" max="100" value="75" style="width:100%">
+            </div>
+            <label class="craft-toggle">
+              <input type="checkbox" id="craftGlassToggle" checked>
+              <span>Enable Glassmorphism Blur &amp; Reflections</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTERED ACCOUNT & MICROSOFT SIGN-IN MODAL -->
+  <div class="craft-modal-backdrop hidden" id="craftAccountModal" role="dialog" aria-modal="true" aria-labelledby="craftModalTitle">
+    <div class="craft-modal">
+      <div class="craft-modal-head">
+        <div>
+          <h3 id="craftModalTitle">Minecraft Account</h3>
+          <p>Sign in with Microsoft or use an Offline profile</p>
+        </div>
+        <button class="craft-close static" id="craftModalCloseBtn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="craft-modal-section">
+        <div class="craft-modal-label">Saved Accounts</div>
+        <div id="craftModalAccounts" class="craft-modal-accounts"></div>
+      </div>
+
+      <div class="craft-modal-options">
+        <div class="craft-auth-card ms">
+          <div class="craft-auth-head">
+            <svg viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+            <div>
+              <strong>Continue to Microsoft</strong>
+              <span>Official Xbox Live &amp; Minecraft Java auth</span>
+            </div>
+          </div>
+          <button class="craft-btn ms-btn" id="craftMsAccountBtn" type="button">Continue with Microsoft</button>
+          <div id="craftMsFlowBox" class="craft-ms-flow hidden">
+            <div class="craft-ms-code-row">
+              <span class="craft-ms-code" id="craftMsCode">----</span>
+              <button class="craft-btn secondary" id="craftMsCopyBtn" type="button">Copy Code</button>
+              <a class="craft-btn" id="craftMsOpenLink" href="https://www.microsoft.com/link" target="_blank" rel="noopener">Open Link</a>
+            </div>
+            <div class="craft-ms-status" id="craftMsStatus">Waiting for sign-in...</div>
+          </div>
+        </div>
+
+        <div class="craft-auth-card offline">
+          <div class="craft-auth-head">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <div>
+              <strong>Offline / Local Profile</strong>
+              <span>Play local &amp; LAN worlds without Microsoft login</span>
+            </div>
+          </div>
+          <div class="craft-row" style="margin:8px 0 0">
+            <input class="craft-input" id="craftOfflineName" placeholder="Enter username (e.g. Steve_Capri)" />
+            <button class="craft-btn secondary" id="craftOfflineAccountBtn" type="button">Use Offline</button>
+          </div>
+          <div class="craft-row" style="margin:8px 0 0">
             <input type="file" id="craftSkinFile" accept="image/png" style="display:none">
-            <button class="craft-btn secondary" id="craftSkinPickBtn" type="button">Add Skin (PNG)</button>
-            <span id="craftSkinStatus" style="font-size:11px;color:#9ab0cc;margin-left:8px"></span>
+            <button class="craft-link-btn" id="craftSkinPickBtn" type="button">+ Attach Custom Skin (PNG)</button>
+            <span id="craftSkinStatus" style="font-size:11px;color:var(--craft-muted)"></span>
           </div>
         </div>
       </div>
@@ -1550,15 +1821,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.30"></script>
-<script src="stt-cache.js?v=6.4.30"></script>
-<script src="autosave.js?v=6.4.30"></script>
-<script src="zdf.js?v=6.4.30"></script>
-<script src="dev.js?v=6.4.30"></script>
-<script src="cut.js?v=6.4.30"></script>
-<script src="live.js?v=6.4.30"></script>
-<script src="craft.js?v=6.4.30"></script>
-<script src="app.js?v=6.4.30"></script>
+<script src="clip-math.js?v=6.4.31"></script>
+<script src="stt-cache.js?v=6.4.31"></script>
+<script src="autosave.js?v=6.4.31"></script>
+<script src="zdf.js?v=6.4.31"></script>
+<script src="dev.js?v=6.4.31"></script>
+<script src="cut.js?v=6.4.31"></script>
+<script src="live.js?v=6.4.31"></script>
+<script src="craft.js?v=6.4.31"></script>
+<script src="app.js?v=6.4.31"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
