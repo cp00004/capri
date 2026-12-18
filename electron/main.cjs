@@ -958,8 +958,6 @@ function createWindow() {
     // flash from a process that was never meant to be on screen. The real app is
     // unaffected: it is still built visible.
     show:            !HIDDEN_MODE,
-    titleBarStyle:   "hidden",
-    titleBarOverlay: { color: "#09090b", symbolColor: "#a1a1aa", height: 34 },
     autoHideMenuBar: true,
     resizable:       true,
     maximizable:     true,
