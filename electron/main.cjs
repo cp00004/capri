@@ -2954,11 +2954,28 @@ function extractJarNatives(jarPath, nativesDir) {
   }
 }
 
-function findJavaExecutable(preferred) {
+function getJavaMajorVersion(javaExe) {
+  try {
+    const { spawnSync } = require("child_process");
+    const r = spawnSync(javaExe, ["-version"], { encoding: "utf8", timeout: 4000 });
+    const out = (r.stderr || "") + "\n" + (r.stdout || "");
+    const m = out.match(/version\s+"(\d+)(?:\.(\d+))?/);
+    if (!m) return 0;
+    const major = Number(m[1]);
+    return major === 1 && m[2] ? Number(m[2]) : major;
+  } catch { return 0; }
+}
+
+function findJavaExecutable(preferred, minMajor = 0) {
   const { spawnSync } = require("child_process");
-  if (preferred && preferred !== "java" && fs.existsSync(preferred)) return preferred;
+  if (preferred && preferred !== "java" && fs.existsSync(preferred)) {
+    const v = getJavaMajorVersion(preferred);
+    if (!minMajor || v >= minMajor) return preferred;
+  }
   const candidates = [];
+  const runtimeDir = path.join(mcRoot(), "runtime");
   const roots = [
+    runtimeDir,
     "C:\\Program Files\\Eclipse Adoptium",
     "C:\\Program Files\\Java",
     "C:\\Program Files\\Microsoft",
@@ -2975,21 +2992,53 @@ function findJavaExecutable(preferred) {
         if (fs.existsSync(direct)) candidates.push(direct);
         const nested = path.join(base, entry, "windows-x64", entry, "bin", "java.exe");
         if (fs.existsSync(nested)) candidates.push(nested);
+        // Handle Adoptium extracted subdirs like jdk-25.0.1+8-jre/bin/java.exe
+        const subDir = path.join(base, entry);
+        if (fs.statSync(subDir).isDirectory()) {
+          for (const sub of fs.readdirSync(subDir)) {
+            const deep = path.join(subDir, sub, "bin", "java.exe");
+            if (fs.existsSync(deep)) candidates.push(deep);
+          }
+        }
       }
     } catch {}
   }
-  // Prefer Java 21 / delta runtime if present
-  const preferred21 = candidates.find((c) => /21|delta/i.test(c));
-  if (preferred21) return preferred21;
-  if (candidates.length) return candidates[0];
   try {
     const w = spawnSync(process.platform === "win32" ? "where" : "which", ["java"], { encoding: "utf8" });
     if (w.status === 0 && w.stdout) {
-      const first = w.stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean);
-      if (first && fs.existsSync(first)) return first;
+      for (const line of w.stdout.split(/\r?\n/)) {
+        const p = line.trim();
+        if (p && fs.existsSync(p) && !candidates.includes(p)) candidates.push(p);
+      }
     }
   } catch {}
-  return null;
+
+  const scored = candidates.map((exe) => ({ exe, ver: getJavaMajorVersion(exe) })).filter((x) => x.ver > 0);
+  if (minMajor > 0) {
+    const matching = scored.filter((x) => x.ver >= minMajor).sort((a, b) => a.ver - b.ver);
+    if (matching.length) return matching[0].exe;
+    return null;
+  }
+  scored.sort((a, b) => b.ver - a.ver);
+  return scored.length ? scored[0].exe : null;
+}
+
+async function ensureJavaForVersion(minMajor, sendLog) {
+  const existing = findJavaExecutable(null, minMajor);
+  if (existing) return existing;
+  const targetMajor = minMajor || 21;
+  const rtBase = path.join(mcRoot(), "runtime", "java-" + targetMajor);
+  ensureDir(rtBase);
+  const zipPath = path.join(rtBase, "jre.zip");
+  const url = `https://api.adoptium.net/v3/binary/latest/${targetMajor}/ga/windows/x64/jre/hotspot/normal/eclipse`;
+  if (sendLog) sendLog(`Java ${targetMajor} not found locally — downloading Eclipse Temurin JRE ${targetMajor}...`);
+  const r = await fetch(url, { headers: { "User-Agent": "CapriCraft/1.0" } });
+  if (!r.ok) throw new Error(`Failed to download Java ${targetMajor} (HTTP ${r.status})`);
+  fs.writeFileSync(zipPath, Buffer.from(await r.arrayBuffer()));
+  if (sendLog) sendLog(`Extracting Java ${targetMajor} runtime...`);
+  extractJarNatives(zipPath, rtBase);
+  try { fs.unlinkSync(zipPath); } catch {}
+  return findJavaExecutable(null, targetMajor);
 }
 
 async function downloadInBatches(items, concurrency, worker, onTick) {
@@ -3096,11 +3145,6 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
       return { ok: false, error: "Version " + versionId + " is not installed yet." };
     }
 
-    const java = findJavaExecutable(cfg && cfg.javaPath);
-    if (!java) {
-      return { ok: false, error: "Java runtime not found. Install Java 21 (Adoptium) or set Java path in Settings." };
-    }
-
     let vjson = JSON.parse(fs.readFileSync(path.join(vdir, versionId + ".json"), "utf8"));
     let allLibs = [...(vjson.libraries || [])];
     let clientJar = path.join(vdir, versionId + ".jar");
@@ -3114,7 +3158,24 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
         allLibs = [...(pjson.libraries || []), ...allLibs];
         if (!fs.existsSync(clientJar)) clientJar = path.join(parentDir, vjson.inheritsFrom + ".jar");
         if (!vjson.assetIndex) vjson.assetIndex = pjson.assetIndex;
+        if (!vjson.javaVersion) vjson.javaVersion = pjson.javaVersion;
       }
+    }
+
+    const sendLog = (txt) => {
+      try { event.sender.send("craft-game-log", String(txt || "")); } catch {}
+    };
+    const reqJavaMajor = (vjson.javaVersion && Number(vjson.javaVersion.majorVersion)) || 21;
+    let java = findJavaExecutable(cfg && cfg.javaPath, reqJavaMajor);
+    if (!java) {
+      try {
+        java = await ensureJavaForVersion(reqJavaMajor, sendLog);
+      } catch (je) {
+        return { ok: false, error: `Java ${reqJavaMajor} required for ${versionId}: ${je.message || je}` };
+      }
+    }
+    if (!java) {
+      return { ok: false, error: `Java ${reqJavaMajor} runtime not found. Install Java ${reqJavaMajor} (Adoptium) or set Java path in Settings.` };
     }
 
     const nativesDir = path.join(vdir, "natives");
@@ -3165,9 +3226,6 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
 
     const { spawn } = require("child_process");
     const proc = spawn(java, args, { detached: true, stdio: ["ignore", "pipe", "pipe"], cwd: gameDir });
-    const sendLog = (txt) => {
-      try { event.sender.send("craft-game-log", String(txt || "")); } catch {}
-    };
     let stderrTail = "";
     proc.stdout?.on("data", (d) => sendLog(d.toString("utf8").trim()));
     proc.stderr?.on("data", (d) => {
