@@ -1604,7 +1604,7 @@ button, input, select, textarea { font-family: inherit; }
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: max(16px, env(safe-area-inset-top)) 20px 14px;
+  padding: max(16px, env(safe-area-inset-top)) 150px 14px 20px;
   background: linear-gradient(180deg, rgba(8, 8, 12, 0.9) 0%, rgba(8, 8, 12, 0.55) 62%, transparent 100%);
   border-bottom: 0;
   backdrop-filter: blur(16px);

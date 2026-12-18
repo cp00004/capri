@@ -202,7 +202,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 22px;
+  padding: 12px 150px 12px 22px;
   border-bottom: 1px solid var(--craft-border);
   background: rgba(12, 16, 24, 0.72);
   backdrop-filter: blur(var(--craft-blur));
@@ -869,3 +869,7 @@
   .craft-btn { font-size: 11px; padding: 6px 8px; }
   .craft-mod-results { max-height: 300px; overflow-y: auto; }
 }
+
+/* Prevent horizontal overflow */
+#craftScreen { overflow-x: hidden; }
+.craft-main { overflow-x: hidden; }
