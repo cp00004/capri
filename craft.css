@@ -855,7 +855,7 @@
 @media (max-width: 1100px) {
   .craft-sidebar { width: 180px; padding: 12px 8px 10px; }
   .craft-navbtn span:last-child { font-size: 11px; }
-  .craft-topbar { padding: 8px 12px; }
+  .craft-topbar { padding: 34px 150px 12px 22px; }
   .craft-content { padding: 10px; }
   .craft-row { flex-wrap: wrap; }
   .craft-mod-search-bar, #craftModSearchBar { flex-wrap: wrap; }
