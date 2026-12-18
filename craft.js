@@ -1029,3 +1029,55 @@
 
   window.CapriCraft = { open, close, isElectron: Boolean(native()?.isElectron) };
 })();
+// Add mod to selected folder
+function addModToFolder(modId, modName) {
+  const inst = $("craftModsInstanceSelect")?.value || "";
+  if (!inst) { log("Select a Minecraft instance folder first."); return; }
+  const modsDir = inst + "\mods";
+  const already = document.querySelectorAll(`[data-modid="${modId}"]`).length;
+  if (already) { log(modName + " is already in your mods folder."); return; }
+  const div = document.createElement("div");
+  div.className = "craft-mod-chip";
+  div.style.cssText = "display:flex;gap:6px;padding:4px 6px;margin:2px 0;border:1px solid rgba(255,255,255,.1);border-radius:4px;background:rgba(255,255,255,.06);font-size:11px;";
+  div.setAttribute("data-modid", modId);
+  div.innerHTML = '<span>' + (modName || "Unknown") + '</span><button class="craft-btn secondary craft-btn-small" style="padding:2px 6px;font-size:10px;min-width:24px">+</button>';
+  const plusBtn = div.querySelector("button");
+  plusBtn.onclick = (e) => { e.stopPropagation(); const action = plusBtn.dataset.action; if (action === "remove") { div.remove(); log(modName + " removed from mods."); } else { addModToFolder(modId, modName); } };
+  plusBtn.dataset.action = "add";
+  const container = $("craftModResults");
+  if (container) container.appendChild(div);
+  log(modName + " added to " + inst);
+}
+
+function renderModResults(hits) {
+  const out = $("craftModResults");
+  if (!out) return;
+  out.innerHTML = "";
+  if (!hits.length) { out.innerHTML = "No results."; return; }
+  hits.forEach((h) => {
+    const div = document.createElement("div");
+    div.className = "craft-mod-result";
+    const icon = h.icon_url ? '<img src="' + h.icon_url + '" style="width:32px;height:32px;border-radius:6px;float:left;margin-right:8px">' : '<div style="width:32px;height:32px;background:#333;border-radius:6px;float:left;margin-right:8px"></div>';
+    const titleDiv = document.createElement("div");
+    titleDiv.style.cssText = "font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;float:left;width:calc(100% - 40px)";
+    titleDiv.textContent = h.title || "Unknown";
+    const metaDiv = document.createElement("div");
+    metaDiv.style.cssText = "font-size:10px;color:#aaa;margin-top:2px;float:left;width:calc(100% - 40px)";
+    metaDiv.textContent = (h.author || "") + " · " + (h.downloads || 0) + " downloads";
+    const actions = document.createElement("div");
+    actions.style.cssText = "clear:both;margin-top:4px";
+    const addBtn = document.createElement("button");
+    addBtn.className = "craft-btn secondary craft-btn-small"
+    addBtn.style.cssText = "padding:2px 6px;font-size:10px;min-width:24px;float:right";
+    addBtn.textContent = "+";
+    addBtn.onclick = (e) => { e.stopPropagation(); addModToFolder(h.id, h.title); };
+    actions.appendChild(addBtn);
+    div.appendChild(icon);
+    div.appendChild(titleDiv);
+    div.appendChild(metaDiv);
+    div.appendChild(actions);
+    out.appendChild(div);
+  });
+}
+
+
