@@ -4399,38 +4399,33 @@ app.whenReady().then(async () => {
   APP_URL = `http://localhost:${PORT}`;
   logLine(`local port ${PORT}`);
   startServer();
-  try { createTray(); } catch (err) { console.warn("[capri] tray unavailable:", err.message); }
-  syncShortcuts();
-  nnnLoad();
-  nnnTaskEnsure();
-  // The calendar is watched even while the lock is off, so the season can
-  // switch itself on with the app already open.
-  setInterval(() => { try { nnnCheckSchedule(); } catch { /* keep going */ } }, 60_000);
-  // Re-assert the guard while the season runs, and take it back out when it does
-  // not: deleting the task from Task Scheduler only buys a few minutes, and a
-  // task left behind from a past November starts Capri every five minutes all
-  // year. nnnTaskEnsure works in both directions and only acts on a change.
-  setInterval(() => {
-    try {
-      nnnTaskEnsure();
-      if (nnnSealed()) nnnTaskStart();
-    } catch { /* keep going */ }
-  }, 10 * 60_000);
-  setInterval(sendEyeNnn, 30_000);
-  // Waking from sleep is the moment the date moved without any timer firing.
-  powerMonitor.on("resume", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
-  powerMonitor.on("unlock-screen", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
-  try {
-    const eyeState = readEyeState();
-    eyeEnabled = eyeState.enabled !== false;
-    eyeBanter = eyeState.banter !== false;
-  } catch { /* first run */ }
-  // A lock he armed yesterday is still a lock today, whichever window closed.
-  try { nnnLoad(); } catch { /* first run */ }
-  setInterval(syncEye, 2000);
   // Show the window quickly; the bundled server is the fallback, not a gate.
-  await Promise.race([waitForServer(), new Promise((r) => setTimeout(r, 2500))]);
+  await Promise.race([waitForServer(), new Promise((r) => setTimeout(r, 1500))]);
   createWindow();
+  // Defer the heavy/non-essential startup work so the UI thread stays free.
+  setTimeout(() => {
+    try { createTray(); } catch (err) { console.warn("[capri] tray unavailable:", err.message); }
+    syncShortcuts();
+    nnnLoad();
+    nnnTaskEnsure();
+    try {
+      const eyeState = readEyeState();
+      eyeEnabled = eyeState.enabled !== false;
+      eyeBanter = eyeState.banter !== false;
+    } catch { /* first run */ }
+    try { nnnLoad(); } catch { /* first run */ }
+    setInterval(syncEye, 2000);
+    setInterval(() => { try { nnnCheckSchedule(); } catch { /* keep going */ } }, 60_000);
+    setInterval(() => {
+      try {
+        nnnTaskEnsure();
+        if (nnnSealed()) nnnTaskStart();
+      } catch { /* keep going */ }
+    }, 10 * 60_000);
+    setInterval(sendEyeNnn, 30_000);
+    powerMonitor.on("resume", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
+    powerMonitor.on("unlock-screen", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
+  }, 2000);
 }).catch((err) => {
   console.error("[capri] startup error:", err);
   if (!win) createWindow();
