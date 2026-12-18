@@ -2841,10 +2841,11 @@ ipcMain.handle("craft-choose-folder", async (_e, defaultPath) => {
 });
 ipcMain.handle("craft-create-instance-folder", async (_e, payload) => {
   try {
-    const parent = String(payload?.parent || "").trim();
-    const base = parent ? path.resolve(parent) : "";
+    const parent = String(payload?.parent || "").trim() || path.join(app.getPath("home"), "capricraft", "versions");
+    const base = path.resolve(parent);
+    ensureDir(base);
     const name = path.basename(String(payload?.name || "").trim());
-    if (!base || !name || name === "." || name === "..") return { ok: false, error: "Enter a folder and a valid instance name." };
+    if (!name || name === "." || name === "..") return { ok: false, error: "Enter a valid instance name." };
     const target = path.join(base, name);
     if (target !== base && !target.startsWith(base + path.sep)) return { ok: false, error: "Invalid instance path." };
     ensureDir(path.join(target, "mods")); ensureDir(path.join(target, "resourcepacks")); ensureDir(path.join(target, "shaderpacks"));

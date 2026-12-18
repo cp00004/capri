@@ -895,17 +895,16 @@
     });
     $("craftNewInstanceBtn")?.addEventListener("click", () => {
       const f = $("craftNewInstanceForm"); if (f) f.style.display = f.style.display === "none" ? "block" : "none";
-      const sel = $("craftNewInstanceVersion"); if (sel && !sel.options.length) { versions.forEach(v => { const o=document.createElement("option"); o.value=v; o.textContent=v; sel.appendChild(o); }); if (selectedVersion) sel.value = selectedVersion; }
+      const sel = $("craftNewInstanceVersion"); if (sel && !sel.options.length) { versions.forEach(v => { const o=document.createElement("option"); o.value=v.id||v; o.textContent=v.id||v; sel.appendChild(o); }); if (selectedVersion) sel.value = selectedVersion; }
     });
     $("craftNewInstanceCancel")?.addEventListener("click", () => { const f = $("craftNewInstanceForm"); if (f) f.style.display = "none"; });
-    $("craftNewInstancePickParent")?.addEventListener("click", async () => { const folder = await native()?.craftChooseFolder?.(""); if (folder) { const i = $("craftNewInstanceParent"); if (i) i.value = folder; } });
+
     $("craftNewInstanceCreate")?.addEventListener("click", async () => {
       const name = $("craftNewInstanceName")?.value?.trim();
-      const parent = $("craftNewInstanceParent")?.value?.trim();
       const version = $("craftNewInstanceVersion")?.value || selectedVersion;
       const loader = $("craftNewInstanceLoader")?.value || "vanilla";
-      if (!name || !parent) { log("Enter an instance name and choose its parent folder first."); return; }
-      const result = await native()?.craftCreateInstanceFolder?.({ name, parent, version, loader });
+      if (!name) { log("Enter an instance name first."); return; }
+      const result = await native()?.craftCreateInstanceFolder?.({ name, version, loader });
       if (!result?.ok) { log(`Could not create instance: ${result?.error || "desktop app required"}`); return; }
       const instance = { name, path: result.path, version, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
