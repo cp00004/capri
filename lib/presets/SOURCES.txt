@@ -30,4 +30,6 @@ Original shaders: shaders/pixelate.frag, shaders/slide.frag, shaders/glitch.frag
 License: MIT. See LICENSE-wallmgr.txt.
 The shader algorithms are adapted to FFmpeg xfade custom expressions in transitions/custom-transitions.cjs. Transition progress is deterministic; shader time is mapped to progress.
 
-No CapCut-owned artwork, LUTs, templates, transitions, or other proprietary assets are included.
+Native cleanup filters and transitions: FFmpeg built-in filters (cas, deband, deflicker, nlmeans, xfade).
+Documentation: https://ffmpeg.org/ffmpeg-filters.html and https://trac.ffmpeg.org/wiki/Xfade
+No external filter binaries or CapCut-owned artwork, LUTs, templates, transitions, or other proprietary assets are included.

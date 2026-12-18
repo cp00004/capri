@@ -2835,6 +2835,37 @@ ipcMain.handle("craft-list-mods", async (_e, dir) => {
     return items;
   } catch { return []; }
 });
+ipcMain.handle("craft-choose-folder", async (_e, defaultPath) => {
+  const result = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"], defaultPath: String(defaultPath || "") });
+  return result.canceled ? "" : (result.filePaths[0] || "");
+});
+ipcMain.handle("craft-create-instance-folder", async (_e, payload) => {
+  try {
+    const parent = String(payload?.parent || "").trim();
+    const base = parent ? path.resolve(parent) : "";
+    const name = path.basename(String(payload?.name || "").trim());
+    if (!base || !name || name === "." || name === "..") return { ok: false, error: "Enter a folder and a valid instance name." };
+    const target = path.join(base, name);
+    if (target !== base && !target.startsWith(base + path.sep)) return { ok: false, error: "Invalid instance path." };
+    ensureDir(path.join(target, "mods")); ensureDir(path.join(target, "resourcepacks")); ensureDir(path.join(target, "shaderpacks"));
+    fs.writeFileSync(path.join(target, "capri-instance.json"), JSON.stringify({ name, version: String(payload.version || ""), loader: String(payload.loader || "vanilla"), createdAt: new Date().toISOString() }, null, 2));
+    return { ok: true, path: target };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+ipcMain.handle("craft-list-folder-files", async (_e, dir) => {
+  try { return fs.readdirSync(path.resolve(String(dir || "")), { withFileTypes: true }).filter((x) => x.isFile() && /\\.(jar|zip|mrpack)$/i.test(x.name)).map((x) => x.name); } catch { return []; }
+});
+ipcMain.handle("craft-copy-folder-file", async (_e, payload) => {
+  try {
+    const sourceDir = path.resolve(String(payload?.sourceDir || ""));
+    const targetDir = path.resolve(String(payload?.targetDir || ""));
+    const name = path.basename(String(payload?.name || ""));
+    if (!/\\.(jar|zip|mrpack)$/i.test(name)) throw new Error("Only mod, pack, and resource archive files can be copied.");
+    const src = path.join(sourceDir, name); const dest = path.join(targetDir, name);
+    if (!src.startsWith(sourceDir + path.sep) || !dest.startsWith(targetDir + path.sep)) throw new Error("Invalid file path.");
+    ensureDir(targetDir); fs.copyFileSync(src, dest); return { ok: true, path: dest };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
 ipcMain.handle("craft-remove-mod", async (_e, payload) => {
   try {
     const name = (payload && payload.name) || "";
@@ -3131,6 +3162,33 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
+ipcMain.handle("mc-install-loader", async (event, payload) => {
+  try {
+    const versionId = String(payload?.version || "").trim();
+    const loader = String(payload?.loader || "fabric").toLowerCase();
+    if (!versionId) return { ok: false, error: "No version selected." };
+    if (loader === "vanilla") return { ok: true, message: "Vanilla needs no loader." };
+    if (loader !== "fabric") return { ok: false, error: "Only Fabric auto-install is supported right now. Install " + loader + " manually." };
+    const vdir = path.join(mcVersionsDir(), versionId);
+    if (!fs.existsSync(path.join(vdir, versionId + ".json"))) return { ok: false, error: "Install Minecraft " + versionId + " first." };
+    // Download Fabric installer
+    const installerUrl = "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.0.1/fabric-installer-1.0.1.jar";
+    const installerPath = path.join(app.getPath("temp"), "fabric-installer.jar");
+    if (!fs.existsSync(installerPath)) {
+      const r = await fetch(installerUrl);
+      if (!r.ok) return { ok: false, error: "Failed to download Fabric installer." };
+      fs.writeFileSync(installerPath, Buffer.from(await r.arrayBuffer()));
+    }
+    const java = findJavaExecutable("", 21) || "java";
+    const gameDir = mcGameDir();
+    ensureDir(gameDir);
+    const { spawnSync } = require("child_process");
+    const res = spawnSync(java, ["-jar", installerPath, "client", "-dir", gameDir, "-mcversion", versionId, "-loader", "0.16.9"], { encoding: "utf8", timeout: 300000 });
+    if (res.status !== 0) return { ok: false, error: (res.stderr || res.stdout || "Fabric install failed").slice(-400) };
+    return { ok: true, message: "Fabric installed for " + versionId };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+
 ipcMain.handle("mc-launch", async (event, cfg) => {
   try {
     const versionId = (cfg && cfg.version) || "";
@@ -3202,8 +3260,8 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
     const ram = (cfg && cfg.ram) || 2048;
     const mainClass = vjson.mainClass || "net.minecraft.client.main.Main";
     const assetIndex = (vjson.assetIndex && vjson.assetIndex.id) || "legacy";
-    const gameDir = mcGameDir();
-    ensureDir(gameDir); ensureDir(mcModsDir());
+    const gameDir = (cfg && cfg.gameDir) ? path.resolve(String(cfg.gameDir)) : mcGameDir();
+    ensureDir(gameDir); ensureDir(path.join(gameDir, "mods"));
     const args = [
       "-Xmx" + ram + "M",
       "-Djava.library.path=" + nativesDir,
@@ -3355,11 +3413,12 @@ ipcMain.handle("craft-mod-install", async (_e, opts) => {
     const version = String((opts && opts.version) || "").trim();
     const loader = String((opts && opts.loader) || "").trim().toLowerCase();
     const customModsDir = String((opts && opts.modsDir) || "").trim();
+    const instanceDir = String((opts && opts.instanceDir) || "").trim();
 
     let targetDir = customModsDir || mcModsDir();
-    if (type === "resourcepack") targetDir = path.join(mcGameDir(), "resourcepacks");
-    else if (type === "shader") targetDir = path.join(mcGameDir(), "shaderpacks");
-    else if (type === "modpack") targetDir = path.join(mcRoot(), "modpacks");
+    if (type === "resourcepack") targetDir = instanceDir ? path.join(instanceDir, "resourcepacks") : path.join(mcGameDir(), "resourcepacks");
+    else if (type === "shader") targetDir = instanceDir ? path.join(instanceDir, "shaderpacks") : path.join(mcGameDir(), "shaderpacks");
+    else if (type === "modpack") targetDir = instanceDir ? path.join(instanceDir, "modpacks") : path.join(mcRoot(), "modpacks");
     ensureDir(targetDir);
 
     let fileUrl = "";

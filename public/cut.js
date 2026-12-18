@@ -11,6 +11,10 @@
   };
   const FONTS = ["Inter", "Chakra Petch", "JetBrains Mono", "Montserrat", "Bebas Neue", "Oswald", "Poppins", "Roboto", "Roboto Mono", "Space Grotesk", "Anton", "Archivo Black", "Cinzel", "DM Sans", "Fira Code", "Lato", "Merriweather", "Nunito", "Open Sans", "Outfit", "Playfair Display", "Raleway", "Rubik", "Source Sans 3", "Syne", "Work Sans", "Arial", "Arial Black", "Algerian", "Bahnschrift", "Baskerville Old Face", "Bodoni MT", "Book Antiqua", "Bookman Old Style", "Brush Script MT", "Calibri", "Cambria", "Candara", "Cascadia Code", "Century Gothic", "Comic Sans MS", "Consolas", "Constantia", "Cooper Black", "Corbel", "Courier New", "Ebrima", "Franklin Gothic", "Gadugi", "Garamond", "Georgia", "Gill Sans", "Impact", "Lucida Console", "Lucida Sans", "Magneto", "Malgun Gothic", "Microsoft YaHei", "Mistral", "Nirmala UI", "Palatino Linotype", "Papyrus", "Perpetua", "Playbill", "Rage Italic", "Rockwell", "Segoe Print", "Segoe UI", "SimSun", "Snap ITC", "Stencil", "Tahoma", "Times New Roman", "Trebuchet MS", "Verdana", "Wide Latin", "Yu Gothic"];
   const EFFECTS = [
+    { id: "adaptive_sharpen", label: "Adaptive Sharpen", category: "blur", swatch: "linear-gradient(135deg,#24303b,#a8b7c2)" },
+    { id: "deband", label: "Banding Cleanup", category: "color", swatch: "linear-gradient(135deg,#24303b,#a8b7c2)" },
+    { id: "deflicker", label: "Flicker Reduction", category: "stylize", swatch: "linear-gradient(135deg,#24303b,#a8b7c2)" },
+    { id: "nlmeans", label: "Fine Denoise", category: "blur", swatch: "linear-gradient(135deg,#24303b,#a8b7c2)" },
     { id: "none", label: "None", category: "color", swatch: "linear-gradient(135deg,#202a34,#9aaab5)" },
     { id: "brightness", label: "Brightness", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
     { id: "contrast", label: "Contrast", category: "color", swatch: "linear-gradient(135deg,#0f766e,#f59e0b)" },
@@ -251,7 +255,7 @@
     { id: "cc_bloomwarp", label: "Bloom Warp", source: "capcut", category: "stylize", swatch: "linear-gradient(135deg,#701a75,#f43f5e)" },
   ];
   const EFFECT_IDS = new Set(EFFECTS.map((item) => item.id));
-  const FILTERS = EFFECTS.filter((item) => item.category === "color" || item.id === "kadro_dream" || item.id === "none");
+  const FILTERS = EFFECTS.filter((item) => item.category === "color" || ["adaptive_sharpen", "deflicker", "kadro_dream", "nlmeans", "none"].includes(item.id));
   const TRANSITION_TONES = {
     basic: "linear-gradient(135deg,#24303b,#a8b7c2)",
     fade: "linear-gradient(135deg,#101010,#f5f5f5)",
@@ -430,6 +434,20 @@
     ["heartbeat", "Heartbeat", "digital"],
     ["flashcolor", "Colour Flash", "fade"],
     ["flashstrobe", "Strobe Flash", "fade"],
+    // Native FFmpeg xfade options not represented by the existing aliases.
+    ["circlecrop", "Circle Crop", "shape"],
+    ["circleclose", "Iris Close", "shape"],
+    ["distance", "Distance Zoom", "zoom"],
+    ["smoothright", "Smooth Wipe Right", "wipe"],
+    ["smoothup", "Smooth Wipe Up", "wipe"],
+    ["smoothdown", "Smooth Wipe Down", "wipe"],
+    ["vertclose", "Vertical Close", "wipe"],
+    ["hrslice", "Horizontal Slice", "slice"],
+    ["vdslice", "Vertical Down Slice", "slice"],
+    ["wipetl", "Corner Wipe Top Left", "diagonal"],
+    ["wipetr", "Corner Wipe Top Right", "diagonal"],
+    ["wipebl", "Corner Wipe Bottom Left", "diagonal"],
+    ["wipebr", "Corner Wipe Bottom Right", "diagonal"],
     // Kadro Transitions (separated into Kadro tab)
     ["kadro_tr_dissolve", "Dissolve", "kadro"],
     ["kadro_tr_fadeBlack", "Fade Black", "kadro"],
@@ -2060,6 +2078,11 @@
     "cc_swirlblur": "blur(1.4px) saturate(1.25) hue-rotate(8deg)",
     "cc_bleachheat": "hue-rotate(150deg) saturate(1.8) contrast(1.25)",
     "cc_bloomwarp": "brightness(1.1) saturate(1.35) blur(0.8px)",
+    // Lightweight CSS proxies keep browser preview responsive; export uses FFmpeg filters.
+    adaptive_sharpen: "contrast(1.12)",
+    deband: "contrast(1.02) saturate(0.99)",
+    deflicker: "brightness(1.01) contrast(1.02)",
+    nlmeans: "blur(0.35px)",
   };
 
   // Live preview rendering: every effect instance is rendered in the
@@ -2149,6 +2172,26 @@
         const pc = clamp(-Number(inst.start) / dur, 0.05, 0.95);
         const seg = p < pc ? p / pc : (p - pc) / (1 - pc);
         const id = String(inst.id || "");
+        if (id === "circlecrop" || id === "circleclose") {
+          const radius = (id === "circleclose" ? 1 - p : p) * 72;
+          return { clipPath: `circle(${radius.toFixed(2)}% at 50% 50%)` };
+        }
+        if (id === "smoothright") return { clipPath: `inset(0 0 0 ${((1 - p) * 100).toFixed(2)}%)` };
+        if (id === "smoothup") return { clipPath: `inset(0 0 ${((1 - p) * 100).toFixed(2)}% 0)` };
+        if (id === "smoothdown") return { clipPath: `inset(${((1 - p) * 100).toFixed(2)}% 0 0 0)` };
+        if (id === "vertclose") {
+          const inset = ((1 - p) * 50).toFixed(2);
+          return { clipPath: `inset(0 ${inset}% 0 ${inset}%)` };
+        }
+        if (/wipetl|wipetr|wipebl|wipebr/.test(id)) {
+          const q = (p * 100).toFixed(2);
+          const r = ((1 - p) * 100).toFixed(2);
+          const polygon = id === "wipetl" ? `0 0, ${q}% 0, 100% 100%, 0 ${q}%`
+            : id === "wipetr" ? `100% 0, ${r}% 0, 0 100%, 100% ${q}%`
+            : id === "wipebl" ? `0 100%, ${q}% 100%, 100% 0, 0 ${r}%`
+            : `100% 100%, ${r}% 100%, 0 0, 100% ${r}%`;
+          return { clipPath: `polygon(${polygon})` };
+        }
         if (/zoom|radial|distance|squeeze|swirl|pinwheel/.test(id)) return { transform: `scale(${(p < pc ? 1 + 0.18 * seg : 1.28 - 0.28 * seg).toFixed(3)})` };
         if (/slide|cover|reveal|swap|directional/.test(id)) return { transform: `translateX(${((p < pc ? -38 * seg : 38 - 38 * seg)).toFixed(2)}%)` };
         if (/wipe|smooth|slice|wind|blinds|pan/.test(id)) return { clipPath: `inset(0 ${((1 - p) * 100).toFixed(2)}% 0 0)` };

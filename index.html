@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.34" />
-<link rel="stylesheet" href="cut.css?v=6.4.34" />
-<link rel="stylesheet" href="live.css?v=6.4.34" />
-<link rel="stylesheet" href="craft.css?v=6.4.34" />
+<link rel="stylesheet" href="styles.css?v=6.4.35" />
+<link rel="stylesheet" href="cut.css?v=6.4.35" />
+<link rel="stylesheet" href="live.css?v=6.4.35" />
+<link rel="stylesheet" href="craft.css?v=6.4.35" />
 <link rel="stylesheet" href="ui-refresh.css?v=1" />
 </head>
 <body data-state="idle">
@@ -1614,15 +1614,33 @@
       <div id="craftPage-instances" class="craft-page">
         <div class="craft-glass">
           <div class="craft-row">
-            <input class="craft-input" id="craftVersionSearch" placeholder="Filter versions (e.g. 1.21.4, 1.20.1, snapshot)..." style="flex:1">
+            <input class="craft-input" id="craftVersionSearch" placeholder="Search Minecraft versions..." style="flex:1">
             <select class="craft-select" id="craftVersionTypeFilter">
               <option value="release">Releases</option>
-              <option value="all">All (Releases + Snapshots)</option>
+              <option value="snapshot">Snapshots</option>
+              <option value="all">Releases + Snapshots</option>
               <option value="installed">Installed Only</option>
+            </select>
+            <select class="craft-select" id="craftVersionLoader">
+              <option value="vanilla">Vanilla</option><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="quilt">Quilt</option>
             </select>
             <button class="craft-btn secondary" id="craftRefreshVersions" type="button">Refresh</button>
             <button class="craft-btn" id="craftInstallBtn" type="button">Install Selected</button>
+            <button class="craft-btn" id="craftNewFolderBtn" type="button">New Folder</button>
           </div>
+          <div class="craft-row" style="margin:8px 0">
+            <input class="craft-input" id="craftNewInstanceName" placeholder="Instance name" style="flex:1">
+            <input class="craft-input" id="craftInstancePath" placeholder="Folder to create instance in" style="flex:2">
+            <button class="craft-btn secondary" id="craftChooseInstancePath" type="button">Choose Folder</button>
+          </div>
+          <label class="craft-row" style="font-size:12px;color:var(--craft-muted);margin-bottom:10px"><input type="checkbox" id="craftImportModsToggle"> Add mods from another folder</label>
+          <div class="craft-row" id="craftImportModsControls" style="display:none;margin-bottom:10px">
+            <input class="craft-input" id="craftImportModsPath" placeholder="Folder to browse for mods" style="flex:2">
+            <button class="craft-btn secondary" id="craftChooseModsPath" type="button">Choose Folder</button>
+            <input class="craft-input" id="craftImportModsSearch" placeholder="Search mods..." style="flex:1">
+            <button class="craft-btn secondary" id="craftSearchLocalMods" type="button">Search</button>
+          </div>
+          <div id="craftImportModsList" class="craft-list" style="display:none"></div>
           <div style="font-size:12px;color:var(--craft-muted);margin-bottom:8px" id="craftVersionCount">0 versions</div>
           <ul class="craft-list" id="craftVersions"></ul>
         </div>
@@ -1637,6 +1655,8 @@
               <button type="button" class="craft-chip" data-source="curseforge">CurseForge</button>
               <button type="button" class="craft-chip" data-source="installed">Installed (<span id="craftInstalledModCount">0</span>)</button>
             </div>
+            <select class="craft-select" id="craftModsInstanceSelect" aria-label="Minecraft folder for mods"><option value="">Default mods folder</option></select>
+            <button class="craft-btn secondary" id="craftChooseModsTarget" type="button">Choose Folder</button>
             <button class="craft-btn secondary" id="craftOpenModsFolderBtn" type="button">Open Mods Folder</button>
           </div>
 
@@ -1822,15 +1842,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.34"></script>
-<script src="stt-cache.js?v=6.4.34"></script>
-<script src="autosave.js?v=6.4.34"></script>
-<script src="zdf.js?v=6.4.34"></script>
-<script src="dev.js?v=6.4.34"></script>
-<script src="cut.js?v=6.4.34"></script>
-<script src="live.js?v=6.4.34"></script>
-<script src="craft.js?v=6.4.34"></script>
-<script src="app.js?v=6.4.34"></script>
+<script src="clip-math.js?v=6.4.35"></script>
+<script src="stt-cache.js?v=6.4.35"></script>
+<script src="autosave.js?v=6.4.35"></script>
+<script src="zdf.js?v=6.4.35"></script>
+<script src="dev.js?v=6.4.35"></script>
+<script src="cut.js?v=6.4.35"></script>
+<script src="live.js?v=6.4.35"></script>
+<script src="craft.js?v=6.4.35"></script>
+<script src="app.js?v=6.4.35"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>

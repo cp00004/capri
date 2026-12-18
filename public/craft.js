@@ -39,6 +39,9 @@
   let versions = []; // [{ id, type }]
   let installedVersions = []; // [{ id, source, loader }]
   let mods = [];
+  let craftInstances = [];
+  try { craftInstances = JSON.parse(localStorage.getItem("capri-craft-instances-v1") || "[]"); } catch {}
+  if (!Array.isArray(craftInstances)) craftInstances = [];
   let accounts = [];
   let hardware = null;
   let selectedVersion = settings.version || "";
@@ -201,6 +204,8 @@
       list = installedVersions.map((x) => ({ id: x.id, type: "release" })).concat(versions.filter((v) => !set.has(v.id) && false));
     } else if (tf === "release") {
       list = versions.filter((v) => v.type === "release");
+    } else if (tf === "snapshot") {
+      list = versions.filter((v) => v.type === "snapshot");
     }
     if (q) list = list.filter((v) => v.id.toLowerCase().includes(q));
     if ($("craftVersionCount")) $("craftVersionCount").textContent = `${list.length} versions (${installedVersions.length} installed)`;
@@ -277,6 +282,30 @@
         $("craftLaunchPickerBtn")?.setAttribute("aria-expanded", "false");
       };
       listEl.appendChild(row);
+    });
+  }
+
+  function renderCraftInstances() {
+    const select = $("craftModsInstanceSelect");
+    if (!select) return;
+    const current = settings.modsDir || "";
+    select.innerHTML = '<option value="">Default mods folder</option>' + craftInstances.map((item) => `<option value="${esc(item.path)}">${esc(item.name)} — ${esc(item.version)} ${esc(item.loader)}</option>`).join("");
+    select.value = craftInstances.some((item) => item.path === settings.instanceDir) ? settings.instanceDir : "";
+  }
+
+  async function browseLocalMods() {
+    const n = native(); const source = $("craftImportModsPath")?.value?.trim() || "";
+    const files = await n?.craftListFolderFiles?.(source) || [];
+    const list = $("craftImportModsList"); if (!list) return;
+    list.style.display = "block";
+    const q = ($("craftImportModsSearch")?.value || "").trim().toLowerCase();
+    const filtered = files.filter((f) => f.toLowerCase().includes(q));
+    list.innerHTML = filtered.length ? "" : '<li style="padding:12px">No matching files found.</li>';
+    filtered.forEach((file) => {
+      const row = document.createElement("li"); row.innerHTML = `<span>${esc(file)}</span>`;
+      const add = document.createElement("button"); add.type = "button"; add.className = "craft-btn"; add.textContent = "+"; add.setAttribute("aria-label", `Add ${file}`);
+      add.onclick = async () => { const target = settings.modsDir || $("craftModsDir")?.value || ""; const result = await n?.craftCopyFolderFile?.({ sourceDir: source, targetDir: target, name: file }); if (result?.ok) { add.textContent = "Added"; await refreshMods(); } else log(`Could not add ${file}: ${result?.error || "choose a target mods folder"}`); };
+      row.appendChild(add); list.appendChild(row);
     });
   }
 
@@ -413,7 +442,7 @@
         const r = await native().craftModInstall({
           id: h.id, source: h.source, type: h.project_type || type,
           version: modVersionFilter !== "all" ? modVersionFilter : selectedVersion,
-          loader, modsDir: settings.modsDir,
+          loader, modsDir: settings.modsDir, instanceDir: settings.instanceDir || "",
         });
         if (r && r.ok) {
           btn.textContent = "Installed";
@@ -643,6 +672,7 @@
       log(`Launching ${v} as ${acc ? acc.name : "Player"}...`);
       const r = await n.mcLaunch({
         version: v,
+        gameDir: settings.instanceDir || "",
         javaPath: settings.javaPath,
         ram: settings.ram,
         username: acc?.name || "Player",
@@ -784,6 +814,7 @@
     if ($("craftRamRange")) $("craftRamRange").value = settings.ram;
     if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
     renderModVersionChips();
+    renderCraftInstances();
     refreshVersions();
     refreshMods();
     refreshAccounts();
@@ -839,6 +870,31 @@
     $("craftVersionTypeFilter")?.addEventListener("change", renderVersionsList);
     $("craftRefreshVersions")?.addEventListener("click", refreshVersions);
     $("craftInstallBtn")?.addEventListener("click", () => installVersion());
+    const chooseFolder = async (inputId) => { const input = $(inputId); const folder = await native()?.craftChooseFolder?.(input?.value || ""); if (folder && input) input.value = folder; };
+    $("craftChooseInstancePath")?.addEventListener("click", () => chooseFolder("craftInstancePath"));
+    $("craftChooseModsPath")?.addEventListener("click", () => chooseFolder("craftImportModsPath"));
+    $("craftImportModsToggle")?.addEventListener("change", (e) => { $("craftImportModsControls").style.display = e.target.checked ? "flex" : "none"; $("craftImportModsList").style.display = e.target.checked ? "block" : "none"; });
+    $("craftSearchLocalMods")?.addEventListener("click", browseLocalMods);
+    $("craftImportModsSearch")?.addEventListener("keydown", (e) => { if (e.key === "Enter") browseLocalMods(); });
+    $("craftNewFolderBtn")?.addEventListener("click", async () => {
+      const name = $("craftNewInstanceName")?.value?.trim(); const parent = $("craftInstancePath")?.value?.trim();
+      if (!name || !parent) { log("Enter an instance name and choose its parent folder first."); return; }
+      const loader = $("craftVersionLoader")?.value || "vanilla";
+      const result = await native()?.craftCreateInstanceFolder?.({ name, parent, version: selectedVersion, loader });
+      if (!result?.ok) { log(`Could not create instance: ${result?.error || "desktop app required"}`); return; }
+      const instance = { name, path: result.path, version: selectedVersion, loader };
+      craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
+      try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
+      settings.instanceDir = result.path; settings.modsDir = result.path + "\\mods"; saveSettings(); renderCraftInstances(); refreshMods();
+      log(`Created ${loader} instance folder for Minecraft ${selectedVersion}: ${result.path}`);
+      if (loader !== "vanilla") {
+        log(`Installing ${loader} loader for ${selectedVersion}...`);
+        try { const r = await native()?.mcInstallLoader?.({ version: selectedVersion, loader }); log(r && r.ok ? (r.message || "Loader installed.") : "Loader install failed: " + (r && r.error || "unknown")); } catch (e) { log("Loader error: " + (e.message||e)); }
+      }
+      if ($("craftImportModsToggle")?.checked) await browseLocalMods();
+    });
+    $("craftModsInstanceSelect")?.addEventListener("change", (e) => { settings.instanceDir = e.target.value || ""; settings.modsDir = settings.instanceDir ? settings.instanceDir + "\\mods" : ""; saveSettings(); refreshMods(); });
+    $("craftChooseModsTarget")?.addEventListener("click", async () => { const folder = await native()?.craftChooseFolder?.(settings.modsDir); if (folder) { settings.modsDir = folder; settings.instanceDir = ""; saveSettings(); renderCraftInstances(); refreshMods(); } });
 
     // Mods & Packs page
     document.querySelectorAll("#craftModSourceTabs .craft-chip").forEach((c) => {

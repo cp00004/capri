@@ -218,6 +218,13 @@ if (backend) {
   compare("effect", effects, backend.EFFECT_CHAINS);
   compare("transition", transitions, backend.TRANSITIONS);
   compare("audio effect", audioEffects, backend.AUDIO_EFFECT_CHAINS);
+  const newFilters = ["adaptive_sharpen", "deband", "deflicker", "nlmeans"];
+  ok("new filters have export chains, live-preview proxies, and filter-pane entries", newFilters.every((id) =>
+    Array.isArray(backend.EFFECT_CHAINS[id]) && js.includes(`${id}:`) &&
+    (id === "deband" || js.includes(`"${id}"`))));
+  const newTransitions = ["circlecrop", "circleclose", "distance", "smoothright", "smoothup", "smoothdown", "vertclose", "hrslice", "vdslice", "wipetl", "wipetr", "wipebl", "wipebr"];
+  ok("new native xfade transitions are exposed to editor and renderer", newTransitions.every((id) =>
+    backend.TRANSITIONS[id] === id && js.includes(`["${id}",`) && read(path.join(appRoot, "server.js")).includes(`"${id}"`)));
   const server = read(path.join(appRoot, "server.js"));
   const allowlist = (name) => {
     const body = server.match(new RegExp(`const ${name} = new Set\\(\\[([^\\]]+)\\]\\)`))?.[1] || "";

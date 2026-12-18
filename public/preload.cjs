@@ -60,11 +60,30 @@ contextBridge.exposeInMainWorld("capriNative", {
     if (typeof cb === "function") ipcRenderer.on("capri-eye-set", (_event, on) => cb(Boolean(on)));
   },
   craftListVersions: () => ipcRenderer.invoke("craft-list-versions"),
+  craftInstalledVersions: () => ipcRenderer.invoke("craft-installed-versions"),
   craftListMods: (dir) => ipcRenderer.invoke("craft-list-mods", String(dir || "")),
+  craftChooseFolder: (dir) => ipcRenderer.invoke("craft-choose-folder", String(dir || "")),
+  craftCreateInstanceFolder: (data) => ipcRenderer.invoke("craft-create-instance-folder", data || {}),
+  craftListFolderFiles: (dir) => ipcRenderer.invoke("craft-list-folder-files", String(dir || "")),
+  craftCopyFolderFile: (data) => ipcRenderer.invoke("craft-copy-folder-file", data || {}),
   craftRemoveMod: (name, dir) => ipcRenderer.invoke("craft-remove-mod", { name: String(name||""), dir: String(dir||"") }),
+  craftPaths: () => ipcRenderer.invoke("craft-paths"),
+  craftOpenFolder: (sub) => ipcRenderer.invoke("craft-open-folder", String(sub || "")),
+  craftListSaves: () => ipcRenderer.invoke("craft-list-saves"),
+  craftModSearch: (opts) => ipcRenderer.invoke("craft-mod-search", opts || {}),
+  craftModInstall: (opts) => ipcRenderer.invoke("craft-mod-install", opts || {}),
+  craftNews: () => ipcRenderer.invoke("craft-news"),
+  craftPingServer: (addr) => ipcRenderer.invoke("craft-ping-server", String(addr || "")),
   craftLaunch: (cfg) => ipcRenderer.invoke("craft-launch", cfg || {}),
   mcManifest: () => ipcRenderer.invoke("mc-manifest"),
   mcInstallVersion: (id) => ipcRenderer.invoke("mc-install-version", String(id||"")),
+  mcInstallLoader: (cfg) => ipcRenderer.invoke("mc-install-loader", cfg || {}),
+  onCraftInstallProgress: (cb) => {
+    if (typeof cb === "function") ipcRenderer.on("craft-install-progress", (_e, d) => cb(d || {}));
+  },
+  onCraftGameLog: (cb) => {
+    if (typeof cb === "function") ipcRenderer.on("craft-game-log", (_e, line) => cb(String(line || "")));
+  },
   mcLaunch: (cfg) => ipcRenderer.invoke("mc-launch", cfg || {}),
   mcHardware: () => ipcRenderer.invoke("mc-hardware"),
   mcMsDeviceCode: () => ipcRenderer.invoke("mc-ms-device-code"),
