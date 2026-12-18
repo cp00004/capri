@@ -3083,17 +3083,40 @@ async function downloadInBatches(items, concurrency, worker, onTick) {
   }
 }
 
+let activeInstallAbort = null;
+let activeLaunchProc = null;
+let launchCancelRequested = false;
+
+ipcMain.handle("mc-cancel-launch", async () => {
+  launchCancelRequested = true;
+  if (activeInstallAbort) {
+    try { activeInstallAbort.abort(); } catch {}
+    activeInstallAbort = null;
+  }
+  if (activeLaunchProc) {
+    try { activeLaunchProc.kill("SIGTERM"); } catch {}
+    activeLaunchProc = null;
+  }
+  return { ok: true };
+});
+
 ipcMain.handle("mc-install-version", async (event, versionId) => {
   const sendProg = (pct, stage) => {
     try { event.sender.send("craft-install-progress", { version: versionId, pct, stage }); } catch {}
   };
+  launchCancelRequested = false;
+  if (activeInstallAbort) { try { activeInstallAbort.abort(); } catch {} }
+  const ac = new AbortController();
+  activeInstallAbort = ac;
+  const checkCancel = () => { if (ac.signal.aborted || launchCancelRequested) throw new Error("CANCELLED"); };
   try {
     ensureDir(mcRoot()); ensureDir(mcVersionsDir()); ensureDir(mcLibsDir()); ensureDir(mcAssetsDir()); ensureDir(mcGameDir()); ensureDir(mcModsDir());
     sendProg(4, "Fetching Mojang manifest...");
-    const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
+    const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json", { signal: ac.signal });
     const v = (m.versions || []).find((x) => x.id === versionId);
     if (!v) return { ok: false, error: "Version not found" };
-    const vjson = await fetchJson(v.url);
+    const vjson = await fetchJson(v.url, { signal: ac.signal });
+    checkCancel();
     const vdir = path.join(mcVersionsDir(), versionId);
     const nativesDir = path.join(vdir, "natives");
     ensureDir(vdir); ensureDir(nativesDir);
@@ -3102,7 +3125,7 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
     if (vjson.downloads && vjson.downloads.client) {
       const cpath = path.join(vdir, versionId + ".jar");
       if (!fs.existsSync(cpath)) {
-        const r = await fetch(vjson.downloads.client.url);
+        const r = await fetch(vjson.downloads.client.url, { signal: ac.signal });
         fs.writeFileSync(cpath, Buffer.from(await r.arrayBuffer()));
       }
     }
@@ -3119,10 +3142,11 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
       }
     }
     await downloadInBatches(libsToFetch, 8, async ({ art, isNative }) => {
+      checkCancel();
       const lpath = path.join(mcLibsDir(), art.path);
       if (!fs.existsSync(lpath)) {
         ensureDir(path.dirname(lpath));
-        const r = await fetch(art.url);
+        const r = await fetch(art.url, { signal: ac.signal });
         if (r.ok) fs.writeFileSync(lpath, Buffer.from(await r.arrayBuffer()));
       }
       if (isNative && fs.existsSync(lpath)) extractJarNatives(lpath, nativesDir);
@@ -3130,25 +3154,27 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
       if (done % 5 === 0 || done === total) sendProg(15 + Math.round((done / Math.max(1, total)) * 35), `Downloading libraries (${done}/${total})...`);
     });
 
+    checkCancel();
     if (vjson.assetIndex) {
       sendProg(52, "Downloading asset index...");
       const aidx = vjson.assetIndex;
       const afile = path.join(mcAssetsDir(), "indexes", aidx.id + ".json");
       ensureDir(path.dirname(afile));
       if (!fs.existsSync(afile)) {
-        const r = await fetch(aidx.url);
+        const r = await fetch(aidx.url, { signal: ac.signal });
         fs.writeFileSync(afile, Buffer.from(await r.arrayBuffer()));
       }
       try {
         const idx = JSON.parse(fs.readFileSync(afile, "utf8"));
         const keys = Object.keys(idx.objects || {});
         await downloadInBatches(keys, 16, async (k) => {
+          checkCancel();
           const hash = idx.objects[k].hash;
           const sub = hash.slice(0, 2);
           const opath = path.join(mcAssetsDir(), "objects", sub, hash);
           if (!fs.existsSync(opath)) {
             ensureDir(path.dirname(opath));
-            const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash);
+            const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash, { signal: ac.signal });
             if (r.ok) fs.writeFileSync(opath, Buffer.from(await r.arrayBuffer()));
           }
         }, (done, total) => {
@@ -3156,9 +3182,17 @@ ipcMain.handle("mc-install-version", async (event, versionId) => {
         });
       } catch {}
     }
+    checkCancel();
     sendProg(100, "Installed " + versionId);
     return { ok: true };
-  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  } catch (e) {
+    if (ac.signal.aborted || String(e.message) === "CANCELLED") {
+      return { ok: false, canceled: true, error: "Cancelled by user." };
+    }
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    if (activeInstallAbort === ac) activeInstallAbort = null;
+  }
 });
 
 ipcMain.handle("mc-install-loader", async (event, payload) => {
@@ -3190,11 +3224,24 @@ ipcMain.handle("mc-install-loader", async (event, payload) => {
 
 ipcMain.handle("mc-launch", async (event, cfg) => {
   try {
-    const versionId = (cfg && cfg.version) || "";
+    launchCancelRequested = false;
+    const customGameDir = cfg && cfg.gameDir ? path.resolve(String(cfg.gameDir)) : "";
+    let versionId = (cfg && cfg.version) || "";
+    if (!versionId && customGameDir && fs.existsSync(path.join(customGameDir, "capri-instance.json"))) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(customGameDir, "capri-instance.json"), "utf8"));
+        if (meta && meta.version) versionId = String(meta.version);
+      } catch {}
+    }
     if (!versionId) return { ok: false, error: "No version selected." };
+
     let vdir = path.join(mcVersionsDir(), versionId);
     let libsBase = mcLibsDir();
-    if (!fs.existsSync(path.join(vdir, versionId + ".json"))) {
+    if (customGameDir && fs.existsSync(path.join(customGameDir, versionId + ".json"))) {
+      vdir = customGameDir;
+    } else if (customGameDir && fs.existsSync(path.join(customGameDir, "versions", versionId, versionId + ".json"))) {
+      vdir = path.join(customGameDir, "versions", versionId);
+    } else if (!fs.existsSync(path.join(vdir, versionId + ".json"))) {
       vdir = path.join(craftVersionsDir(), versionId);
       libsBase = path.join(app.getPath("home"), ".minecraft", "libraries");
     }
@@ -3261,6 +3308,7 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
     const assetIndex = (vjson.assetIndex && vjson.assetIndex.id) || "legacy";
     const gameDir = (cfg && cfg.gameDir) ? path.resolve(String(cfg.gameDir)) : mcGameDir();
     ensureDir(gameDir); ensureDir(path.join(gameDir, "mods"));
+    if (launchCancelRequested) return { ok: false, canceled: true, error: "Cancelled by user." };
     const args = [
       "-Xmx" + ram + "M",
       "-Djava.library.path=" + nativesDir,
@@ -3283,6 +3331,7 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
 
     const { spawn } = require("child_process");
     const proc = spawn(java, args, { detached: true, stdio: ["ignore", "pipe", "pipe"], cwd: gameDir });
+    activeLaunchProc = proc;
     let stderrTail = "";
     proc.stdout?.on("data", (d) => sendLog(d.toString("utf8").trim()));
     proc.stderr?.on("data", (d) => {
@@ -3296,6 +3345,11 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        if (activeLaunchProc === proc) activeLaunchProc = null;
+        if (launchCancelRequested) {
+          try { proc.kill("SIGTERM"); } catch {}
+          return resolve({ ok: false, canceled: true, error: "Cancelled by user." });
+        }
         proc.unref();
         resolve({ ok: true, pid: proc.pid, java });
       }, 1800);
@@ -3304,12 +3358,15 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (activeLaunchProc === proc) activeLaunchProc = null;
         resolve({ ok: false, error: "Failed to start Java (" + java + "): " + (err.message || err) });
       });
       proc.on("exit", (code) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (activeLaunchProc === proc) activeLaunchProc = null;
+        if (launchCancelRequested) return resolve({ ok: false, canceled: true, error: "Cancelled by user." });
         resolve({ ok: false, error: "Minecraft exited immediately (code " + code + "). " + (stderrTail || "Check Java version / Launcher Log.") });
       });
     });

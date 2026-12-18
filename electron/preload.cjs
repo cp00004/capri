@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld("capriNative", {
     if (typeof cb === "function") ipcRenderer.on("craft-game-log", (_e, line) => cb(String(line || "")));
   },
   mcLaunch: (cfg) => ipcRenderer.invoke("mc-launch", cfg || {}),
+  mcCancelLaunch: () => ipcRenderer.invoke("mc-cancel-launch"),
   mcHardware: () => ipcRenderer.invoke("mc-hardware"),
   mcMsDeviceCode: () => ipcRenderer.invoke("mc-ms-device-code"),
   mcMsPoll: (dc) => ipcRenderer.invoke("mc-ms-poll", String(dc||"")),

@@ -51,6 +51,7 @@
   let modVersionFilter = "all";
   let pendingOfflineSkin = "";
   let isBusy = false;
+  let launchCancelled = false;
 
   const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n || 0);
@@ -104,19 +105,21 @@
   }
 
   function updateSummaryUI() {
+    const folderInst = settings.instanceDir ? craftInstances.find((x) => x.path === settings.instanceDir) : null;
     const inst = installedVersions.find((x) => x.id === selectedVersion);
-    const loader = inst ? inst.loader : "Vanilla";
+    const loader = folderInst ? (folderInst.loader || "Vanilla") : (inst ? inst.loader : "Vanilla");
     const installed = selectedVersion ? isVersionInstalled(selectedVersion) : false;
+    const displayName = folderInst ? `${folderInst.name} (${selectedVersion || folderInst.version} • ${loader})` : (selectedVersion ? `Minecraft ${selectedVersion} (${loader})` : "Select Version / Modpack");
 
-    if ($("craftSelVersion")) $("craftSelVersion").textContent = selectedVersion ? `${selectedVersion}${installed ? " • Installed" : " • Not Installed"}` : "No version selected";
-    if ($("craftLaunchPickerText")) $("craftLaunchPickerText").textContent = selectedVersion ? `Minecraft ${selectedVersion} (${loader})` : "Select Version / Modpack";
+    if ($("craftSelVersion")) $("craftSelVersion").textContent = folderInst ? `${folderInst.name} • ${selectedVersion || folderInst.version}` : (selectedVersion ? `${selectedVersion}${installed ? " • Installed" : " • Not Installed"}` : "No version selected");
+    if ($("craftLaunchPickerText")) $("craftLaunchPickerText").textContent = displayName;
     if ($("craftBannerVersion")) $("craftBannerVersion").textContent = selectedVersion ? `MINECRAFT ${selectedVersion.toUpperCase()}` : "NO VERSION SELECTED";
     if ($("craftBannerLoader")) $("craftBannerLoader").textContent = `${loader.toUpperCase()} • ${mods.length} MOD${mods.length === 1 ? "" : "S"}`;
-    if ($("craftBannerTitle")) $("craftBannerTitle").textContent = selectedVersion ? `Minecraft ${selectedVersion}` : "Capri Craft Launcher";
-    if ($("craftBannerSub")) $("craftBannerSub").textContent = installed ? `${loader} instance ready • ${mods.length} mods loaded` : (selectedVersion ? "Click Play to download and launch this version" : "Choose a version, mod, or modpack from the dropdown");
+    if ($("craftBannerTitle")) $("craftBannerTitle").textContent = folderInst ? folderInst.name : (selectedVersion ? `Minecraft ${selectedVersion}` : "Capri Craft Launcher");
+    if ($("craftBannerSub")) $("craftBannerSub").textContent = folderInst ? `Folder instance (${folderInst.version} ${loader}) • ${mods.length} mods` : (installed ? `${loader} instance ready • ${mods.length} mods loaded` : (selectedVersion ? "Click Play to download and launch this version" : "Choose a version, mod, or modpack from the dropdown"));
     if ($("craftPlayLabel")) $("craftPlayLabel").textContent = installed || !selectedVersion ? "PLAY" : "INSTALL & PLAY";
 
-    if ($("craftInstanceName")) $("craftInstanceName").textContent = selectedVersion ? `${selectedVersion} (${loader})` : "None";
+    if ($("craftInstanceName")) $("craftInstanceName").textContent = folderInst ? `${folderInst.name} (${loader})` : (selectedVersion ? `${selectedVersion} (${loader})` : "None");
     if ($("craftRamVal")) $("craftRamVal").textContent = hardware ? `${settings.ram} MB / ${hardware.ram} GB` : `${settings.ram} MB`;
     if ($("craftJavaVal")) $("craftJavaVal").textContent = settings.javaPath || "java";
     if ($("craftModsCountVal")) $("craftModsCountVal").textContent = String(mods.length);
@@ -268,14 +271,15 @@
 
     items.slice(0, 100).forEach((item) => {
       const row = document.createElement("div");
-      row.className = "craft-dropdown-item" + ((item.kind === "version" || item.kind === "installed") && item.id === selectedVersion ? " sel" : "");
-      row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.label)}</span><span class="tag ${item.tag === "Installed" ? "inst" : ""}">${esc(item.tag)}</span>`;
+      const isSelected = (item.kind === "instance" && item.id === settings.instanceDir) || ((item.kind === "version" || item.kind === "installed") && !settings.instanceDir && item.id === selectedVersion);
+      row.className = "craft-dropdown-item" + (isSelected ? " sel" : "");
+      row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.label)}</span><span class="tag ${item.tag === "Installed" || item.tag === "Instance" ? "inst" : ""}">${esc(item.tag)}</span>`;
       row.onclick = () => {
         if (item.kind === "instance") {
           const inst = craftInstances.find((x) => x.path === item.id);
-          if (inst) { selectedVersion = inst.version; settings.version = inst.version; }
+          if (inst && inst.version) { selectedVersion = inst.version; settings.version = inst.version; }
           settings.instanceDir = item.id;
-          settings.modsDir = item.id + "\mods";
+          settings.modsDir = item.id.replace(/[\\/]+$/, "") + "\\mods";
           saveSettings();
           renderCraftInstances();
           refreshMods();
@@ -284,7 +288,11 @@
         } else if (item.kind === "version" || item.kind === "installed") {
           selectedVersion = item.id;
           settings.version = item.id;
+          settings.instanceDir = "";
+          settings.modsDir = "";
           saveSettings();
+          renderCraftInstances();
+          refreshMods();
           updateSummaryUI();
           renderVersionsList();
           renderPickerDropdown();
@@ -664,6 +672,21 @@
     return false;
   }
 
+  async function cancelLaunch() {
+    if (!isBusy) return;
+    launchCancelled = true;
+    if ($("craftCancelBtn")) $("craftCancelBtn").disabled = true;
+    if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Cancelling...";
+    try { await native()?.mcCancelLaunch?.(); } catch {}
+    $("craftProgressWrap")?.classList.add("hidden");
+    $("craftCancelBtn")?.classList.add("hidden");
+    if ($("craftCancelBtn")) $("craftCancelBtn").disabled = false;
+    if ($("craftPlayBtn")) $("craftPlayBtn").disabled = false;
+    if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Cancelled";
+    isBusy = false;
+    log("Launch cancelled.");
+  }
+
   async function launch(serverAddr) {
     if (isBusy) return;
     const v = selectedVersion || settings.version;
@@ -674,12 +697,15 @@
       return;
     }
     isBusy = true;
+    launchCancelled = false;
     if ($("craftPlayBtn")) $("craftPlayBtn").disabled = true;
+    $("craftCancelBtn")?.classList.remove("hidden");
     try {
       if (!isVersionInstalled(v)) {
         const ok = await installVersion(v);
-        if (!ok) return;
+        if (!ok || launchCancelled) return;
       }
+      if (launchCancelled) return;
       const acc = getActiveAccount();
       if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Launching ${v}...`;
       log(`Launching ${v} as ${acc ? acc.name : "Player"}...`);
@@ -694,6 +720,10 @@
         userType: acc?.type === "microsoft" ? "msa" : "legacy",
         server: serverAddr || "",
       });
+      if (launchCancelled || (r && r.canceled)) {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Cancelled";
+        return;
+      }
       if (r && r.ok) {
         if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Running ${v}`;
         log(`Launched ${v}.`);
@@ -704,6 +734,7 @@
     } finally {
       isBusy = false;
       if ($("craftPlayBtn")) $("craftPlayBtn").disabled = false;
+      $("craftCancelBtn")?.classList.add("hidden");
     }
   }
 
@@ -845,6 +876,7 @@
     document.querySelectorAll(".craft-navbtn").forEach((b) => b.addEventListener("click", () => showPage(b.dataset.page)));
     $("craftCloseBtn")?.addEventListener("click", close);
     $("craftPlayBtn")?.addEventListener("click", () => launch());
+    $("craftCancelBtn")?.addEventListener("click", cancelLaunch);
     $("craftInstanceSettingsBtn")?.addEventListener("click", () => showPage("settings"));
     $("craftManageServersBtn")?.addEventListener("click", () => showPage("servers"));
     $("craftOpenFolderBtn")?.addEventListener("click", () => native()?.craftOpenFolder?.("game"));
@@ -922,7 +954,7 @@
       const instance = { name, path: result.path, version, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
       try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
-      settings.instanceDir = result.path; settings.modsDir = result.path + "\mods"; saveSettings(); renderCraftInstances(); refreshMods();
+      settings.instanceDir = result.path; settings.modsDir = result.path.replace(/[\\/]+$/, "") + "\\mods"; saveSettings(); renderCraftInstances(); refreshMods(); updateSummaryUI(); renderPickerDropdown();
       log(`Created ${loader} instance folder for Minecraft ${version}: ${result.path}`);
       if (loader !== "vanilla") {
         log(`Installing ${loader} loader for ${version}...`);
@@ -1046,7 +1078,7 @@
 function addModToFolder(modId, modName) {
   const inst = $("craftModsInstanceSelect")?.value || "";
   if (!inst) { log("Select a Minecraft instance folder first."); return; }
-  const modsDir = inst + "\mods";
+  const modsDir = inst.replace(/[\\/]+$/, "") + "\\mods";
   const already = document.querySelectorAll(`[data-modid="${modId}"]`).length;
   if (already) { log(modName + " is already in your mods folder."); return; }
   const div = document.createElement("div");
