@@ -847,3 +847,18 @@
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Responsive: small screens */
+@media (max-width: 1024px) {
+  .craft-sidebar { width: 180px; padding: 12px 8px 10px; }
+  .craft-navbtn span:last-child { font-size: 11px; }
+  .craft-topbar { padding: 8px 12px; }
+  .craft-content { padding: 10px; }
+}
+@media (max-width: 768px) {
+  .craft-sidebar { width: 60px; padding: 8px 4px; }
+  .craft-sidebar .craft-brand .name, .craft-sidebar .craft-navbtn span:last-child, .craft-account-card { display: none; }
+  .craft-navbtn { justify-content: center; padding: 10px 4px; }
+  .craft-main { min-width: 0; }
+  .craft-home-grid { grid-template-columns: 1fr; }
+}
