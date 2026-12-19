@@ -19,27 +19,48 @@ import java.util.List;
 
 // Downloads the APK in a foreground service so the transfer keeps running when
 // the user leaves Capri or turns the screen off, and so two taps can never
-// download the same file at once.
+// download the same file at once. Used for Capri's own updates and for the
+// PojavLauncher Java Edition engine.
 public class UpdateDownloadService extends Service {
 	static final String EXTRA_APK = "apk";
 	static final String EXTRA_VERSION = "version";
 	static final String EXTRA_SHA = "sha";
 	static final String EXTRA_SIZE = "size";
+	static final String EXTRA_TARGET = "target";
+	static final String EXTRA_LABEL = "label";
+
+	static final String TARGET_CAPRI = "capri";
+	static final String TARGET_POJAV = "pojav";
 
 	private static final Object LOCK = new Object();
 	private static volatile boolean running = false;
-	private static volatile String currentVersion = "";
+	private static volatile String currentTarget = "";
+	private static volatile String currentLabel = "";
 	private static volatile long lastDone = 0;
 	private static volatile long lastTotal = 0;
 	private static volatile boolean lastKnown = false;
 
 	static void start(Context context, String apk, String version, String sha, long size) {
 		Intent intent = new Intent(context, UpdateDownloadService.class)
+				.putExtra(EXTRA_TARGET, TARGET_CAPRI)
+				.putExtra(EXTRA_LABEL, ("Capri " + (version == null ? "" : version)).trim())
 				.putExtra(EXTRA_APK, apk)
 				.putExtra(EXTRA_VERSION, version == null ? "" : version)
 				.putExtra(EXTRA_SHA, sha == null ? "" : sha)
 				.putExtra(EXTRA_SIZE, size);
 		ContextCompat.startForegroundService(context, intent);
+	}
+
+	static boolean startPojav(Context context) {
+		synchronized (LOCK) {
+			if (running && !TARGET_POJAV.equals(currentTarget)) return false;
+		}
+		Intent intent = new Intent(context, UpdateDownloadService.class)
+				.putExtra(EXTRA_TARGET, TARGET_POJAV)
+				.putExtra(EXTRA_LABEL, "PojavLauncher")
+				.putExtra(EXTRA_APK, PojavManager.APK_URL);
+		ContextCompat.startForegroundService(context, intent);
+		return true;
 	}
 
 	static boolean isRunning() {
@@ -57,10 +78,14 @@ public class UpdateDownloadService extends Service {
 			stopSelf(startId);
 			return START_NOT_STICKY;
 		}
+		final String target = intent.getStringExtra(EXTRA_TARGET) == null ? TARGET_CAPRI : intent.getStringExtra(EXTRA_TARGET);
 		final String apk = intent.getStringExtra(EXTRA_APK);
 		final String version = intent.getStringExtra(EXTRA_VERSION) == null ? "" : intent.getStringExtra(EXTRA_VERSION);
 		final String sha = intent.getStringExtra(EXTRA_SHA) == null ? "" : intent.getStringExtra(EXTRA_SHA);
 		final long size = intent.getLongExtra(EXTRA_SIZE, 0);
+		final String label = intent.getStringExtra(EXTRA_LABEL) == null
+				? (TARGET_POJAV.equals(target) ? "PojavLauncher" : ("Capri " + version).trim())
+				: intent.getStringExtra(EXTRA_LABEL);
 		if (apk == null || !apk.startsWith("https://")) {
 			stopSelf(startId);
 			return START_NOT_STICKY;
@@ -70,17 +95,18 @@ public class UpdateDownloadService extends Service {
 			if (running) {
 				// A second tap while the first download is running just keeps the
 				// foreground notification alive; it never starts a second transfer.
-				ensureForeground(progressNotification(currentVersion, lastDone, lastTotal, lastKnown));
+				ensureForeground(progressNotification(currentLabel, lastDone, lastTotal, lastKnown));
 				return START_NOT_STICKY;
 			}
 			running = true;
-			currentVersion = version;
+			currentTarget = target;
+			currentLabel = label;
 			lastDone = 0;
 			lastTotal = size > 0 ? size : 0;
 			lastKnown = size > 0;
 		}
 		UpdateChecker.ensureChannel(this);
-		if (!ensureForeground(progressNotification(version, 0, lastTotal, lastKnown))) {
+		if (!ensureForeground(progressNotification(label, 0, lastTotal, lastKnown))) {
 			running = false;
 			stopSelf(startId);
 			return START_NOT_STICKY;
@@ -89,12 +115,17 @@ public class UpdateDownloadService extends Service {
 		Thread worker = new Thread(() -> {
 			boolean ok = false;
 			try {
-				ok = UpdateChecker.downloadAndInstall(getApplicationContext(), apk, sha, size,
-						(done, total, known) -> postProgress(version, done, total, known));
+				if (TARGET_POJAV.equals(target)) {
+					ok = PojavManager.download(getApplicationContext(),
+							(done, total, known) -> postProgress(label, done, total, known));
+				} else {
+					ok = UpdateChecker.downloadAndInstall(getApplicationContext(), apk, sha, size,
+							(done, total, known) -> postProgress(label, done, total, known));
+				}
 			} catch (Exception err) {
 				ok = false;
 			} finally {
-				deliver(apk, version, sha, size, ok);
+				deliver(target, apk, version, sha, size, ok);
 			}
 		}, "capri-update-download");
 		worker.start();
@@ -114,7 +145,7 @@ public class UpdateDownloadService extends Service {
 		}
 	}
 
-	private Notification progressNotification(String version, long done, long total, boolean known) {
+	private Notification progressNotification(String label, long done, long total, boolean known) {
 		int pct = known && total > 0 ? (int) Math.min(100, done * 100 / total) : 0;
 		String text = known && total > 0
 				? pct + "%  ·  " + mb(done) + " / " + mb(total)
@@ -125,7 +156,7 @@ public class UpdateDownloadService extends Service {
 				PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 		NotificationCompat.Builder b = new NotificationCompat.Builder(this, UpdateChecker.CHANNEL)
 				.setSmallIcon(R.mipmap.ic_launcher)
-				.setContentTitle(("Downloading Capri " + version).trim())
+				.setContentTitle(("Downloading " + label).trim())
 				.setContentText(text)
 				.setContentIntent(tap)
 				.setOnlyAlertOnce(true)
@@ -141,13 +172,13 @@ public class UpdateDownloadService extends Service {
 		return String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0);
 	}
 
-	private void postProgress(String version, long done, long total, boolean known) {
+	private void postProgress(String label, long done, long total, boolean known) {
 		lastDone = done;
 		lastTotal = total;
 		lastKnown = known;
 		try {
 			NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-			if (nm != null) nm.notify(UpdateChecker.NOTIFICATION_ID, progressNotification(version, done, total, known));
+			if (nm != null) nm.notify(UpdateChecker.NOTIFICATION_ID, progressNotification(label, done, total, known));
 		} catch (Exception err) {
 			/* notifications blocked */
 		}
@@ -170,21 +201,25 @@ public class UpdateDownloadService extends Service {
 		return false;
 	}
 
-	private void deliver(String apk, String version, String sha, long size, boolean ok) {
+	private void deliver(String target, String apk, String version, String sha, long size, boolean ok) {
 		try { stopForeground(STOP_FOREGROUND_REMOVE); } catch (Exception err) { /* already gone */ }
 		synchronized (LOCK) {
 			running = false;
+			currentTarget = "";
 		}
 		if (!ok) {
-			UpdateChecker.notifyFailed(this, version.isEmpty() ? "the new build" : version);
+			if (TARGET_POJAV.equals(target)) PojavManager.notifyFailed(this);
+			else UpdateChecker.notifyFailed(this, version.isEmpty() ? "the new build" : version);
 			stopSelf();
 			return;
 		}
+		boolean pojav = TARGET_POJAV.equals(target);
 		boolean opened = false;
 		if (uiVisible()) {
 			try {
-				File out = UpdateChecker.cacheFile(this);
-				UpdateChecker.openInstaller(this, out);
+				File out = pojav ? PojavManager.cacheFile(this) : UpdateChecker.cacheFile(this);
+				if (pojav) PojavManager.openInstaller(this, out);
+				else UpdateChecker.openInstaller(this, out);
 				opened = true;
 			} catch (Exception err) {
 				opened = false;
@@ -195,6 +230,8 @@ public class UpdateDownloadService extends Service {
 				NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
 				if (nm != null) nm.cancel(UpdateChecker.NOTIFICATION_ID);
 			} catch (Exception err) { /* noop */ }
+		} else if (pojav) {
+			PojavManager.notifyReady(this);
 		} else {
 			// Background activity starts are blocked on modern Android, so the
 			// finished download sticks around as one tap on the notification.

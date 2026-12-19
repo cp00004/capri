@@ -46,6 +46,13 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
 
+        <activity
+            android:name=".PojavInstallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false">
@@ -163,6 +170,8 @@
 
     <!-- Android 11+ package visibility: let Capri see and launch installed apps -->
     <queries>
+        <package android:name="net.kdt.pojavlaunch" />
+        <package android:name="com.mojang.minecraftpe" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

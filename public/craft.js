@@ -794,21 +794,30 @@
     if (isBusy) return;
     const n = native();
     const device = window.CapriDevice;
-    // On the Android APK, PLAY opens the real Minecraft installed on the phone
-    // instead of the in-page voxel HUD. The HUD stays available from the
-    // Touch Controls button for builds that have no Minecraft to launch.
+    // On the Android APK, PLAY is Capri's own Java Edition launcher: it opens
+    // the bundled open-source PojavLauncher engine, downloading it once if
+    // needed. No Play Store and no fake voxel HUD.
     if (!n?.mcLaunch && device?.launchMinecraft) {
       if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Opening Minecraft...";
-      log("Opening the installed Minecraft app...");
+      log("Starting Capri's Minecraft Java engine...");
       let reply = "";
       try { reply = String(device.launchMinecraft(serverAddr || "") || ""); }
       catch (err) { reply = "err:" + (err.message || err); }
-      if (reply.startsWith("err:not-installed")) {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft not installed";
-        log("Minecraft is not installed on this device. Opening the Play Store so you can install it.");
+      if (reply === "ok:launched") {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft opened";
+        log("Opened PojavLauncher. Pick a version and use an offline username to play.");
+      } else if (reply === "ok:installing") {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Install engine";
+        log("Opening the PojavLauncher installer. Finish the install, then press PLAY again.");
+      } else if (reply === "ok:downloading") {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Downloading engine...";
+        log("Downloading the Minecraft Java engine in the background. Tap the notification to install when it finishes, then press PLAY.");
+      } else if (reply === "err:busy") {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Download in progress";
+        log("Another download is running. Let it finish, then press PLAY again.");
       } else if (reply.startsWith("err")) {
         if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed";
-        log("Could not open Minecraft: " + reply.slice(4));
+        log("Could not start the Minecraft engine: " + reply.slice(4));
       } else {
         if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft opened";
         log("Opened Minecraft.");
