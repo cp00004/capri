@@ -2986,7 +2986,30 @@
   }
 
   async function importMedia() {
-    if (!window.capriCut?.pickMedia) return;
+    if (!window.capriCut?.pickMedia) {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "video/*,image/*,audio/*";
+      input.multiple = true;
+      input.onchange = async () => {
+        const files = Array.from(input.files || []);
+        for (const file of files) {
+          const url = URL.createObjectURL(file);
+          const isAudio = file.type.startsWith("audio/");
+          const isImage = file.type.startsWith("image/");
+          const kind = isAudio ? "audio" : isImage ? "image" : "video";
+          const asset = {
+            id: uid("asset"), path: url, name: file.name.replace(/\.[^.]+$/, ""),
+            kind, duration: isImage ? 5 : 10, width: 1280, height: 720, hasAudio: !isImage, thumbnail: isImage ? url : "",
+          };
+          commit(() => { state.assets.push(asset); state.project.clips.push(makeClip(asset)); });
+        }
+        const last = state.project.clips[state.project.clips.length - 1];
+        if (last) select("clip", last.id);
+      };
+      input.click();
+      return;
+    }
     try {
       const files = await window.capriCut.pickMedia();
       if (!files.length) return;
@@ -3949,7 +3972,6 @@
   }
 
   function open() {
-    if (!window.capriCut?.isElectron) return;
     window.CapriDev?.close?.();
     document.body.classList.remove("dev-open");
     document.body.classList.add("cut-open");

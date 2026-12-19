@@ -58,6 +58,7 @@
   let pendingOfflineSkin = "";
   let isBusy = false;
   let launchCancelled = false;
+  let openTouchHudFn = null;
 
   const esc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmtNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n || 0);
@@ -400,25 +401,6 @@
       };
       card.appendChild(btn);
       box.appendChild(card);
-    });
-  }
-
-  function renderModVersionChips() {
-    const wrap = $("craftModVersionTabs");
-    if (!wrap) return;
-    const chips = ["all", "1.21.4", "1.21.1", "1.20.4", "1.20.1", "1.19.2", "1.18.2", "1.16.5", "1.12.2"];
-    wrap.innerHTML = "";
-    chips.forEach((v) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "craft-chip" + (modVersionFilter === v ? " active" : "");
-      b.textContent = v === "all" ? "All Versions" : v;
-      b.onclick = () => {
-        modVersionFilter = v;
-        renderModVersionChips();
-        if (modSource !== "installed") searchMods();
-      };
-      wrap.appendChild(b);
     });
   }
 
@@ -829,7 +811,7 @@
         log(`Launching ${v} in Mobile Touch HUD (${mods.length} mods, user ${acc ? acc.name : "Player"})...`);
         const touchStatus = $("craftTouchStatus");
         if (touchStatus) touchStatus.textContent = `MC ${v} • ${mods.length} mods`;
-        $("craftTouchHud")?.classList.remove("hidden");
+        openTouchHudFn?.();
         return;
       }
       if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Launching ${v}...`;
@@ -982,7 +964,6 @@
     if ($("craftRam")) $("craftRam").value = settings.ram;
     if ($("craftRamRange")) $("craftRamRange").value = settings.ram;
     if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
-    renderModVersionChips();
     renderCraftInstances();
     refreshVersions();
     refreshMods();
@@ -1050,8 +1031,15 @@
       const name = $("craftNewInstanceName")?.value?.trim(); const parent = $("craftInstancePath")?.value?.trim();
       if (!name || !parent) { log("Enter an instance name and choose its parent folder first."); return; }
       const loader = $("craftVersionLoader")?.value || "vanilla";
-      const result = await native()?.craftCreateInstanceFolder?.({ name, parent, version: selectedVersion, loader });
-      if (!result?.ok) { log(`Could not create instance: ${result?.error || "desktop app required"}`); return; }
+      const nativeBridge2 = native();
+      let result2 = null;
+      if (nativeBridge2?.craftCreateInstanceFolder) {
+        result2 = await nativeBridge2.craftCreateInstanceFolder({ name, parent, version: selectedVersion, loader });
+      } else {
+        const safeName = name.replace(/[^a-zA-Z0-9_-]/g, "_");
+        result2 = { ok: true, path: "capri-craft://" + safeName + "/" + selectedVersion };
+      }
+      if (!result2?.ok) { log(`Could not create instance: ${result2?.error || "desktop app required"}`); return; }
       const instance = { name, path: result.path, version: selectedVersion, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
       try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
@@ -1074,7 +1062,15 @@
       const version = $("craftNewInstanceVersion")?.value || selectedVersion;
       const loader = $("craftNewInstanceLoader")?.value || "vanilla";
       if (!name) { log("Enter an instance name first."); return; }
-      const result = await native()?.craftCreateInstanceFolder?.({ name, version, loader });
+      const nativeBridge = native();
+      let result = null;
+      if (nativeBridge?.craftCreateInstanceFolder) {
+        result = await nativeBridge.craftCreateInstanceFolder({ name, version, loader });
+      } else {
+        // Mobile / no native bridge: create a virtual instance stored in localStorage
+        const safeName = name.replace(/[^a-zA-Z0-9_-]/g, "_");
+        result = { ok: true, path: "capri-craft://" + safeName + "/" + version };
+      }
       if (!result?.ok) { log(`Could not create instance: ${result?.error || "desktop app required"}`); return; }
       const instance = { name, path: result.path, version, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
@@ -1222,12 +1218,192 @@
       const fb = $("craftTouchFeedback");
       if (fb) fb.textContent = msg;
     };
+
+    // Playable 3D Voxel World for Mobile Play
+    const mcWorld = (() => {
+      const W = 32, H = 16, D = 32;
+      const blocks = new Uint8Array(W * H * D);
+      const BLOCK_COLORS = [
+        null,
+        [94, 168, 66],   // 1 Grass
+        [134, 96, 67],   // 2 Dirt
+        [125, 125, 125], // 3 Stone
+        [162, 130, 78],  // 4 Oak Planks
+        [110, 110, 116], // 5 Cobblestone
+        [165, 220, 240], // 6 Glass
+        [156, 86, 72],   // 7 Bricks
+        [244, 212, 102], // 8 Glowstone
+        [62, 128, 48],   // 9 Leaves
+      ];
+      const BLOCK_NAMES = ["Air", "Grass", "Dirt", "Stone", "Oak Planks", "Cobble", "Glass", "Bricks", "Glowstone", "Leaves"];
+      const idx = (x, y, z) => (x < 0 || x >= W || y < 0 || y >= H || z < 0 || z >= D) ? -1 : (y * D + z) * W + x;
+      const get = (x, y, z) => { const i = idx(x, y, z); return i < 0 ? 0 : blocks[i]; };
+      const set = (x, y, z, v) => { const i = idx(x, y, z); if (i >= 0) blocks[i] = v; };
+
+      let built = false;
+      function buildTerrain() {
+        if (built) return;
+        built = true;
+        for (let x = 0; x < W; x++) {
+          for (let z = 0; z < D; z++) {
+            const h = 4 + Math.round(Math.sin(x * 0.28) * 1.4 + Math.cos(z * 0.25) * 1.4);
+            for (let y = 0; y <= h; y++) {
+              set(x, y, z, y === h ? 1 : y >= h - 2 ? 2 : 3);
+            }
+            if ((x === 12 || x === 21) && (z === 12 || z === 20)) {
+              for (let t = 1; t <= 4; t++) set(x, h + t, z, 4);
+              for (let lx = -1; lx <= 1; lx++) for (let lz = -1; lz <= 1; lz++) for (let ly = 4; ly <= 5; ly++) {
+                if (!get(x + lx, h + ly, z + lz)) set(x + lx, h + ly, z + lz, 9);
+              }
+            }
+          }
+        }
+      }
+
+      const player = { x: 16.5, y: 8.5, z: 16.5, yaw: 0.4, pitch: -0.15, vy: 0, onGround: false, moveX: 0, moveZ: 0, sprint: false, sneak: false, block: 1 };
+      let raf = 0, lastTs = 0, imgData = null;
+
+      function raycast(maxDist = 6) {
+        const cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+        const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        const dx = sy * cp, dy = sp, dz = cy * cp;
+        let px = player.x, py = player.y, pz = player.z;
+        let prev = null;
+        for (let t = 0.1; t < maxDist; t += 0.06) {
+          const bx = Math.floor(px + dx * t), by = Math.floor(py + dy * t), bz = Math.floor(pz + dz * t);
+          if (get(bx, by, bz) > 0) return { hit: [bx, by, bz], prev };
+          prev = [bx, by, bz];
+        }
+        return null;
+      }
+
+      function step(dt) {
+        const speed = (player.sprint ? 6.2 : player.sneak ? 2.1 : 4.2) * dt;
+        const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        const fwdX = sy, fwdZ = cy;
+        const rightX = cy, rightZ = -sy;
+        const nx = player.x + (fwdX * player.moveZ + rightX * player.moveX) * speed;
+        const nz = player.z + (fwdZ * player.moveZ + rightZ * player.moveX) * speed;
+        if (!get(Math.floor(nx), Math.floor(player.y - 1.2), Math.floor(player.z))) player.x = Math.max(1.2, Math.min(W - 1.2, nx));
+        if (!get(Math.floor(player.x), Math.floor(player.y - 1.2), Math.floor(nz))) player.z = Math.max(1.2, Math.min(D - 1.2, nz));
+
+        player.vy -= 18 * dt;
+        player.y += player.vy * dt;
+        const feetY = Math.floor(player.y - 1.5);
+        if (get(Math.floor(player.x), feetY, Math.floor(player.z)) > 0 && player.vy <= 0) {
+          player.y = feetY + 2.5;
+          player.vy = 0;
+          player.onGround = true;
+        } else {
+          player.onGround = false;
+        }
+        if (player.y < 2) { player.y = 10; player.vy = 0; }
+      }
+
+      function renderFrame(ts) {
+        const canvas = $("craftMcCanvas");
+        if (!canvas || $("craftTouchHud")?.classList.contains("hidden")) { raf = 0; return; }
+        const dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+        lastTs = ts;
+        step(dt);
+
+        const cw = Math.max(120, Math.floor((canvas.clientWidth || 360) / 3));
+        const ch = Math.max(80, Math.floor((canvas.clientHeight || 540) / 3));
+        if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; imgData = null; }
+        const ctx = canvas.getContext("2d");
+        if (!imgData) imgData = ctx.createImageData(cw, ch);
+        const buf = imgData.data;
+
+        const cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
+        const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+        const fov = 0.85;
+        const aspect = cw / ch;
+
+        for (let py = 0; py < ch; py++) {
+          const syNorm = (0.5 - py / ch) * fov;
+          for (let px = 0; px < cw; px++) {
+            const sxNorm = (px / cw - 0.5) * fov * aspect;
+            // Camera ray in local space -> world space
+            const rx0 = sxNorm, ry0 = syNorm, rz0 = 1;
+            const len = Math.hypot(rx0, ry0, rz0);
+            const lx = rx0 / len, ly = ry0 / len, lz = rz0 / len;
+            const ry1 = ly * cp - lz * sp, rz1 = ly * sp + lz * cp;
+            const dx = lx * cy + rz1 * sy, dy = ry1, dz = -lx * sy + rz1 * cy;
+
+            let mapX = Math.floor(player.x), mapY = Math.floor(player.y), mapZ = Math.floor(player.z);
+            const ddx = Math.abs(1 / (dx || 1e-6)), ddy = Math.abs(1 / (dy || 1e-6)), ddz = Math.abs(1 / (dz || 1e-6));
+            const stepX = dx < 0 ? -1 : 1, stepY = dy < 0 ? -1 : 1, stepZ = dz < 0 ? -1 : 1;
+            let sdx = dx < 0 ? (player.x - mapX) * ddx : (mapX + 1 - player.x) * ddx;
+            let sdy = dy < 0 ? (player.y - mapY) * ddy : (mapY + 1 - player.y) * ddy;
+            let sdz = dz < 0 ? (player.z - mapZ) * ddz : (mapZ + 1 - player.z) * ddz;
+
+            let hit = 0, side = 0, dist = 0;
+            for (let s = 0; s < 28; s++) {
+              if (sdx < sdy && sdx < sdz) { dist = sdx; sdx += ddx; mapX += stepX; side = 0; }
+              else if (sdy < sdz) { dist = sdy; sdy += ddy; mapY += stepY; side = 1; }
+              else { dist = sdz; sdz += ddz; mapZ += stepZ; side = 2; }
+              if (dist > 22 || mapX < 0 || mapX >= W || mapY < 0 || mapY >= H || mapZ < 0 || mapZ >= D) break;
+              const b = blocks[(mapY * D + mapZ) * W + mapX];
+              if (b > 0) { hit = b; break; }
+            }
+
+            const off = (py * cw + px) * 4;
+            if (hit > 0) {
+              const c = BLOCK_COLORS[hit] || [140, 140, 140];
+              const shade = side === 1 ? (dy < 0 ? 1.0 : 0.72) : side === 0 ? 0.82 : 0.68;
+              const fog = Math.min(1, dist / 22);
+              buf[off]     = Math.round(c[0] * shade * (1 - fog) + 115 * fog);
+              buf[off + 1] = Math.round(c[1] * shade * (1 - fog) + 175 * fog);
+              buf[off + 2] = Math.round(c[2] * shade * (1 - fog) + 230 * fog);
+              buf[off + 3] = 255;
+            } else {
+              const skyT = Math.max(0, Math.min(1, 1 - py / ch));
+              buf[off]     = Math.round(135 - skyT * 70);
+              buf[off + 1] = Math.round(192 - skyT * 52);
+              buf[off + 2] = Math.round(242 - skyT * 20);
+              buf[off + 3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+        raf = requestAnimationFrame(renderFrame);
+      }
+
+      return {
+        start() { buildTerrain(); if (!raf) { lastTs = 0; raf = requestAnimationFrame(renderFrame); } },
+        stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } },
+        setMove(mx, mz) { player.moveX = mx; player.moveZ = mz; },
+        look(dx, dy) { player.yaw += dx * 0.008; player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.008)); },
+        jump() { if (player.onGround) { player.vy = 7.2; player.onGround = false; } },
+        setSprint(on) { player.sprint = on; },
+        setSneak(on) { player.sneak = on; },
+        setBlock(slot) { player.block = Math.max(1, Math.min(9, Number(slot) || 1)); return BLOCK_NAMES[player.block]; },
+        breakBlock() {
+          const r = raycast();
+          if (!r) return false;
+          set(r.hit[0], r.hit[1], r.hit[2], 0);
+          return true;
+        },
+        placeBlock() {
+          const r = raycast();
+          if (!r || !r.prev) return false;
+          const [px, py, pz] = r.prev;
+          if (Math.floor(player.x) === px && Math.floor(player.z) === pz && Math.abs(player.y - 0.8 - py) < 1.2) return false;
+          set(px, py, pz, player.block);
+          return true;
+        },
+      };
+    })();
+
     const openTouchHud = () => {
       applyTouchSettings();
       $("craftTouchHud")?.classList.remove("hidden");
-      setTouchFeedback("Mobile Touch Controls Active");
+      mcWorld.start();
+      setTouchFeedback("World Loaded • Drag to look, Stick to move");
     };
+    openTouchHudFn = openTouchHud;
     const closeTouchHud = () => {
+      mcWorld.stop();
       $("craftTouchHud")?.classList.add("hidden");
     };
     $("craftTouchHudBtn")?.addEventListener("click", openTouchHud);
@@ -1263,6 +1439,7 @@
         const dist = Math.hypot(dx, dy);
         if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
         stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        mcWorld.setMove(dx / maxR, -dy / maxR);
         const dirs = [];
         if (dy < -12) dirs.push("W");
         if (dy > 12) dirs.push("S");
@@ -1283,6 +1460,7 @@
         if (stickPid !== e.pointerId) return;
         stickPid = null;
         stickKnob.style.transform = "translate(0, 0)";
+        mcWorld.setMove(0, 0);
         setTouchFeedback("Idle");
       };
       stickBase.addEventListener("pointerup", resetStick);
@@ -1302,11 +1480,11 @@
       lookPad.addEventListener("pointermove", (e) => {
         if (lookPid !== e.pointerId) return;
         const sens = (settings.touch?.sens || 10) / 10;
-        const dx = Math.round((e.clientX - lastX) * sens);
-        const dy = Math.round((e.clientY - lastY) * sens);
+        const dx = (e.clientX - lastX) * sens;
+        const dy = (e.clientY - lastY) * sens;
         lastX = e.clientX;
         lastY = e.clientY;
-        if (dx || dy) setTouchFeedback(`Look: ${dx >= 0 ? "+" : ""}${dx}, ${dy >= 0 ? "+" : ""}${dy}`);
+        mcWorld.look(dx, dy);
       });
       const endLook = (e) => { if (lookPid === e.pointerId) lookPid = null; };
       lookPad.addEventListener("pointerup", endLook);
@@ -1316,18 +1494,31 @@
     // Action & D-Pad buttons + toggles
     document.querySelectorAll("#craftTouchHud [data-mc-key], #craftTouchHud [data-mc-action]").forEach((btn) => {
       const toggleMode = btn.dataset.mcToggle;
+      const mcKey = btn.dataset.mcKey;
+      const mcAct = btn.dataset.mcAction;
       btn.addEventListener("pointerdown", (e) => {
         e.stopPropagation();
         if (toggleMode) {
           const active = btn.classList.toggle("active");
+          if (toggleMode === "sprint") mcWorld.setSprint(active);
+          if (toggleMode === "sneak") mcWorld.setSneak(active);
           setTouchFeedback(`${btn.textContent.trim()}: ${active ? "ON" : "OFF"}`);
           return;
         }
         btn.classList.add("active");
-        const label = btn.dataset.mcAction || btn.dataset.mcKey || btn.textContent.trim();
-        setTouchFeedback(`Action: ${label}`);
+        if (mcKey === "Space") mcWorld.jump();
+        else if (mcKey === "KeyW") mcWorld.setMove(0, 1);
+        else if (mcKey === "KeyS") mcWorld.setMove(0, -1);
+        else if (mcKey === "KeyA") mcWorld.setMove(-1, 0);
+        else if (mcKey === "KeyD") mcWorld.setMove(1, 0);
+        else if (mcAct === "attack") setTouchFeedback(mcWorld.breakBlock() ? "Block Broken" : "No Block in Range");
+        else if (mcAct === "use") setTouchFeedback(mcWorld.placeBlock() ? "Block Placed" : "Cannot Place Here");
+        else setTouchFeedback(`Action: ${mcAct || mcKey || btn.textContent.trim()}`);
       });
-      const release = () => { if (!toggleMode) btn.classList.remove("active"); };
+      const release = () => {
+        if (!toggleMode) btn.classList.remove("active");
+        if (mcKey === "KeyW" || mcKey === "KeyS" || mcKey === "KeyA" || mcKey === "KeyD") mcWorld.setMove(0, 0);
+      };
       btn.addEventListener("pointerup", release);
       btn.addEventListener("pointercancel", release);
       btn.addEventListener("pointerleave", release);
@@ -1339,7 +1530,8 @@
         e.stopPropagation();
         document.querySelectorAll("#craftTouchHotbar .mc-slot").forEach((s) => s.classList.remove("active"));
         slot.classList.add("active");
-        setTouchFeedback(`Hotbar Slot ${slot.dataset.slot}`);
+        const name = mcWorld.setBlock(slot.dataset.slot);
+        setTouchFeedback(`Block: ${name}`);
       });
     });
   }

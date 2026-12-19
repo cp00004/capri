@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.49" />
-<link rel="stylesheet" href="cut.css?v=6.4.49" />
-<link rel="stylesheet" href="live.css?v=6.4.49" />
-<link rel="stylesheet" href="craft.css?v=6.4.49" />
+<link rel="stylesheet" href="styles.css?v=6.4.51" />
+<link rel="stylesheet" href="cut.css?v=6.4.51" />
+<link rel="stylesheet" href="live.css?v=6.4.51" />
+<link rel="stylesheet" href="craft.css?v=6.4.51" />
 <link rel="stylesheet" href="ui-refresh.css?v=1" />
 </head>
 <body data-state="idle">
@@ -1446,10 +1446,6 @@
         <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span>
         <span>Servers</span>
       </button>
-      <button class="craft-navbtn" data-page="saves" type="button">
-        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg></span>
-        <span>Saves</span>
-      </button>
       <button class="craft-navbtn" data-page="settings" type="button">
         <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg></span>
         <span>Settings</span>
@@ -1640,7 +1636,6 @@
             <button class="craft-btn secondary" id="craftOpenModsFolderBtn" type="button">Open Mods Folder</button>
           </div>
 
-          <div class="craft-row" id="craftModVersionTabs" style="gap:6px;flex-wrap:wrap;margin-top:4px"></div>
 
           <div class="craft-row" id="craftModSearchBar" style="margin-top:8px">
             <input class="craft-input" id="craftModSearch" placeholder="Search Modrinth / CurseForge mods, modpacks, shaders..." style="flex:1">
@@ -1676,20 +1671,6 @@
           </div>
           <div id="craftServerStatus" style="margin:6px 0 12px;color:var(--craft-muted);font-size:12px"></div>
           <div id="craftServersFullList" class="craft-server-list"></div>
-        </div>
-      </div>
-
-      <!-- SAVES PAGE -->
-      <div id="craftPage-saves" class="craft-page">
-        <div class="craft-glass">
-          <div class="craft-card-head">
-            <h3>Worlds &amp; Saves</h3>
-            <div style="display:flex;gap:8px">
-              <button class="craft-btn secondary" id="craftRefreshSavesBtn" type="button">Refresh</button>
-              <button class="craft-btn" id="craftOpenSavesBtn" type="button">Open Saves Folder</button>
-            </div>
-          </div>
-          <div id="craftSavesList" style="margin-top:10px"></div>
         </div>
       </div>
 
@@ -1803,6 +1784,7 @@
     </div>
 
     <div class="craft-touch-stage" id="craftTouchLookPad">
+      <canvas id="craftMcCanvas" class="craft-mc-canvas"></canvas>
       <div class="craft-touch-crosshair" aria-hidden="true">+</div>
       <div class="craft-touch-feedback" id="craftTouchFeedback">Drag screen to look • Use controls below</div>
 
@@ -1916,15 +1898,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.49"></script>
-<script src="stt-cache.js?v=6.4.49"></script>
-<script src="autosave.js?v=6.4.49"></script>
-<script src="zdf.js?v=6.4.49"></script>
-<script src="dev.js?v=6.4.49"></script>
-<script src="cut.js?v=6.4.49"></script>
-<script src="live.js?v=6.4.49"></script>
-<script src="craft.js?v=6.4.49"></script>
-<script src="app.js?v=6.4.49"></script>
+<script src="clip-math.js?v=6.4.51"></script>
+<script src="stt-cache.js?v=6.4.51"></script>
+<script src="autosave.js?v=6.4.51"></script>
+<script src="zdf.js?v=6.4.51"></script>
+<script src="dev.js?v=6.4.51"></script>
+<script src="cut.js?v=6.4.51"></script>
+<script src="live.js?v=6.4.51"></script>
+<script src="craft.js?v=6.4.51"></script>
+<script src="app.js?v=6.4.51"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
