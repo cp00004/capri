@@ -792,9 +792,38 @@
 
   async function launch(serverAddr) {
     if (isBusy) return;
+    const n = native();
+    const device = window.CapriDevice;
+    // On the Android APK, PLAY opens the real Minecraft installed on the phone
+    // instead of the in-page voxel HUD. The HUD stays available from the
+    // Touch Controls button for builds that have no Minecraft to launch.
+    if (!n?.mcLaunch && device?.launchMinecraft) {
+      if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Opening Minecraft...";
+      log("Opening the installed Minecraft app...");
+      let reply = "";
+      try { reply = String(device.launchMinecraft(serverAddr || "") || ""); }
+      catch (err) { reply = "err:" + (err.message || err); }
+      if (reply.startsWith("err:not-installed")) {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft not installed";
+        log("Minecraft is not installed on this device. Opening the Play Store so you can install it.");
+      } else if (reply.startsWith("err")) {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed";
+        log("Could not open Minecraft: " + reply.slice(4));
+      } else {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft opened";
+        log("Opened Minecraft.");
+      }
+      return;
+    }
+    if (!n?.mcLaunch && device?.open) {
+      if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Opening Minecraft...";
+      log("Opening the installed Minecraft app...");
+      try { device.open("minecraft"); } catch {}
+      if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft opened";
+      return;
+    }
     const v = selectedVersion || settings.version;
     if (!v) { log("Select a version first."); return; }
-    const n = native();
     isBusy = true;
     launchCancelled = false;
     if ($("craftPlayBtn")) $("craftPlayBtn").disabled = true;

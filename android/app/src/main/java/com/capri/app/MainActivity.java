@@ -328,6 +328,48 @@ public class MainActivity extends BridgeActivity {
 			}
 		}
 
+		// PLAY in Capri Craft opens the real Minecraft app installed on the
+		// phone, not the in-page touch HUD. If it is missing, send the user to
+		// the Play Store listing so they can install it.
+		@JavascriptInterface
+		public String launchMinecraft(String server) {
+			final String addr = String.valueOf(server == null ? "" : server).trim();
+			Intent game = null;
+			try {
+				game = getPackageManager().getLaunchIntentForPackage("com.mojang.minecraftpe");
+			} catch (Exception err) { /* treat as missing */ }
+			if (game == null) {
+				runOnUiThread(() -> {
+					try {
+						startActivity(new Intent(Intent.ACTION_VIEW,
+								Uri.parse("market://details?id=com.mojang.minecraftpe"))
+								.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+					} catch (Exception err) {
+						openUri(Uri.parse("https://play.google.com/store/apps/details?id=com.mojang.minecraftpe"), "Minecraft");
+					}
+				});
+				return "err:not-installed";
+			}
+			final Intent launch = game;
+			launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			runOnUiThread(() -> {
+				try {
+					if (!addr.isEmpty()) {
+						Intent deep = new Intent(Intent.ACTION_VIEW,
+								Uri.parse("minecraft://?addExternalServer=" + Uri.encode("Capri|" + addr)));
+						deep.setPackage("com.mojang.minecraftpe");
+						deep.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+						try { startActivity(deep); return; }
+						catch (Exception err) { /* open the game normally */ }
+					}
+					startActivity(launch);
+				} catch (Exception err) {
+					openUri(Uri.parse("https://www.minecraft.net"), "Minecraft");
+				}
+			});
+			return "ok:minecraft";
+		}
+
 		// APK updates land the same way the PC's do: the app fetches the build,
 		// checks it, then hands the system installer the package. No browser
 		// detour and no download button - the page only ever asks for the update.
