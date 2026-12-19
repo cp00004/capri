@@ -82,13 +82,21 @@ body::after, .grain, .glow, .os-chrome, .chrome-corner, .chrome-wing,
 .update-screen, .dev-screen, .live-screen, .cut-screen { background:#111416; }
 :is(.update-screen,.dev-screen,.live-screen,.cut-screen) :is(button,input,select,textarea) { font-family:var(--font); }
 :focus-visible { outline:2px solid #a1d5c2 !important; outline-offset:2px; }
-@media (max-width:900px) {
-  .os-frame { padding:0 8px 8px; gap:8px; }
+@media (max-width:1099px) {
+  .os-frame { padding:0 10px 10px; gap:10px; }
   .os-rail, .os-chat { border-radius:9px; }
-  .top { padding:0 12px; min-height:58px; }
+  .top {
+    padding: max(10px, env(safe-area-inset-top, 0px)) 14px 10px 72px;
+    min-height: calc(58px + env(safe-area-inset-top, 0px));
+  }
 }
-@media (max-width:650px) {
+@media (max-width:700px) {
   .os-frame { padding:0; gap:0; }
   .os-rail, .os-chat, .stage, .dock { border-radius:0; }
+  .top {
+    padding: max(10px, env(safe-area-inset-top, 0px)) 12px 10px 12px;
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    gap: 8px;
+  }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; } }

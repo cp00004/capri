@@ -81,10 +81,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.47" />
-<link rel="stylesheet" href="cut.css?v=6.4.47" />
-<link rel="stylesheet" href="live.css?v=6.4.47" />
-<link rel="stylesheet" href="craft.css?v=6.4.47" />
+<link rel="stylesheet" href="styles.css?v=6.4.48" />
+<link rel="stylesheet" href="cut.css?v=6.4.48" />
+<link rel="stylesheet" href="live.css?v=6.4.48" />
+<link rel="stylesheet" href="craft.css?v=6.4.48" />
 <link rel="stylesheet" href="ui-refresh.css?v=1" />
 </head>
 <body data-state="idle">
@@ -1558,6 +1558,10 @@
           <button class="craft-btn secondary icon-only" id="craftInstanceSettingsBtn" type="button" title="Launch Settings">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
           </button>
+          <button class="craft-btn secondary" id="craftTouchHudBtn" type="button" title="Mobile Touch Controls">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
+            <span>Touch Controls</span>
+          </button>
 
           <div class="craft-launch-meta">
             <span id="craftLaunchStatus">Ready to Launch</span>
@@ -1770,7 +1774,101 @@
               <span>Enable Glassmorphism Blur &amp; Reflections</span>
             </label>
           </div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Mobile Touch Controls</h3>
+              <button class="craft-btn" id="craftOpenTouchHudBtn" type="button">Open Touch HUD</button>
+            </div>
+            <label class="craft-toggle" style="margin-top:4px">
+              <input type="checkbox" id="craftTouchEnable" checked>
+              <span>Enable On-Screen Minecraft Touch Controls on Mobile</span>
+            </label>
+            <div class="craft-field">
+              <label>Control Layout</label>
+              <select class="craft-select" id="craftTouchLayout">
+                <option value="stick">Virtual Thumbstick + Action Pad</option>
+                <option value="dpad">Classic D-Pad + Action Pad</option>
+                <option value="claw">Split Claw (4-Finger)</option>
+              </select>
+            </div>
+            <div class="craft-field">
+              <label>Button Size: <strong id="craftTouchScaleVal">100%</strong></label>
+              <input type="range" id="craftTouchScale" min="70" max="135" value="100" style="width:100%">
+            </div>
+            <div class="craft-field">
+              <label>HUD Opacity: <strong id="craftTouchOpacityVal">85%</strong></label>
+              <input type="range" id="craftTouchOpacity" min="25" max="100" value="85" style="width:100%">
+            </div>
+            <div class="craft-field">
+              <label>Camera Sensitivity: <strong id="craftTouchSensVal">1.0x</strong></label>
+              <input type="range" id="craftTouchSens" min="5" max="25" value="10" style="width:100%">
+            </div>
+          </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN MINECRAFT MOBILE TOUCH CONTROLS HUD -->
+  <div class="craft-touch-hud hidden" id="craftTouchHud" role="dialog" aria-label="Minecraft Mobile Controls">
+    <div class="craft-touch-topbar">
+      <span class="craft-pill" id="craftTouchStatus">Mobile Controls Ready</span>
+      <div class="craft-touch-top-actions">
+        <button type="button" class="craft-btn secondary" id="craftTouchChatBtn" data-mc-key="KeyT">Chat</button>
+        <button type="button" class="craft-btn secondary" id="craftTouchInvBtn" data-mc-key="KeyE">Bag</button>
+        <button type="button" class="craft-btn secondary" id="craftTouchPauseBtn" data-mc-key="Escape">Pause</button>
+        <button type="button" class="craft-btn secondary" id="craftTouchLayoutCycleBtn">Layout</button>
+        <button type="button" class="craft-btn danger" id="craftTouchExitBtn">Exit</button>
+      </div>
+    </div>
+
+    <div class="craft-touch-stage" id="craftTouchLookPad">
+      <div class="craft-touch-crosshair" aria-hidden="true">+</div>
+      <div class="craft-touch-feedback" id="craftTouchFeedback">Drag screen to look • Use controls below</div>
+
+      <!-- Left Movement Zone -->
+      <div class="craft-touch-left">
+        <div class="craft-touch-stick-wrap" id="craftTouchStickZone">
+          <div class="craft-touch-stick-base" id="craftTouchStickBase">
+            <div class="craft-touch-stick-knob" id="craftTouchStickKnob"></div>
+          </div>
+        </div>
+        <div class="craft-touch-dpad hidden" id="craftTouchDpad">
+          <button type="button" class="mc-pad up" data-mc-key="KeyW">▲</button>
+          <button type="button" class="mc-pad left" data-mc-key="KeyA">◀</button>
+          <button type="button" class="mc-pad center" data-mc-toggle="sprint" id="craftTouchSprintBtn">RUN</button>
+          <button type="button" class="mc-pad right" data-mc-key="KeyD">▶</button>
+          <button type="button" class="mc-pad down" data-mc-key="KeyS">▼</button>
+        </div>
+        <div class="craft-touch-mod-row">
+          <button type="button" class="mc-action small" id="craftTouchSneakBtn" data-mc-toggle="sneak" data-mc-key="ShiftLeft">Sneak</button>
+          <button type="button" class="mc-action small" id="craftTouchSprintBtn2" data-mc-toggle="sprint" data-mc-key="ControlLeft">Sprint</button>
+        </div>
+      </div>
+
+      <!-- Right Action Zone -->
+      <div class="craft-touch-right">
+        <div class="craft-touch-actions">
+          <button type="button" class="mc-action attack" data-mc-action="attack">Attack</button>
+          <button type="button" class="mc-action use" data-mc-action="use">Place</button>
+          <button type="button" class="mc-action jump" data-mc-key="Space">Jump</button>
+          <button type="button" class="mc-action small" data-mc-key="KeyQ">Drop</button>
+          <button type="button" class="mc-action small" data-mc-key="KeyF">Swap</button>
+        </div>
+      </div>
+
+      <!-- Bottom 9-Slot Hotbar -->
+      <div class="craft-touch-hotbar" id="craftTouchHotbar">
+        <button type="button" class="mc-slot active" data-slot="1">1</button>
+        <button type="button" class="mc-slot" data-slot="2">2</button>
+        <button type="button" class="mc-slot" data-slot="3">3</button>
+        <button type="button" class="mc-slot" data-slot="4">4</button>
+        <button type="button" class="mc-slot" data-slot="5">5</button>
+        <button type="button" class="mc-slot" data-slot="6">6</button>
+        <button type="button" class="mc-slot" data-slot="7">7</button>
+        <button type="button" class="mc-slot" data-slot="8">8</button>
+        <button type="button" class="mc-slot" data-slot="9">9</button>
       </div>
     </div>
   </div>
@@ -1839,15 +1937,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.47"></script>
-<script src="stt-cache.js?v=6.4.47"></script>
-<script src="autosave.js?v=6.4.47"></script>
-<script src="zdf.js?v=6.4.47"></script>
-<script src="dev.js?v=6.4.47"></script>
-<script src="cut.js?v=6.4.47"></script>
-<script src="live.js?v=6.4.47"></script>
-<script src="craft.js?v=6.4.47"></script>
-<script src="app.js?v=6.4.47"></script>
+<script src="clip-math.js?v=6.4.48"></script>
+<script src="stt-cache.js?v=6.4.48"></script>
+<script src="autosave.js?v=6.4.48"></script>
+<script src="zdf.js?v=6.4.48"></script>
+<script src="dev.js?v=6.4.48"></script>
+<script src="cut.js?v=6.4.48"></script>
+<script src="live.js?v=6.4.48"></script>
+<script src="craft.js?v=6.4.48"></script>
+<script src="app.js?v=6.4.48"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>

@@ -20,10 +20,16 @@
     modsDir: "",
     accountId: "",
     design: { preset: "emerald", c1: "#10b981", c2: "#06b6d4", glow: 75, glass: true },
+    touch: { enabled: true, layout: "stick", scale: 100, opacity: 85, sens: 10 },
   };
   try {
     const parsed = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
-    settings = { ...settings, ...parsed, design: { ...settings.design, ...(parsed.design || {}) } };
+    settings = {
+      ...settings,
+      ...parsed,
+      design: { ...settings.design, ...(parsed.design || {}) },
+      touch: { ...settings.touch, ...(parsed.touch || {}) },
+    };
   } catch {}
   function saveSettings() {
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {}
@@ -1066,6 +1072,156 @@
     });
     native()?.onCraftGameLog?.((line) => {
       if (line) log("[MC] " + line);
+    });
+
+    // Mobile Touch Controls HUD & Settings
+    const applyTouchSettings = () => {
+      const t = settings.touch || {};
+      const hud = $("craftTouchHud");
+      if (hud) {
+        hud.style.setProperty("--touch-scale", String((t.scale || 100) / 100));
+        hud.style.setProperty("--touch-opacity", String((t.opacity || 85) / 100));
+        hud.classList.toggle("claw", t.layout === "claw");
+      }
+      const stickWrap = $("craftTouchStickZone");
+      const dpadWrap = $("craftTouchDpad");
+      if (stickWrap) stickWrap.classList.toggle("hidden", t.layout === "dpad");
+      if (dpadWrap) dpadWrap.classList.toggle("hidden", t.layout !== "dpad");
+
+      if ($("craftTouchEnable")) $("craftTouchEnable").checked = t.enabled !== false;
+      if ($("craftTouchLayout")) $("craftTouchLayout").value = t.layout || "stick";
+      if ($("craftTouchScale")) $("craftTouchScale").value = String(t.scale || 100);
+      if ($("craftTouchScaleVal")) $("craftTouchScaleVal").textContent = `${t.scale || 100}%`;
+      if ($("craftTouchOpacity")) $("craftTouchOpacity").value = String(t.opacity || 85);
+      if ($("craftTouchOpacityVal")) $("craftTouchOpacityVal").textContent = `${t.opacity || 85}%`;
+      if ($("craftTouchSens")) $("craftTouchSens").value = String(t.sens || 10);
+      if ($("craftTouchSensVal")) $("craftTouchSensVal").textContent = `${((t.sens || 10) / 10).toFixed(1)}x`;
+    };
+    applyTouchSettings();
+
+    const setTouchFeedback = (msg) => {
+      const fb = $("craftTouchFeedback");
+      if (fb) fb.textContent = msg;
+    };
+    const openTouchHud = () => {
+      applyTouchSettings();
+      $("craftTouchHud")?.classList.remove("hidden");
+      setTouchFeedback("Mobile Touch Controls Active");
+    };
+    const closeTouchHud = () => {
+      $("craftTouchHud")?.classList.add("hidden");
+    };
+    $("craftTouchHudBtn")?.addEventListener("click", openTouchHud);
+    $("craftOpenTouchHudBtn")?.addEventListener("click", openTouchHud);
+    $("craftTouchExitBtn")?.addEventListener("click", closeTouchHud);
+    $("craftTouchLayoutCycleBtn")?.addEventListener("click", () => {
+      const order = ["stick", "dpad", "claw"];
+      const next = order[(order.indexOf(settings.touch.layout) + 1) % order.length];
+      settings.touch.layout = next;
+      saveSettings();
+      applyTouchSettings();
+      setTouchFeedback(`Layout: ${next.toUpperCase()}`);
+    });
+
+    $("craftTouchEnable")?.addEventListener("change", (e) => { settings.touch.enabled = e.target.checked; saveSettings(); applyTouchSettings(); });
+    $("craftTouchLayout")?.addEventListener("change", (e) => { settings.touch.layout = e.target.value; saveSettings(); applyTouchSettings(); });
+    $("craftTouchScale")?.addEventListener("input", (e) => { settings.touch.scale = Number(e.target.value) || 100; saveSettings(); applyTouchSettings(); });
+    $("craftTouchOpacity")?.addEventListener("input", (e) => { settings.touch.opacity = Number(e.target.value) || 85; saveSettings(); applyTouchSettings(); });
+    $("craftTouchSens")?.addEventListener("input", (e) => { settings.touch.sens = Number(e.target.value) || 10; saveSettings(); applyTouchSettings(); });
+
+    // Virtual thumbstick
+    const stickBase = $("craftTouchStickBase");
+    const stickKnob = $("craftTouchStickKnob");
+    if (stickBase && stickKnob) {
+      let stickPid = null;
+      const updateStick = (clientX, clientY) => {
+        const r = stickBase.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const maxR = r.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+        stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        const dirs = [];
+        if (dy < -12) dirs.push("W");
+        if (dy > 12) dirs.push("S");
+        if (dx < -12) dirs.push("A");
+        if (dx > 12) dirs.push("D");
+        setTouchFeedback(dirs.length ? `Move: ${dirs.join("+")}` : "Idle");
+      };
+      stickBase.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        stickPid = e.pointerId;
+        stickBase.setPointerCapture?.(e.pointerId);
+        updateStick(e.clientX, e.clientY);
+      });
+      stickBase.addEventListener("pointermove", (e) => {
+        if (stickPid === e.pointerId) updateStick(e.clientX, e.clientY);
+      });
+      const resetStick = (e) => {
+        if (stickPid !== e.pointerId) return;
+        stickPid = null;
+        stickKnob.style.transform = "translate(0, 0)";
+        setTouchFeedback("Idle");
+      };
+      stickBase.addEventListener("pointerup", resetStick);
+      stickBase.addEventListener("pointercancel", resetStick);
+    }
+
+    // Look drag on stage background
+    const lookPad = $("craftTouchLookPad");
+    if (lookPad) {
+      let lookPid = null, lastX = 0, lastY = 0;
+      lookPad.addEventListener("pointerdown", (e) => {
+        if (e.target !== lookPad) return;
+        lookPid = e.pointerId;
+        lastX = e.clientX;
+        lastY = e.clientY;
+      });
+      lookPad.addEventListener("pointermove", (e) => {
+        if (lookPid !== e.pointerId) return;
+        const sens = (settings.touch?.sens || 10) / 10;
+        const dx = Math.round((e.clientX - lastX) * sens);
+        const dy = Math.round((e.clientY - lastY) * sens);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        if (dx || dy) setTouchFeedback(`Look: ${dx >= 0 ? "+" : ""}${dx}, ${dy >= 0 ? "+" : ""}${dy}`);
+      });
+      const endLook = (e) => { if (lookPid === e.pointerId) lookPid = null; };
+      lookPad.addEventListener("pointerup", endLook);
+      lookPad.addEventListener("pointercancel", endLook);
+    }
+
+    // Action & D-Pad buttons + toggles
+    document.querySelectorAll("#craftTouchHud [data-mc-key], #craftTouchHud [data-mc-action]").forEach((btn) => {
+      const toggleMode = btn.dataset.mcToggle;
+      btn.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        if (toggleMode) {
+          const active = btn.classList.toggle("active");
+          setTouchFeedback(`${btn.textContent.trim()}: ${active ? "ON" : "OFF"}`);
+          return;
+        }
+        btn.classList.add("active");
+        const label = btn.dataset.mcAction || btn.dataset.mcKey || btn.textContent.trim();
+        setTouchFeedback(`Action: ${label}`);
+      });
+      const release = () => { if (!toggleMode) btn.classList.remove("active"); };
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointercancel", release);
+      btn.addEventListener("pointerleave", release);
+    });
+
+    // Hotbar 1-9
+    document.querySelectorAll("#craftTouchHotbar .mc-slot").forEach((slot) => {
+      slot.addEventListener("click", (e) => {
+        e.stopPropagation();
+        document.querySelectorAll("#craftTouchHotbar .mc-slot").forEach((s) => s.classList.remove("active"));
+        slot.classList.add("active");
+        setTouchFeedback(`Hotbar Slot ${slot.dataset.slot}`);
+      });
     });
   }
 

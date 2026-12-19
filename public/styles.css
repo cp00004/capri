@@ -5082,12 +5082,12 @@ textarea.field:focus {
 /* rail nav: APPS is the only sidebar button (opens the apps sheet with every module) */
 .rail-nav .rail-item:not([data-os-nav="apps"]) { display: none !important; }
 
-/* slim always-visible rail under desktop width — the sidebar never disappears, whatever the window size */
+/* slim always-visible rail under desktop width — bottom bar on phones (<700px), left rail on tablets (700-1099px) */
 @media (max-width: 1099px) {
   .rail {
     display: flex; flex-direction: column; gap: 6px;
     position: fixed; left: 0; top: 0; bottom: 0; width: 62px;
-    padding: calc(var(--chrome-h) + 74px) 6px 12px;
+    padding: calc(var(--chrome-h) + env(safe-area-inset-top, 0px) + 74px) 6px 12px;
     overflow-y: auto; scrollbar-width: none;
     background: var(--panel); border-right: 1px solid var(--line); z-index: 40;
   }
@@ -5116,13 +5116,30 @@ textarea.field:focus {
     content: "ECO"; font-size: 8px; font-weight: 700; letter-spacing: .12em; color: var(--mint);
   }
   .rail .eco-nav-new { font-size: 6.5px; padding: 1px 5px; }
-  .stage { padding-left: 74px; }
+  .stage { padding-left: 74px; padding-top: calc(68px + env(safe-area-inset-top, 0px)); }
   .top { padding-left: 74px; }
   .stage-cadre { width: 100%; max-width: 100%; }
   .idplate { flex-wrap: wrap; justify-content: center; max-width: 100%; }
   .idplate-row { padding: 7px 8px 8px; }
-  .portrait { width: min(300px, calc(100vw - 152px)); height: auto; }
+  .portrait { width: min(300px, calc(100vw - 110px)); height: auto; }
   .dock { padding-left: 78px; }
+}
+
+@media (max-width: 700px) {
+  .rail {
+    top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: auto;
+    flex-direction: row; justify-content: space-around; align-items: center;
+    padding: 6px 10px calc(6px + var(--safe-b));
+    border-right: 0; border-top: 1px solid var(--line);
+    background: rgba(17, 20, 22, 0.96);
+    backdrop-filter: blur(12px);
+  }
+  .rail-nav { flex-direction: row; width: 100%; justify-content: space-around; gap: 4px; }
+  .rail .rail-item { flex: 1; max-width: 96px; padding: 7px 6px; }
+  .stage { padding-left: 14px; padding-right: 14px; padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
+  .top { padding-left: 14px; }
+  .portrait { width: min(260px, calc(100vw - 48px)); }
+  .dock { padding-left: 16px; padding-right: 16px; padding-bottom: calc(74px + var(--safe-b)); }
 }
 
 /* Short viewports: allow the layout to scroll instead of clipping controls. */
