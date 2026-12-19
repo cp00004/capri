@@ -109,6 +109,14 @@ public class MainActivity extends BridgeActivity {
 		// Check right away instead of waiting for the first six-hour alarm, so a
 		// long-closed build notices it is stale the moment it opens.
 		new Thread(() -> UpdateChecker.check(this), "capri-update-check").start();
+
+		// Stage 1 own-engine probe: adb can ask Capri to unpack the bundled
+		// OpenJDK runtime and run Capri's probe class inside it.
+		Intent launchIntent = getIntent();
+		if (launchIntent != null && launchIntent.getBooleanExtra("capri_engine_probe", false)) {
+			android.util.Log.i("CapriEngine", "engine probe requested by intent");
+			CapriEngine.startProbe(this);
+		}
 	}
 
 	// Everything the phone has to hand over before she can actually watch: mic,
@@ -319,6 +327,16 @@ public class MainActivity extends BridgeActivity {
 	}
 
 	private class DeviceBridge {
+		@JavascriptInterface
+		public String engineProbe() {
+			return CapriEngine.startProbe(MainActivity.this) ? "ok:started" : "err:busy";
+		}
+
+		@JavascriptInterface
+		public String engineStatus() {
+			return CapriEngine.isRuntimeReady(MainActivity.this) ? "ready" : "missing";
+		}
+
 		@JavascriptInterface
 		public String open(String target) {
 			try {

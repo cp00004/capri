@@ -42,6 +42,7 @@ ad/*.log
 
 # Android build output
 android/app/build/
+android/engine/build/
 ad/voice/*.pth
 ad/voice/*.mp3
 

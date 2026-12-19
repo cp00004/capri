@@ -254,5 +254,62 @@ if (fs.existsSync(pojavJava)) {
   const manifestText = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, "utf8") : "";
   ok("Android manifest can see the Pojav debug package", manifestText.includes('android:name="net.kdt.pojavlaunch.debug"'));
 }
+// ---- Capri's own Java engine (Stage 1) ----
+const appJavaDir = path.join(process.cwd(), "android", "app", "src", "main", "java", "com", "capri", "app");
+for (const f of ["CapriJvm.java", "CapriEngine.java"]) {
+  ok(`own engine source ${f} present`, fs.existsSync(path.join(appJavaDir, f)));
+}
+const engineNative = path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c");
+if (fs.existsSync(engineNative)) {
+  const c = fs.readFileSync(engineNative, "utf8");
+  ok("own engine native glue creates the JVM in-process", /JNI_CreateJavaVM/.test(c));
+  ok("own engine native glue does not exec another launcher", !/\b(system|popen|execv|execl)\s*\(/.test(c));
+  ok("own engine native glue does not use the old JLI launcher", !/JLI_Launch/.test(c));
+} else {
+  ok("own engine native glue present", false);
+}
+const engineAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+for (const abi of engineAbis) {
+  const so = path.join(process.cwd(), "android", "app", "src", "main", "jniLibs", abi, "libcaprijvm.so");
+  ok(`own engine native lib ${abi} present`, fs.existsSync(so) && fs.statSync(so).size > 0);
+}
+const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
+ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
+const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");
+ok("own engine can unpack xz runtime archives", /org\.tukaani:xz:/.test(gradleText));
+const engineJava = path.join(appJavaDir, "CapriEngine.java");
+if (fs.existsSync(engineJava)) {
+  const src = fs.readFileSync(engineJava, "utf8");
+  ok("own engine downloads OpenJDK runtime from the capri-engine release",
+    /releases\/download\/capri-engine/.test(src) && /jre-21-universal\.tar\.xz/.test(src));
+  ok("own engine unpacks the runtime in app-private storage",
+    /XZInputStream/.test(src) && /extractTarXz/.test(src) && /getFilesDir\(\)/.test(src));
+  ok("own engine leaves the existing PLAY flow untouched", !/PojavManager/.test(src));
+}
+const mainActivityPath = path.join(appJavaDir, "MainActivity.java");
+if (fs.existsSync(mainActivityPath)) {
+  const src = fs.readFileSync(mainActivityPath, "utf8");
+  ok("own engine probe can be triggered from adb intent", /capri_engine_probe/.test(src));
+  ok("own engine bridge exposes probe/status", /engineProbe/.test(src) && /engineStatus/.test(src));
+}
+const buildBatPath = path.join(process.cwd(), "scripts", "release", "build-apk.bat");
+if (fs.existsSync(buildBatPath)) {
+  ok("APK build script builds the own engine before gradle",
+    /build-engine\.cjs/.test(fs.readFileSync(buildBatPath, "utf8")));
+}
+if (apk && fs.existsSync(apk)) {
+  try {
+    const jarTool = fs.existsSync("C:\\Java\\jdk-21.0.13.1+2\\bin\\jar.exe")
+      ? "C:\\Java\\jdk-21.0.13.1+2\\bin\\jar.exe" : "jar";
+    const entries = execFileSync(jarTool, ["tf", apk], { encoding: "utf8" }).split(/\r?\n/);
+    for (const abi of engineAbis) {
+      ok(`APK contains libcaprijvm.so for ${abi}`, entries.includes(`lib/${abi}/libcaprijvm.so`));
+    }
+    ok("APK contains the own engine probe jar", entries.includes("assets/engine/capri-probe.jar"));
+  } catch (e) {
+    ok("APK own engine entries readable", false, e.message);
+  }
+}
+
 console.log(bad === 0 ? "\nALL CHECKS PASSED" : `\n${bad} CHECK(S) FAILED`);
 process.exit(bad === 0 ? 0 : 1);
