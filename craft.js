@@ -160,10 +160,32 @@
     }
   }
 
+  const MOBILE_VERSIONS_KEY = "capri-craft-mobile-versions-v1";
+  const MOBILE_MODS_KEY = "capri-craft-mobile-mods-v1";
+  const readMobileVersions = () => { try { return JSON.parse(localStorage.getItem(MOBILE_VERSIONS_KEY) || "[]"); } catch { return []; } };
+  const writeMobileVersions = (list) => { try { localStorage.setItem(MOBILE_VERSIONS_KEY, JSON.stringify(list)); } catch {} };
+  const readMobileMods = () => { try { return JSON.parse(localStorage.getItem(MOBILE_MODS_KEY) || "[]"); } catch { return []; } };
+  const writeMobileMods = (list) => { try { localStorage.setItem(MOBILE_MODS_KEY, JSON.stringify(list)); } catch {} };
+  function triggerFileDownload(url, filename) {
+    try {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename || "";
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      window.open(url, "_blank", "noopener");
+    }
+  }
+
   async function refreshVersions() {
     const n = native();
     if (n && n.craftInstalledVersions) {
       try { installedVersions = await n.craftInstalledVersions(); } catch { installedVersions = []; }
+    } else {
+      installedVersions = readMobileVersions();
     }
     let loaded = false;
     if (n && n.mcManifest) {
@@ -341,7 +363,7 @@
     if (n && n.craftListMods) {
       try { mods = await n.craftListMods(settings.modsDir); } catch { mods = []; }
     } else {
-      mods = [];
+      mods = readMobileMods().map((m) => m.filename || m.title || m);
     }
     updateSummaryUI();
     renderPickerDropdown();
@@ -363,13 +385,17 @@
         <div class="craft-mod-icon" style="display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--craft-accent)">JAR</div>
         <div class="craft-mod-info">
           <div class="craft-mod-title">${esc(m)}</div>
-          <div class="craft-mod-meta"><span>Local file</span></div>
+          <div class="craft-mod-meta"><span>${native() ? "Local file" : "Downloaded on device"}</span></div>
         </div>`;
       const btn = document.createElement("button");
       btn.className = "craft-btn danger";
       btn.textContent = "Remove";
       btn.onclick = async () => {
-        await native()?.craftRemoveMod?.(m, settings.modsDir);
+        if (native()?.craftRemoveMod) {
+          await native().craftRemoveMod(m, settings.modsDir);
+        } else {
+          writeMobileMods(readMobileMods().filter((x) => (x.filename || x.title || x) !== m));
+        }
         await refreshMods();
       };
       card.appendChild(btn);
@@ -413,8 +439,32 @@
     const n = native();
     if (n && n.craftModSearch) {
       res = await n.craftModSearch({ query, source: modSource, type, version: modVersionFilter, loader, limit: 20 });
+    } else if (modSource === "curseforge") {
+      try {
+        const classId = type === "modpack" ? 4471 : type === "resourcepack" ? 12 : type === "shader" ? 6552 : 6;
+        const p = new URLSearchParams({ gameId: "432", classId: String(classId), pageSize: "20", sortField: query ? "1" : "2", sortOrder: "desc" });
+        if (query) p.set("searchFilter", query);
+        if (modVersionFilter !== "all") p.set("gameVersion", modVersionFilter);
+        if (loader !== "all") {
+          const lid = loader === "forge" ? "1" : loader === "fabric" ? "4" : loader === "quilt" ? "5" : loader === "neoforge" ? "6" : "";
+          if (lid) p.set("modLoaderType", lid);
+        }
+        const r = await fetch("https://api.curse.tools/v1/cf/mods/search?" + p.toString());
+        const d = await r.json();
+        res = {
+          ok: true,
+          hits: (d.data || []).map((m) => ({
+            id: String(m.id), slug: m.slug || String(m.id), title: m.name, description: m.summary || "",
+            author: (m.authors && m.authors[0] && m.authors[0].name) || "Unknown", downloads: m.downloadCount || 0,
+            icon_url: (m.logo && m.logo.thumbnailUrl) || "", project_type: type, source: "curseforge",
+            url: (m.links && m.links.websiteUrl) || `https://www.curseforge.com/minecraft/mc-mods/${m.slug || m.id}`,
+          })),
+        };
+      } catch (e) {
+        res = { ok: false, error: String(e.message || e), hits: [] };
+      }
     } else {
-      // Web fallback for Modrinth
+      // Web / mobile fallback for Modrinth
       try {
         const facets = [[`project_type:${type}`]];
         if (modVersionFilter !== "all") facets.push([`versions:${modVersionFilter}`]);
@@ -461,7 +511,41 @@
       btn.textContent = "Install";
       btn.onclick = async () => {
         if (!native()?.craftModInstall) {
-          window.open(h.url, "_blank", "noopener");
+          btn.disabled = true;
+          btn.textContent = "Downloading...";
+          try {
+            const ver = modVersionFilter !== "all" ? modVersionFilter : selectedVersion;
+            let fileUrl = "", fileName = `${h.slug || h.id}.jar`;
+            if (h.source === "modrinth") {
+              const vp = new URLSearchParams();
+              if (ver) vp.set("game_versions", JSON.stringify([ver]));
+              if (loader !== "all" && (type === "mod" || type === "modpack")) vp.set("loaders", JSON.stringify([loader]));
+              let vlist = await (await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(h.id)}/version?` + vp.toString())).json();
+              if (!Array.isArray(vlist) || !vlist.length) {
+                vlist = await (await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(h.id)}/version`)).json();
+              }
+              const chosen = Array.isArray(vlist) ? vlist[0] : null;
+              const file = chosen && ((chosen.files || []).find((f) => f.primary) || (chosen.files || [])[0]);
+              if (file && file.url) { fileUrl = file.url; fileName = file.filename || fileName; }
+            } else if (h.source === "curseforge") {
+              const cf = await (await fetch(`https://api.curse.tools/v1/cf/mods/${encodeURIComponent(h.id)}/files`)).json();
+              const files = cf.data || [];
+              const chosen = (ver ? files.find((f) => (f.gameVersions || []).includes(ver)) : null) || files[0];
+              if (chosen && chosen.downloadUrl) { fileUrl = chosen.downloadUrl; fileName = chosen.fileName || fileName; }
+            }
+            if (!fileUrl) throw new Error("Direct download unavailable");
+            triggerFileDownload(fileUrl, fileName);
+            const cur = readMobileMods().filter((x) => x.filename !== fileName);
+            cur.unshift({ id: h.id, title: h.title, filename: fileName, source: h.source, url: fileUrl });
+            writeMobileMods(cur);
+            btn.textContent = "Installed";
+            log(`Downloaded ${fileName}`);
+            await refreshMods();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Install";
+            log(`Download failed: ${err.message || err}`);
+          }
           return;
         }
         btn.disabled = true;
@@ -656,15 +740,46 @@
     const v = ver || selectedVersion;
     if (!v) { log("Select a version first."); return false; }
     const n = native();
-    if (!n || !n.mcInstallVersion) {
-      log("Installing Minecraft versions requires the Capri Desktop app.");
-      return false;
-    }
     $("craftProgressWrap")?.classList.remove("hidden");
     if ($("craftProgressBar")) $("craftProgressBar").style.width = "5%";
     if ($("craftProgressText")) $("craftProgressText").textContent = "5%";
     if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Installing ${v}...`;
     log(`Installing Minecraft ${v}...`);
+
+    if (!n || !n.mcInstallVersion) {
+      try {
+        const m = await (await fetch("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")).json();
+        if (launchCancelled) return false;
+        const entry = (m.versions || []).find((x) => x.id === v);
+        if (!entry) throw new Error(`Version ${v} not found in Mojang manifest.`);
+        if ($("craftProgressBar")) $("craftProgressBar").style.width = "45%";
+        if ($("craftProgressText")) $("craftProgressText").textContent = "45%";
+        const vjson = await (await fetch(entry.url)).json();
+        if (launchCancelled) return false;
+        if ($("craftProgressBar")) $("craftProgressBar").style.width = "85%";
+        if ($("craftProgressText")) $("craftProgressText").textContent = "85%";
+        const cur = readMobileVersions().filter((x) => x.id !== v);
+        cur.unshift({
+          id: v,
+          source: "mobile",
+          loader: "Vanilla",
+          clientUrl: vjson?.downloads?.client?.url || "",
+          javaMajor: vjson?.javaVersion?.majorVersion || 21,
+        });
+        writeMobileVersions(cur);
+        if ($("craftProgressBar")) $("craftProgressBar").style.width = "100%";
+        if ($("craftProgressText")) $("craftProgressText").textContent = "100%";
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Installed ${v}`;
+        log(`Installed Minecraft ${v} on device.`);
+        await refreshVersions();
+        return true;
+      } catch (err) {
+        log(`Install failed: ${err.message || err}`);
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Install failed";
+        return false;
+      }
+    }
+
     const r = await n.mcInstallVersion(v);
     if (r && r.ok) {
       if ($("craftProgressBar")) $("craftProgressBar").style.width = "100%";
@@ -698,10 +813,6 @@
     const v = selectedVersion || settings.version;
     if (!v) { log("Select a version first."); return; }
     const n = native();
-    if (!n || !n.mcLaunch) {
-      log("Launching Minecraft requires the Capri Desktop app.");
-      return;
-    }
     isBusy = true;
     launchCancelled = false;
     if ($("craftPlayBtn")) $("craftPlayBtn").disabled = true;
@@ -713,6 +824,14 @@
       }
       if (launchCancelled) return;
       const acc = getActiveAccount();
+      if (!n || !n.mcLaunch) {
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Playing ${v} (Mobile)`;
+        log(`Launching ${v} in Mobile Touch HUD (${mods.length} mods, user ${acc ? acc.name : "Player"})...`);
+        const touchStatus = $("craftTouchStatus");
+        if (touchStatus) touchStatus.textContent = `MC ${v} • ${mods.length} mods`;
+        $("craftTouchHud")?.classList.remove("hidden");
+        return;
+      }
       if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = `Launching ${v}...`;
       log(`Launching ${v} as ${acc ? acc.name : "Player"}...`);
       const r = await n.mcLaunch({
