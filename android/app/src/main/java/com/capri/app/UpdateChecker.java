@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider;
 
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
@@ -84,12 +85,15 @@ final class UpdateChecker {
 		}
 	}
 
-	// Downloads the release APK, proves the file is intact and the one we
-	// published, then hands it to the system installer. A half-written file is
-	// what made Android answer "There was a problem parsing the package", so a
-	// failed check deletes the file and retries once before giving up.
-	static boolean downloadAndInstall(Context context, String apkUrl, String version, String sha, long size) {
-		File out = new File(context.getCacheDir(), "capri-update.apk");
+	interface Progress {
+		void onProgress(long done, long total, boolean known);
+	}
+
+	static File cacheFile(Context context) {
+		return new File(context.getCacheDir(), "capri-update.apk");
+	}
+
+	private static String[] resolveMeta(String apkUrl, String sha, long size) {
 		String hash = sha == null ? "" : sha.trim();
 		long want = size;
 		if (hash.isEmpty() || want <= 0) {
@@ -101,12 +105,64 @@ final class UpdateChecker {
 				}
 			}
 		}
+		return new String[] { hash, String.valueOf(want) };
+	}
 
-		for (int attempt = 0; attempt < 2; attempt++) {
+	// Already on disk and still the published build? Opening it is instant, so a
+	// cancelled installer or a second tap never re-downloads the whole APK.
+	static boolean installCached(Context context, String apkUrl, String sha, long size) {
+		try {
+			String[] meta = resolveMeta(apkUrl, sha, size);
+			long want = Long.parseLong(meta[1]);
+			File out = cacheFile(context);
+			if (!isReady(context, out, meta[0], want)) return false;
+			openInstaller(context, out);
+			return true;
+		} catch (Exception err) {
+			return false;
+		}
+	}
+
+	private static boolean isReady(Context context, File file, String hash, long want) {
+		try {
+			if (!file.exists() || file.length() < 2_000_000) return false;
+			if (hash.isEmpty() && want <= 0) return false;
+			if (want > 0 && file.length() != want) return false;
+			if (!hash.isEmpty() && !sha256(file).equalsIgnoreCase(hash)) return false;
+			return parsesAsCapri(context, file);
+		} catch (Exception err) {
+			return false;
+		}
+	}
+
+	// Downloads the release APK, proves the file is intact and the one we
+	// published. Resumes a partial file instead of restarting from zero, and
+	// reuses a finished download when the user cancelled the installer. The
+	// caller opens the installer once this returns true.
+	static boolean downloadAndInstall(Context context, String apkUrl, String sha, long size, Progress progress) {
+		File out = cacheFile(context);
+		String[] meta = resolveMeta(apkUrl, sha, size);
+		String hash = meta[0];
+		long want;
+		try { want = Long.parseLong(meta[1]); } catch (Exception err) { want = 0; }
+
+		if (isReady(context, out, hash, want)) {
+			if (progress != null) progress.onProgress(want > 0 ? want : out.length(), want > 0 ? want : out.length(), true);
+			return true;
+		}
+
+		for (int attempt = 0; attempt < 3; attempt++) {
 			HttpURLConnection conn = null;
+			boolean badFile = false;
 			try {
-				if (out.exists() && !out.delete()) {
-					out = new File(context.getCacheDir(), "capri-update-" + attempt + ".apk");
+				long have = out.exists() ? out.length() : 0;
+				if (want > 0 && have > want) {
+					out.delete();
+					have = 0;
+				}
+				if (have > 0 && have >= want && want > 0) {
+					out.delete();
+					have = 0;
 				}
 				String url = attempt == 0
 						? apkUrl
@@ -116,48 +172,79 @@ final class UpdateChecker {
 				conn.setReadTimeout(120_000);
 				conn.setInstanceFollowRedirects(true);
 				conn.setRequestProperty("User-Agent", "Capri-Android");
-				if (conn.getResponseCode() != 200) throw new Exception("status " + conn.getResponseCode());
+				conn.setRequestProperty("Accept-Encoding", "identity");
+				if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
+				int code = conn.getResponseCode();
+				boolean resumed = code == 206 && have > 0;
+				if (code != 200 && !resumed) throw new Exception("status " + code);
+				if (!resumed) have = 0;
 				long declared = 0;
 				try { declared = Long.parseLong(String.valueOf(conn.getHeaderField("Content-Length"))); } catch (Exception err) { /* streamed */ }
-				long total = 0;
+				long target = want > 0 ? want : (declared > 0 ? have + declared : 0);
+				long total = have;
 				long lastNotify = 0;
-				try (InputStream in = conn.getInputStream(); FileOutputStream os = new FileOutputStream(out)) {
-					byte[] buf = new byte[65_536];
+				try (InputStream in = new BufferedInputStream(conn.getInputStream(), 131_072);
+						FileOutputStream os = new FileOutputStream(out, resumed)) {
+					byte[] buf = new byte[131_072];
 					int n;
 					while ((n = in.read(buf)) > 0) {
 						os.write(buf, 0, n);
 						total += n;
-						if (System.currentTimeMillis() - lastNotify > 500) {
+						if (progress != null && System.currentTimeMillis() - lastNotify > 400) {
 							lastNotify = System.currentTimeMillis();
-							int pct = want > 0 ? (int) (total * 100 / want) : 0;
-							android.app.NotificationManager nm = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-							if (nm != null) {
-								NotificationCompat.Builder b = new NotificationCompat.Builder(context, CHANNEL)
-										.setSmallIcon(R.mipmap.ic_launcher)
-										.setContentTitle("Downloading Capri " + version)
-										.setContentText(pct + "%")
-										.setProgress(100, pct, false)
-										.setOngoing(true);
-								nm.notify(NOTIFICATION_ID, b.build());
-							}
+							progress.onProgress(total, target, target > 0);
 						}
 					}
 				}
-				if (declared > 0 && total != declared) throw new Exception("truncated " + total + "/" + declared);
+				if (declared > 0 && total != have + declared) throw new Exception("truncated " + total + "/" + (have + declared));
 				if (want > 0 && total != want) throw new Exception("wrong size " + total + "/" + want);
 				if (out.length() < 2_000_000) throw new Exception("short download");
-				if (!hash.isEmpty() && !sha256(out).equalsIgnoreCase(hash)) throw new Exception("checksum mismatch");
-				if (!parsesAsCapri(context, out)) throw new Exception("package does not parse");
-				openInstaller(context, out);
-				NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID);
+				if (progress != null) progress.onProgress(total, target > 0 ? target : total, true);
+				if (!hash.isEmpty() && !sha256(out).equalsIgnoreCase(hash)) {
+					badFile = true;
+					throw new Exception("checksum mismatch");
+				}
+				if (!parsesAsCapri(context, out)) {
+					badFile = true;
+					throw new Exception("package does not parse");
+				}
 				return true;
 			} catch (Exception err) {
-				if (out.exists()) out.delete();
+				// Keep a good partial for the next Range attempt; only throw away
+				// a file that is complete but failed integrity checks.
+				if (badFile || (want > 0 && out.exists() && out.length() >= want)) {
+					if (out.exists()) out.delete();
+				}
 			} finally {
 				if (conn != null) conn.disconnect();
 			}
 		}
+		if (out.exists()) out.delete();
 		return false;
+	}
+
+	static void notifyReady(Context context, String version, String apk, String sha, long size) {
+		ensureChannel(context);
+		Intent open = new Intent(context, UpdateInstallActivity.class)
+				.putExtra("version", version == null ? "" : version)
+				.putExtra("apk", apk)
+				.putExtra("sha", sha == null ? "" : sha)
+				.putExtra("size", size)
+				.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+		PendingIntent tap = PendingIntent.getActivity(context, NOTIFICATION_ID, open,
+				PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+		NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL)
+				.setSmallIcon(R.mipmap.ic_launcher)
+				.setContentTitle("Capri " + version + " is downloaded")
+				.setContentText("Tap to install the update.")
+				.setAutoCancel(true)
+				.setPriority(NotificationCompat.PRIORITY_HIGH)
+				.setContentIntent(tap);
+		try {
+			NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build());
+		} catch (Exception err) {
+			/* notifications blocked */
+		}
 	}
 
 	// The SHA-256 and size published next to the download link, or null.
@@ -200,7 +287,7 @@ final class UpdateChecker {
 		}
 	}
 
-	private static void openInstaller(Context context, File file) {
+	static void openInstaller(Context context, File file) {
 		Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
 		Intent install = new Intent(Intent.ACTION_VIEW)
 				.setDataAndType(uri, "application/vnd.android.package-archive")

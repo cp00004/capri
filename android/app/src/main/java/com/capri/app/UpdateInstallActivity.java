@@ -36,13 +36,16 @@ public class UpdateInstallActivity extends Activity {
 		}
 
 		final android.content.Context app = getApplicationContext();
-		new Thread(() -> {
-			boolean ok = UpdateChecker.downloadAndInstall(app, apk, version, sha, size);
-			if (!ok) {
-				UpdateChecker.notifyFailed(app, version.isEmpty() ? "the new build" : version);
-				runOnUiThread(() -> Toast.makeText(app, "Capri update download failed. It will retry automatically.", Toast.LENGTH_LONG).show());
-			}
-			runOnUiThread(this::finish);
-		}, "capri-update-install").start();
+		if (UpdateDownloadService.isRunning()) {
+			finish();
+			return;
+		}
+		// A finished download from an earlier attempt installs instantly.
+		if (UpdateChecker.installCached(app, apk, sha, size)) {
+			finish();
+			return;
+		}
+		UpdateDownloadService.start(app, apk, version, sha, size);
+		finish();
 	}
 }
