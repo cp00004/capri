@@ -120,12 +120,27 @@ final class UpdateChecker {
 				long declared = 0;
 				try { declared = Long.parseLong(String.valueOf(conn.getHeaderField("Content-Length"))); } catch (Exception err) { /* streamed */ }
 				long total = 0;
+				long lastNotify = 0;
 				try (InputStream in = conn.getInputStream(); FileOutputStream os = new FileOutputStream(out)) {
 					byte[] buf = new byte[65_536];
 					int n;
 					while ((n = in.read(buf)) > 0) {
 						os.write(buf, 0, n);
 						total += n;
+						if (System.currentTimeMillis() - lastNotify > 500) {
+							lastNotify = System.currentTimeMillis();
+							int pct = want > 0 ? (int) (total * 100 / want) : 0;
+							android.app.NotificationManager nm = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+							if (nm != null) {
+								NotificationCompat.Builder b = new NotificationCompat.Builder(context, CHANNEL)
+										.setSmallIcon(R.mipmap.ic_launcher)
+										.setContentTitle("Downloading Capri " + version)
+										.setContentText(pct + "%")
+										.setProgress(100, pct, false)
+										.setOngoing(true);
+								nm.notify(NOTIFICATION_ID, b.build());
+							}
+						}
 					}
 				}
 				if (declared > 0 && total != declared) throw new Exception("truncated " + total + "/" + declared);

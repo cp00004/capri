@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.51";
+const APP_VERSION = "6.4.52";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -5863,9 +5863,9 @@ function initUpdates() {
           kicker: `CAPRI v${feed.version} IS OUT`,
           title: bridge ? "UPDATING CAPRI" : "NEW BUILD READY",
           note: bridge
-            ? "Capri is fetching it now. Android asks once to allow installs; after that she updates herself."
+            ? "Downloading in the background. Watch your notification shade for progress - tap the notification when ready to install. You can keep using Capri while it downloads."
             : "Download the APK and install it over this one - your sign-in and memory stay.",
-          percent: -1,
+          percent: 0,
           action: bridge ? null : { label: "DOWNLOAD APK" },
         });
         if (bridge) {
@@ -5876,6 +5876,10 @@ function initUpdates() {
           if (reply && reply !== "ok") {
             updateUi.inProgress = false;
             showNotice("Allow Capri to install apps, then tap update again.", null, null, 10000);
+          } else {
+            // Download happens in the background via the native installer activity.
+            // Hide the update screen after a moment so the user can keep working.
+            setTimeout(() => { if (el.updateScreen) el.updateScreen.classList.add("hidden"); updateUi.shown = false; }, 4000);
           }
           return;
         }
