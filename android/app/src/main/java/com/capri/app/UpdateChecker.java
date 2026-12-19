@@ -150,76 +150,25 @@ final class UpdateChecker {
 			if (progress != null) progress.onProgress(want > 0 ? want : out.length(), want > 0 ? want : out.length(), true);
 			return true;
 		}
-
-		for (int attempt = 0; attempt < 3; attempt++) {
-			HttpURLConnection conn = null;
-			boolean badFile = false;
+		String tag = hash.isEmpty() ? (apkUrl + "|" + want) : hash;
+		final Progress listener = progress;
+		FastDownload.Progress cb = listener == null ? null : (done, total, known) -> listener.onProgress(done, total, known);
+		for (int attempt = 0; attempt < 2; attempt++) {
+			boolean ok = FastDownload.download(apkUrl, out, tag, want, cb);
+			if (!ok) return false;
+			boolean good = false;
 			try {
-				long have = out.exists() ? out.length() : 0;
-				if (want > 0 && have > want) {
-					out.delete();
-					have = 0;
-				}
-				if (have > 0 && have >= want && want > 0) {
-					out.delete();
-					have = 0;
-				}
-				String url = attempt == 0
-						? apkUrl
-						: apkUrl + (apkUrl.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
-				conn = (HttpURLConnection) new URL(url).openConnection();
-				conn.setConnectTimeout(20_000);
-				conn.setReadTimeout(120_000);
-				conn.setInstanceFollowRedirects(true);
-				conn.setRequestProperty("User-Agent", "Capri-Android");
-				conn.setRequestProperty("Accept-Encoding", "identity");
-				if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
-				int code = conn.getResponseCode();
-				boolean resumed = code == 206 && have > 0;
-				if (code != 200 && !resumed) throw new Exception("status " + code);
-				if (!resumed) have = 0;
-				long declared = 0;
-				try { declared = Long.parseLong(String.valueOf(conn.getHeaderField("Content-Length"))); } catch (Exception err) { /* streamed */ }
-				long target = want > 0 ? want : (declared > 0 ? have + declared : 0);
-				long total = have;
-				long lastNotify = 0;
-				try (InputStream in = new BufferedInputStream(conn.getInputStream(), 131_072);
-						FileOutputStream os = new FileOutputStream(out, resumed)) {
-					byte[] buf = new byte[131_072];
-					int n;
-					while ((n = in.read(buf)) > 0) {
-						os.write(buf, 0, n);
-						total += n;
-						if (progress != null && System.currentTimeMillis() - lastNotify > 400) {
-							lastNotify = System.currentTimeMillis();
-							progress.onProgress(total, target, target > 0);
-						}
-					}
-				}
-				if (declared > 0 && total != have + declared) throw new Exception("truncated " + total + "/" + (have + declared));
-				if (want > 0 && total != want) throw new Exception("wrong size " + total + "/" + want);
-				if (out.length() < 2_000_000) throw new Exception("short download");
-				if (progress != null) progress.onProgress(total, target > 0 ? target : total, true);
-				if (!hash.isEmpty() && !sha256(out).equalsIgnoreCase(hash)) {
-					badFile = true;
-					throw new Exception("checksum mismatch");
-				}
-				if (!parsesAsCapri(context, out)) {
-					badFile = true;
-					throw new Exception("package does not parse");
-				}
-				return true;
+				good = out.length() >= 2_000_000
+						&& (want <= 0 || out.length() == want)
+						&& (hash.isEmpty() || sha256(out).equalsIgnoreCase(hash))
+						&& parsesAsCapri(context, out);
 			} catch (Exception err) {
-				// Keep a good partial for the next Range attempt; only throw away
-				// a file that is complete but failed integrity checks.
-				if (badFile || (want > 0 && out.exists() && out.length() >= want)) {
-					if (out.exists()) out.delete();
-				}
-			} finally {
-				if (conn != null) conn.disconnect();
+				good = false;
 			}
+			if (good) return true;
+			// Complete but wrong bytes: discard both file and parts and fetch once more.
+			FastDownload.reset(out);
 		}
-		if (out.exists()) out.delete();
 		return false;
 	}
 

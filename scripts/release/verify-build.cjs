@@ -102,7 +102,7 @@ if (fs.existsSync(exeDir)) {
     ok("packaged dev.js has no generic \"unknown error\" fallback", !/\|\| "unknown error"/.test(dev));
     // The studio used to lock itself for the whole session after any run: the
     // `finally` referenced a `ticker` never declared in runShorts, threw, and
-    // skipped the release. The × and PICK VIDEOS then did nothing.
+    // skipped the release. The Ã— and PICK VIDEOS then did nothing.
     ok("packaged dev.js releases the studio lock", /dev\.shortsBusy = false;/.test(dev));
     ok("packaged dev.js has no undeclared ticker in runShorts", !/if \(ticker\) clearInterval\(ticker\);/.test(dev));
     ok("packaged dev.js removes a video without the lock", /function removeVideo[\s\S]{0,600}?dev\.videos\.splice\(/.test(dev));
@@ -243,5 +243,16 @@ if (fs.existsSync(androidPub)) {
   }
 }
 
+// ---- pojav engine wiring ----
+const pojavJava = path.join(process.cwd(), "android", "app", "src", "main", "java", "com", "capri", "app", "PojavManager.java");
+if (fs.existsSync(pojavJava)) {
+  const pojavText = fs.readFileSync(pojavJava, "utf8");
+  ok("Pojav engine accepts the official .debug package",
+    /net\.kdt\.pojavlaunch\.debug|PACKAGE_PREFIX/.test(pojavText) && /isPojavPackage/.test(pojavText));
+  ok("Pojav engine uses the parallel downloader", /FastDownload\.download/.test(pojavText));
+  const manifestPath = path.join(process.cwd(), "android", "app", "src", "main", "AndroidManifest.xml");
+  const manifestText = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, "utf8") : "";
+  ok("Android manifest can see the Pojav debug package", manifestText.includes('android:name="net.kdt.pojavlaunch.debug"'));
+}
 console.log(bad === 0 ? "\nALL CHECKS PASSED" : `\n${bad} CHECK(S) FAILED`);
 process.exit(bad === 0 ? 0 : 1);
