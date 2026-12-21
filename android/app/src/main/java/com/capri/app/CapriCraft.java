@@ -443,6 +443,7 @@ final class CapriCraft {
         File assets = assetsDir(app);
         String nativesDir = app.getApplicationInfo().nativeLibraryDir;
         String name = sanitizeUsername(username);
+        seedMojoDefaults(app);
 
         // Classpath: our Android LWJGL2 layer first, then libraries, then the client.
         StringBuilder cp = new StringBuilder();
@@ -541,6 +542,11 @@ final class CapriCraft {
             jvm.add("-Djava.library.path=" + nativesDir);
         }
         jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
+        if (new File(nativesDir, "libgl4es_114.so").isFile()) {
+            jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
+        }
+        jvm.add("-Dlog4j2.formatMsgNoLookups=true");
+        jvm.add("-Duser.home=" + root(app).getAbsolutePath());
         jvm.add("-Dminecraft.launcher.brand=Capri");
         jvm.add("-Dminecraft.launcher.version=1");
         jvm.add("-Djava.awt.headless=true");
@@ -787,6 +793,36 @@ final class CapriCraft {
         StringBuilder sb = new StringBuilder(d.length * 2);
         for (byte b : d) sb.append(String.format("%02x", b & 0xff));
         return sb.toString();
+    }
+
+    private static void seedMojoDefaults(Context app) {
+        try {
+            File gameRoot = root(app);
+            if (!gameRoot.exists()) gameRoot.mkdirs();
+            File opts = new File(gameRoot, "options.txt");
+            if (!opts.isFile()) {
+                copyAssetToFile(app, "mojo/options.txt", opts);
+            }
+            File workResolv = new File(CapriEngine.workDir(app), "resolv.conf");
+            if (!workResolv.isFile()) {
+                copyAssetToFile(app, "mojo/resolv.conf", workResolv);
+            }
+            File rootResolv = new File(gameRoot, "resolv.conf");
+            if (!rootResolv.isFile()) {
+                copyAssetToFile(app, "mojo/resolv.conf", rootResolv);
+            }
+        } catch (Exception err) {
+            Log.w(TAG, "seedMojoDefaults failed: " + err.getMessage());
+        }
+    }
+
+    private static void copyAssetToFile(Context app, String assetPath, File out) throws IOException {
+        File parent = out.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        try (InputStream in = app.getAssets().open(assetPath);
+             OutputStream os = new FileOutputStream(out)) {
+            copy(in, os);
+        }
     }
 
     static String readText(File file) throws IOException {

@@ -15,7 +15,10 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.widget.Button;
+import android.widget.GridLayout;
 
 import org.json.JSONObject;
 
@@ -32,6 +35,11 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private TextView statusView;
     private ProgressBar progressView;
     private FrameLayout loadingOverlay;
+    private FrameLayout controlsOverlay;
+    private Button hudToggleBtn;
+    private boolean hudVisible = true;
+    private boolean sprintOn = false;
+    private boolean sneakOn = false;
     private volatile boolean surfaceReady = false;
     private volatile boolean launchStarted = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -45,9 +53,12 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
+        surfaceView.setOnTouchListener((v, ev) -> handleSurfaceTouch(ev));
         root.addView(surfaceView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+
+        buildControlsOverlay(root);
 
         loadingOverlay = new FrameLayout(this);
         loadingOverlay.setBackgroundColor(0xCC101722);
@@ -292,7 +303,188 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     void onMinecraftFirstFrame() {
         ui.post(() -> {
             if (loadingOverlay != null && !isFinishing()) loadingOverlay.setVisibility(View.GONE);
+            if (controlsOverlay != null && !isFinishing()) controlsOverlay.setVisibility(View.VISIBLE);
+            if (hudToggleBtn != null && !isFinishing()) hudToggleBtn.setVisibility(View.VISIBLE);
         });
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private Button makeControlButton(String label, int bgColor) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(11f);
+        b.setAllCaps(false);
+        b.setPadding(dp(4), dp(2), dp(4), dp(2));
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(bgColor);
+        gd.setCornerRadius(dp(10));
+        gd.setStroke(dp(1), 0x55FFFFFF);
+        b.setBackground(gd);
+        return b;
+    }
+
+    private void bindKeyButton(Button b, final int lwjglKey) {
+        b.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.setAlpha(0.65f);
+                    CapriJvm.inputKey(lwjglKey, true);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.setAlpha(1f);
+                    CapriJvm.inputKey(lwjglKey, false);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void bindMouseButton(Button b, final int mouseBtn) {
+        b.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.setAlpha(0.65f);
+                    CapriJvm.inputMouseButton(mouseBtn, true);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.setAlpha(1f);
+                    CapriJvm.inputMouseButton(mouseBtn, false);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void buildControlsOverlay(FrameLayout root) {
+        controlsOverlay = new FrameLayout(this);
+        controlsOverlay.setVisibility(View.GONE);
+
+        // Top utility bar (ESC, CHAT, TAB, F5)
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        int[][] topKeys = new int[][] { {1}, {20}, {15}, {63} };
+        String[] topLabels = new String[] { "ESC", "CHAT", "TAB", "F5" };
+        for (int i = 0; i < topLabels.length; i++) {
+            Button b = makeControlButton(topLabels[i], 0x88121722);
+            bindKeyButton(b, topKeys[i][0]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(34));
+            lp.rightMargin = dp(6);
+            topBar.addView(b, lp);
+        }
+        FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        topLp.setMargins(dp(12), dp(10), 0, 0);
+        controlsOverlay.addView(topBar, topLp);
+
+        // Left Movement D-Pad (W/A/S/D + Sprint + Sneak)
+        GridLayout dpad = new GridLayout(this);
+        dpad.setColumnCount(3);
+        dpad.setRowCount(4);
+        int btnSize = dp(48);
+        int gap = dp(4);
+
+        Button up = makeControlButton("▲", 0x88182232); bindKeyButton(up, 17);
+        Button left = makeControlButton("◀", 0x88182232); bindKeyButton(left, 30);
+        Button mid = makeControlButton("RUN", 0x88182232);
+        mid.setOnClickListener(v -> {
+            sprintOn = !sprintOn;
+            CapriJvm.inputKey(29, sprintOn);
+            v.setAlpha(sprintOn ? 1f : 0.7f);
+            ((GradientDrawable) v.getBackground()).setColor(sprintOn ? 0xCC10B981 : 0x88182232);
+        });
+        Button right = makeControlButton("▶", 0x88182232); bindKeyButton(right, 32);
+        Button down = makeControlButton("▼", 0x88182232); bindKeyButton(down, 31);
+        Button sneak = makeControlButton("SNEAK", 0x88182232);
+        sneak.setOnClickListener(v -> {
+            sneakOn = !sneakOn;
+            CapriJvm.inputKey(42, sneakOn);
+            ((GradientDrawable) v.getBackground()).setColor(sneakOn ? 0xCC0EA5E9 : 0x88182232);
+        });
+
+        dpad.addView(up, gridLp(1, 0, 1, btnSize, btnSize, gap));
+        dpad.addView(left, gridLp(0, 1, 1, btnSize, btnSize, gap));
+        dpad.addView(mid, gridLp(1, 1, 1, btnSize, btnSize, gap));
+        dpad.addView(right, gridLp(2, 1, 1, btnSize, btnSize, gap));
+        dpad.addView(down, gridLp(1, 2, 1, btnSize, btnSize, gap));
+        dpad.addView(sneak, gridLp(0, 3, 3, btnSize * 3 + gap * 2, dp(36), gap));
+
+        FrameLayout.LayoutParams dpadLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        dpadLp.setMargins(dp(16), 0, 0, dp(64));
+        controlsOverlay.addView(dpad, dpadLp);
+
+        // Right Action Pad (ATK, USE, JMP, INV, DROP)
+        GridLayout actions = new GridLayout(this);
+        actions.setColumnCount(2);
+        actions.setRowCount(3);
+        int actW = dp(58);
+        int actH = dp(46);
+
+        Button atk = makeControlButton("ATK", 0x99DC2626); bindMouseButton(atk, 0);
+        Button use = makeControlButton("USE", 0x990284C7); bindMouseButton(use, 1);
+        Button inv = makeControlButton("INV", 0x88182232); bindKeyButton(inv, 18);
+        Button drop = makeControlButton("DROP", 0x88182232); bindKeyButton(drop, 16);
+        Button jmp = makeControlButton("JUMP", 0x9910B981); bindKeyButton(jmp, 57);
+
+        actions.addView(atk, gridLp(0, 0, 1, actW, actH, gap));
+        actions.addView(use, gridLp(1, 0, 1, actW, actH, gap));
+        actions.addView(inv, gridLp(0, 1, 1, actW, dp(38), gap));
+        actions.addView(drop, gridLp(1, 1, 1, actW, dp(38), gap));
+        actions.addView(jmp, gridLp(0, 2, 2, actW * 2 + gap, dp(44), gap));
+
+        FrameLayout.LayoutParams actLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        actLp.setMargins(0, 0, dp(16), dp(64));
+        controlsOverlay.addView(actions, actLp);
+
+        // Bottom 9-slot Hotbar
+        LinearLayout hotbar = new LinearLayout(this);
+        hotbar.setOrientation(LinearLayout.HORIZONTAL);
+        hotbar.setGravity(Gravity.CENTER);
+        for (int s = 1; s <= 9; s++) {
+            final int keyCode = s + 1; // LWJGL KEY_1=2 .. KEY_9=10
+            Button slot = makeControlButton(String.valueOf(s), 0x88101622);
+            bindKeyButton(slot, keyCode);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(34), dp(34));
+            slp.setMargins(dp(2), 0, dp(2), 0);
+            hotbar.addView(slot, slp);
+        }
+        FrameLayout.LayoutParams hotLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        hotLp.setMargins(0, 0, 0, dp(12));
+        controlsOverlay.addView(hotbar, hotLp);
+
+        root.addView(controlsOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Always-visible HUD toggle in top-right
+        hudToggleBtn = makeControlButton("HUD", 0x99121722);
+        hudToggleBtn.setVisibility(View.GONE);
+        hudToggleBtn.setOnClickListener(v -> {
+            hudVisible = !hudVisible;
+            controlsOverlay.setVisibility(hudVisible ? View.VISIBLE : View.GONE);
+        });
+        FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(dp(52), dp(34), Gravity.TOP | Gravity.END);
+        hudLp.setMargins(0, dp(10), dp(12), 0);
+        root.addView(hudToggleBtn, hudLp);
+    }
+
+    private GridLayout.LayoutParams gridLp(int col, int row, int colSpan, int w, int h, int gap) {
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                GridLayout.spec(row), GridLayout.spec(col, colSpan));
+        lp.width = w;
+        lp.height = h;
+        lp.setMargins(gap / 2, gap / 2, gap / 2, gap / 2);
+        return lp;
     }
 
     private String strExtra(String key, String def) {
@@ -300,18 +492,21 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         return (v == null || v.trim().isEmpty()) ? def : v.trim();
     }
 
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        // Minimal forwarding: tap maps to left click, drag moves mouse.
-        int x = (int) ev.getX();
-        int y = (int) ev.getY();
+    private boolean handleSurfaceTouch(MotionEvent ev) {
+        int idx = ev.getActionIndex();
+        int x = (int) ev.getX(idx);
+        int y = (int) ev.getY(idx);
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-            case MotionEvent.ACTION_MOVE:
+            case MotionEvent.ACTION_POINTER_DOWN:
                 CapriJvm.inputMouseMove(x, y);
-                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) CapriJvm.inputMouseButton(0, true);
+                CapriJvm.inputMouseButton(0, true);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                CapriJvm.inputMouseMove((int) ev.getX(), (int) ev.getY());
                 break;
             case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_CANCEL:
                 CapriJvm.inputMouseMove(x, y);
                 CapriJvm.inputMouseButton(0, false);
