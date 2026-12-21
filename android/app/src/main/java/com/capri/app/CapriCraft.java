@@ -613,8 +613,8 @@ final class CapriCraft {
         jvm.add("-Djava.io.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
         jvm.add("-Xmx" + ramMb + "m");
         jvm.add("-Xms256m");
-        // JIT stays enabled (interpreter-only -Xint made Minecraft load for minutes).
-        // -Xrs plus libjsig keep HotSpot's signal handling compatible with ART.
+        // First bring-up stability on Android: avoid JIT/signal interactions.
+        jvm.add("-Xint");
         jvm.add("-Xrs");
         jvm.add("-XX:ErrorFile=" + new File(root(app), "hs_err_%p.log").getAbsolutePath());
         // JNI_CreateJavaVM needs the single-token '=' form (space-separated

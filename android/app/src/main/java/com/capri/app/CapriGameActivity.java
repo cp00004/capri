@@ -46,6 +46,13 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            Log.e(TAG, "Uncaught exception in " + thread.getName(), throwable);
+            try {
+                CapriCraft.gameFinished(getApplicationContext(), -1, "Crash: " + (throwable.getMessage() == null ? String.valueOf(throwable) : throwable.getMessage()));
+            } catch (Throwable ignored) {}
+            finish();
+        });
         super.onCreate(savedInstanceState);
 
         FrameLayout root = new FrameLayout(this);
@@ -139,6 +146,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private void maybeLaunch() {
         if (launchStarted || !surfaceReady) return;
         launchStarted = true;
+        Log.i(TAG, "maybeLaunch: surfaceReady=" + surfaceReady + " size=" + surfaceView.getWidth() + "x" + surfaceView.getHeight());
         final String version = strExtra("version", CapriCraft.DEFAULT_VERSION);
         final String username = strExtra("username", "Player");
         final String server = strExtra("server", "");
