@@ -17,7 +17,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLongArray;
 
 // Capri's own Java Edition runtime manager. It downloads the open-source
 // OpenJDK 21 Android runtime into Capri's private storage, unpacks it, and
@@ -98,19 +104,46 @@ final class CapriEngine {
                 "jre-21-universal.tar.xz",
                 "jre-21-bin-" + abi + ".tar.xz"
         };
-        for (String name : archives) {
-            File out = new File(downloads, name);
-            String url = ENGINE_ASSET_BASE + name;
-            Log.i(TAG, "downloading " + url);
-            if (progress != null) progress.onProgress("download " + name, 0, 0, false);
-            boolean ok = FastDownload.download(url, out, RUNTIME_TAG + "|" + name, 0,
-                    (done, total, known) -> {
-                        if (progress != null) progress.onProgress("download " + name, done, total, known);
-                    });
-            if (!ok || !out.isFile() || out.length() == 0) {
-                throw new IOException("download failed: " + url);
+        final AtomicLongArray archiveDone = new AtomicLongArray(archives.length);
+        final AtomicLongArray archiveTotal = new AtomicLongArray(archives.length);
+        ExecutorService pool = Executors.newFixedThreadPool(archives.length);
+        List<Future<Boolean>> tasks = new ArrayList<>();
+        try {
+            for (int i = 0; i < archives.length; i++) {
+                final int index = i;
+                final String name = archives[i];
+                final File out = new File(downloads, name);
+                final String url = ENGINE_ASSET_BASE + name;
+                Log.i(TAG, "downloading " + url);
+                tasks.add(pool.submit(() -> {
+                    boolean ok = FastDownload.download(url, out, RUNTIME_TAG + "|" + name, 0,
+                            (done, total, known) -> {
+                                if (known && total > 0) {
+                                    archiveDone.set(index, done);
+                                    archiveTotal.set(index, total);
+                                }
+                                long sumDone = 0;
+                                long sumTotal = 0;
+                                for (int n = 0; n < archives.length; n++) {
+                                    sumDone += archiveDone.get(n);
+                                    sumTotal += archiveTotal.get(n);
+                                }
+                                if (progress != null) progress.onProgress("download runtime", sumDone, sumTotal, sumTotal > 0);
+                            });
+                    if (!ok || !out.isFile() || out.length() == 0) throw new IOException("download failed: " + url);
+                    Log.i(TAG, "downloaded " + name + " (" + out.length() + " bytes)");
+                    return true;
+                }));
             }
-            Log.i(TAG, "downloaded " + name + " (" + out.length() + " bytes)");
+            for (Future<Boolean> task : tasks) {
+                if (!task.get()) throw new IOException("runtime download failed");
+            }
+        } catch (Exception err) {
+            Throwable cause = err.getCause() == null ? err : err.getCause();
+            if (cause instanceof IOException) throw (IOException) cause;
+            throw new IOException("runtime download failed", cause);
+        } finally {
+            pool.shutdownNow();
         }
 
         File staging = new File(engine, RUNTIME_NAME + ".tmp");

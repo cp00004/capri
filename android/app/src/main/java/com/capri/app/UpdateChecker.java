@@ -87,6 +87,7 @@ final class UpdateChecker {
 
 	interface Progress {
 		void onProgress(long done, long total, boolean known);
+		default void onStatus(String status) {}
 	}
 
 	static File cacheFile(Context context) {
@@ -152,10 +153,19 @@ final class UpdateChecker {
 		}
 		String tag = hash.isEmpty() ? (apkUrl + "|" + want) : hash;
 		final Progress listener = progress;
-		FastDownload.Progress cb = listener == null ? null : (done, total, known) -> listener.onProgress(done, total, known);
+		final java.util.concurrent.atomic.AtomicLong highest = new java.util.concurrent.atomic.AtomicLong();
 		for (int attempt = 0; attempt < 2; attempt++) {
+			if (listener != null) listener.onStatus(attempt == 0 ? "Downloading Capri update" : "Retrying update check");
+			FastDownload.Progress cb = listener == null ? null : (done, total, known) -> {
+				if (!known || total <= 0) { listener.onProgress(done, total, known); return; }
+				long cap = Math.max(0, total - 1);
+				long visible = Math.max(highest.get(), Math.min(done, cap));
+				highest.accumulateAndGet(visible, Math::max);
+				listener.onProgress(visible, total, true);
+			};
 			boolean ok = FastDownload.download(apkUrl, out, tag, want, cb);
 			if (!ok) return false;
+			if (listener != null) listener.onStatus("Verifying Capri update");
 			boolean good = false;
 			try {
 				good = out.length() >= 2_000_000
@@ -165,7 +175,10 @@ final class UpdateChecker {
 			} catch (Exception err) {
 				good = false;
 			}
-			if (good) return true;
+			if (good) {
+				if (listener != null) listener.onProgress(want > 0 ? want : out.length(), want > 0 ? want : out.length(), true);
+				return true;
+			}
 			// Complete but wrong bytes: discard both file and parts and fetch once more.
 			FastDownload.reset(out);
 		}

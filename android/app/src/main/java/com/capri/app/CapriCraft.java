@@ -136,7 +136,11 @@ final class CapriCraft {
         Thread t = new Thread(() -> {
             try {
                 ensureRuntime(app);
-                install(app, id, true);
+                if (isInstalled(app, id)) {
+                    report(null, "installed", 94, "Minecraft " + id + " is already installed");
+                } else {
+                    install(app, id, true);
+                }
                 report(null, "launch", 96, "Opening Minecraft " + id);
                 launchGame(app, id, username, server);
                 report(null, "launch", 97, "Minecraft is starting");
@@ -166,7 +170,11 @@ final class CapriCraft {
         Thread t = new Thread(() -> {
             try {
                 ensureRuntime(app);
-                install(app, id, false);
+                if (isInstalled(app, id)) {
+                    report(null, "installed", 100, "Minecraft " + id + " is already installed");
+                } else {
+                    install(app, id, false);
+                }
                 report(null, "installed", 100, "Installed Minecraft " + id);
             } catch (Throwable err) {
                 lastError = String.valueOf(err.getMessage() == null ? err : err.getMessage());

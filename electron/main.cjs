@@ -2984,6 +2984,21 @@ function extractJarNatives(jarPath, nativesDir) {
   }
 }
 
+function extractGameNativesOnce(jarPath, nativesDir) {
+  try {
+    if (!fs.existsSync(jarPath)) return;
+    ensureDir(nativesDir);
+    const st = fs.statSync(jarPath);
+    const key = `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    const marker = path.join(nativesDir, `.capri-${crypto.createHash("sha1").update(path.resolve(jarPath)).digest("hex").slice(0, 12)}.ready`);
+    try { if (fs.readFileSync(marker, "utf8") === key) return; } catch {}
+    extractJarNatives(jarPath, nativesDir);
+    fs.writeFileSync(marker, key);
+  } catch (err) {
+    // A stale marker or archive must not stop launch; retry extraction next time.
+  }
+}
+
 function getJavaMajorVersion(javaExe) {
   try {
     const { spawnSync } = require("child_process");
@@ -3072,15 +3087,18 @@ async function ensureJavaForVersion(minMajor, sendLog) {
 }
 
 async function downloadInBatches(items, concurrency, worker, onTick) {
+  let next = 0;
   let done = 0;
-  for (let i = 0; i < items.length; i += concurrency) {
-    const batch = items.slice(i, i + concurrency);
-    await Promise.all(batch.map(async (item) => {
-      try { await worker(item); } catch {}
-      done++;
+  const workers = Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      await worker(items[index]);
+      done += 1;
       if (onTick) onTick(done, items.length);
-    }));
-  }
+    }
+  });
+  await Promise.all(workers);
 }
 
 let activeInstallAbort = null;
@@ -3293,13 +3311,13 @@ ipcMain.handle("mc-launch", async (event, cfg) => {
         if (!fs.existsSync(lp)) lp = path.join(mcLibsDir(), lib.downloads.artifact.path);
         if (fs.existsSync(lp)) {
           cp.push(lp);
-          if (/natives-windows/i.test(lp)) extractJarNatives(lp, nativesDir);
+          if (/natives-windows/i.test(lp)) extractGameNativesOnce(lp, nativesDir);
         }
       }
       const natKey = lib.natives && lib.natives.windows ? lib.natives.windows.replace("${arch}", "64") : null;
       if (natKey && lib.downloads && lib.downloads.classifiers && lib.downloads.classifiers[natKey]) {
         const np = path.join(libsBase, lib.downloads.classifiers[natKey].path);
-        if (fs.existsSync(np)) extractJarNatives(np, nativesDir);
+        if (fs.existsSync(np)) extractGameNativesOnce(np, nativesDir);
       }
     }
 

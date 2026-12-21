@@ -102,7 +102,14 @@ public class UpdateDownloadService extends Service {
 			boolean ok = false;
 			try {
 				ok = UpdateChecker.downloadAndInstall(getApplicationContext(), apk, sha, size,
-						(done, total, known) -> postProgress(label, done, total, known));
+						new UpdateChecker.Progress() {
+							@Override public void onProgress(long done, long total, boolean known) {
+								postProgress(currentLabel, done, total, known);
+							}
+							@Override public void onStatus(String status) {
+								postStatus(status);
+							}
+						});
 			} catch (Exception err) {
 				ok = false;
 			} finally {
@@ -162,6 +169,17 @@ public class UpdateDownloadService extends Service {
 			if (nm != null) nm.notify(UpdateChecker.NOTIFICATION_ID, progressNotification(label, done, total, known));
 		} catch (Exception err) {
 			/* notifications blocked */
+		}
+	}
+
+	private void postStatus(String status) {
+		currentLabel = status;
+		try {
+			NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+			if (nm != null) nm.notify(UpdateChecker.NOTIFICATION_ID,
+					progressNotification(currentLabel, lastDone, lastTotal, lastKnown));
+		} catch (Exception err) {
+			/* notification may no longer be visible */
 		}
 	}
 
