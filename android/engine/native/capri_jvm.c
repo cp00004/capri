@@ -292,6 +292,48 @@ static void log_pending_output(const char *work_dir) {
     log_output_file(work_dir, "previous");
 }
 
+// The game shares Capri's process, so when HotSpot exits (Minecraft calls
+// System.exit after a crash report or on quit) or aborts, the whole app goes
+// with it. These hooks (the same "exit"/"abort" JavaVMOptions Mojo's launcher
+// registers) record why in last-launch-status.json before the process ends, so
+// Capri Craft can show the reason when it reopens instead of dying silently.
+static char *g_work_dir = NULL;
+
+static void write_launch_status(const char *stage, const char *message, const char *error) {
+    if (!g_work_dir) return;
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/last-launch-status.json", g_work_dir);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "{\"stage\":\"%s\",\"message\":\"%s\",\"error\":\"%s\"}", stage, message, error);
+    fflush(f);
+    fsync(fileno(f));
+    fclose(f);
+}
+
+__attribute__((noreturn)) static void capri_vm_exit(jint code) {
+    LOGI("JVM exit hook called, code=%d", (int) code);
+    if (code == 0) {
+        write_launch_status("closed", "Minecraft closed", "");
+    } else {
+        char msg[320];
+        snprintf(msg, sizeof(msg),
+                "Minecraft exited (%d). The game stopped itself (crash report or System.exit); see jvm.log and hs_err logs in files/engine.",
+                (int) code);
+        write_launch_status("error", msg, msg);
+    }
+    usleep(300000); // let the jvm.log tee thread flush the last lines
+    _exit(code == 0 ? 0 : 1);
+}
+
+__attribute__((noreturn)) static void capri_vm_abort(void) {
+    LOGE("JVM abort hook called");
+    const char *msg = "Minecraft crashed (JVM abort). See jvm.log and hs_err logs in files/engine.";
+    write_launch_status("error", msg, msg);
+    usleep(300000);
+    _exit(134);
+}
+
 JNIEXPORT jint JNICALL
 Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_dir,
         jstring j_work_dir, jstring j_main_class, jobjectArray j_jvm_args, jobjectArray j_program_args) {
@@ -456,6 +498,13 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
             LOGI("jvm option: %s", jvm_argv[i]);
             option_count++;
         }
+        // jvm_argc + 4 slots were allocated: room for the two hook options.
+        options[option_count].optionString = "exit";
+        options[option_count].extraInfo = (void *) capri_vm_exit;
+        option_count++;
+        options[option_count].optionString = "abort";
+        options[option_count].extraInfo = (void *) capri_vm_abort;
+        option_count++;
     }
 
     JNIEnv *jenv = NULL;
@@ -484,6 +533,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         LOGI("reusing existing JVM for the installed Minecraft classpath");
     } else {
         redirect_output_to_file(work_dir);
+        if (!g_work_dir) g_work_dir = strdup(work_dir);
         JavaVMInitArgs vm_args;
         memset(&vm_args, 0, sizeof(vm_args));
         vm_args.version = JNI_VERSION_1_6;

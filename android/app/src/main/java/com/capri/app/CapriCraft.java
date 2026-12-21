@@ -111,6 +111,12 @@ final class CapriCraft {
 
     private static Context currentApp;
 
+    // Lets a freshly started process read the status the previous run left on
+    // disk (e.g. the exit code recorded by the JVM exit hook).
+    static void attach(Context context) {
+        if (context != null && currentApp == null) currentApp = context.getApplicationContext();
+    }
+
     private static void report(Progress p, String st, int pct, String msg) {
         stage = st;
         percent = Math.max(0, Math.min(100, pct));
@@ -607,8 +613,8 @@ final class CapriCraft {
         jvm.add("-Djava.io.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
         jvm.add("-Xmx" + ramMb + "m");
         jvm.add("-Xms256m");
-        // First bring-up stability on Android: avoid JIT/signal interactions.
-        jvm.add("-Xint");
+        // JIT stays enabled (interpreter-only -Xint made Minecraft load for minutes).
+        // -Xrs plus libjsig keep HotSpot's signal handling compatible with ART.
         jvm.add("-Xrs");
         jvm.add("-XX:ErrorFile=" + new File(root(app), "hs_err_%p.log").getAbsolutePath());
         // JNI_CreateJavaVM needs the single-token '=' form (space-separated

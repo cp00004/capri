@@ -104,6 +104,7 @@ public class MainActivity extends BridgeActivity {
 		}
 
 		requestRuntime(false);
+		CapriCraft.attach(this);
 		NnnReceiver.schedule(this);
 		UpdateScheduler.schedule(this);
 		// Check right away instead of waiting for the first six-hour alarm, so a

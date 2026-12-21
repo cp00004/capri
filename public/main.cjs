@@ -520,7 +520,7 @@ function otherCapriProcs() {
   try {
     const out = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
       `Get-CimInstance Win32_Process -Filter "Name='Capri.exe'" | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -notmatch '--type=' -and $_.CommandLine -notmatch '--nnn-guard' } | ForEach-Object { "$($_.ProcessId)|$($_.ExecutablePath)" }`,
-    ], { encoding: "utf8", timeout: 8000, windowsHide: true });
+    ], { encoding: "utf8", timeout: 2000, windowsHide: true });
     return String(out).split(/\r?\n/).map((line) => {
       const at = line.indexOf("|");
       if (at < 1) return null;
@@ -958,8 +958,6 @@ function createWindow() {
     // flash from a process that was never meant to be on screen. The real app is
     // unaffected: it is still built visible.
     show:            !HIDDEN_MODE,
-    titleBarStyle:   "hidden",
-    titleBarOverlay: { color: "#09090b", symbolColor: "#a1a1aa", height: 34 },
     autoHideMenuBar: true,
     resizable:       true,
     maximizable:     true,
@@ -2793,24 +2791,119 @@ ipcMain.handle("capri-session-clear", () => {
 
 // ---- Capri Craft (Minecraft launcher) ----
 const craftVersionsDir = () => path.join(app.getPath("home"), ".minecraft", "versions");
+const mcRoot = () => path.join(app.getPath("appData"), ".capricraft");
+const mcVersionsDir = () => path.join(mcRoot(), "versions");
+const mcLibsDir = () => path.join(mcRoot(), "libraries");
+const mcAssetsDir = () => path.join(mcRoot(), "assets");
+const mcGameDir = () => path.join(mcRoot(), "game");
+const mcModsDir = () => path.join(mcGameDir(), "mods");
+
 ipcMain.handle("craft-list-versions", async () => {
   return ["1.21.4","1.21.3","1.21.2","1.21.1","1.21","1.20.6","1.20.5","1.20.4","1.20.3","1.20.2","1.20.1","1.20","1.19.4","1.19.3","1.19.2","1.19.1","1.19","1.18.2","1.18.1","1.18","1.17.1","1.17","1.16.5","1.16.4","1.16.3","1.16.2","1.16.1","1.16","1.15.2","1.15.1","1.15","1.14.4","1.14.3","1.14.2","1.14.1","1.14","1.13.2","1.13.1","1.13","1.12.2","1.12.1","1.12"];
 });
+ipcMain.handle("craft-installed-versions", async () => {
+  const out = [];
+  const seen = new Set();
+  for (const [dir, source] of [[mcVersionsDir(), "capricraft"], [craftVersionsDir(), "minecraft"]]) {
+    try {
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        const j = path.join(dir, name, name + ".json");
+        if (fs.existsSync(j) && !seen.has(name)) {
+          seen.add(name);
+          const loader = /fabric/i.test(name) ? "Fabric" : /neoforge/i.test(name) ? "NeoForge" : /forge/i.test(name) ? "Forge" : /quilt/i.test(name) ? "Quilt" : "Vanilla";
+          out.push({ id: name, source, loader, path: path.join(dir, name) });
+        }
+      }
+    } catch {}
+  }
+  return out;
+});
 ipcMain.handle("craft-list-mods", async (_e, dir) => {
   try {
-    const d = dir || path.join(app.getPath("home"), ".minecraft", "mods");
-    if (!fs.existsSync(d)) return [];
-    return fs.readdirSync(d).filter((n) => n.endsWith(".jar") || n.endsWith(".zip"));
+    const candidates = dir ? [dir] : [mcModsDir(), path.join(app.getPath("home"), ".minecraft", "mods")];
+    const items = [];
+    for (const d of candidates) {
+      if (!fs.existsSync(d)) continue;
+      for (const n of fs.readdirSync(d)) {
+        if ((n.endsWith(".jar") || n.endsWith(".zip") || n.endsWith(".mrpack")) && !items.includes(n)) items.push(n);
+      }
+      if (items.length && !dir) break;
+    }
+    return items;
   } catch { return []; }
+});
+ipcMain.handle("craft-choose-folder", async (_e, defaultPath) => {
+  const result = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"], defaultPath: String(defaultPath || "") });
+  return result.canceled ? "" : (result.filePaths[0] || "");
+});
+ipcMain.handle("craft-create-instance-folder", async (_e, payload) => {
+  try {
+    const parent = String(payload?.parent || "").trim() || path.join(app.getPath("home"), "capricraft", "versions");
+    const base = path.resolve(parent);
+    ensureDir(base);
+    const name = path.basename(String(payload?.name || "").trim());
+    if (!name || name === "." || name === "..") return { ok: false, error: "Enter a valid instance name." };
+    const target = path.join(base, name);
+    if (target !== base && !target.startsWith(base + path.sep)) return { ok: false, error: "Invalid instance path." };
+    ensureDir(path.join(target, "mods")); ensureDir(path.join(target, "resourcepacks")); ensureDir(path.join(target, "shaderpacks"));
+    fs.writeFileSync(path.join(target, "capri-instance.json"), JSON.stringify({ name, version: String(payload.version || ""), loader: String(payload.loader || "vanilla"), createdAt: new Date().toISOString() }, null, 2));
+    return { ok: true, path: target };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+ipcMain.handle("craft-list-folder-files", async (_e, dir) => {
+  try { return fs.readdirSync(path.resolve(String(dir || "")), { withFileTypes: true }).filter((x) => x.isFile() && /\\.(jar|zip|mrpack)$/i.test(x.name)).map((x) => x.name); } catch { return []; }
+});
+ipcMain.handle("craft-copy-folder-file", async (_e, payload) => {
+  try {
+    const sourceDir = path.resolve(String(payload?.sourceDir || ""));
+    const targetDir = path.resolve(String(payload?.targetDir || ""));
+    const name = path.basename(String(payload?.name || ""));
+    if (!/\\.(jar|zip|mrpack)$/i.test(name)) throw new Error("Only mod, pack, and resource archive files can be copied.");
+    const src = path.join(sourceDir, name); const dest = path.join(targetDir, name);
+    if (!src.startsWith(sourceDir + path.sep) || !dest.startsWith(targetDir + path.sep)) throw new Error("Invalid file path.");
+    ensureDir(targetDir); fs.copyFileSync(src, dest); return { ok: true, path: dest };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
 });
 ipcMain.handle("craft-remove-mod", async (_e, payload) => {
   try {
     const name = (payload && payload.name) || "";
-    const dir = (payload && payload.dir) || path.join(app.getPath("home"), ".minecraft", "mods");
-    const p = path.join(dir, name);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
-    return { ok: true };
+    const candidates = payload && payload.dir ? [payload.dir] : [mcModsDir(), path.join(app.getPath("home"), ".minecraft", "mods")];
+    for (const dir of candidates) {
+      const p = path.join(dir, name);
+      if (fs.existsSync(p)) { fs.unlinkSync(p); return { ok: true }; }
+    }
+    return { ok: false, error: "Mod file not found" };
   } catch (err) { return { ok: false, error: String(err.message||err) }; }
+});
+ipcMain.handle("craft-paths", async () => ({
+  root: mcRoot(),
+  gameDir: mcGameDir(),
+  modsDir: mcModsDir(),
+  versionsDir: mcVersionsDir(),
+  savesDir: path.join(mcGameDir(), "saves"),
+}));
+ipcMain.handle("craft-open-folder", async (_e, sub) => {
+  try {
+    const target = sub === "mods" ? mcModsDir() : sub === "saves" ? path.join(mcGameDir(), "saves") : sub === "versions" ? mcVersionsDir() : mcGameDir();
+    ensureDir(target);
+    await shell.openPath(target);
+    return { ok: true, path: target };
+  } catch (err) { return { ok: false, error: String(err.message || err) }; }
+});
+ipcMain.handle("craft-list-saves", async () => {
+  const saves = [];
+  for (const [dir, source] of [[path.join(mcGameDir(), "saves"), "capricraft"], [path.join(app.getPath("home"), ".minecraft", "saves"), "minecraft"]]) {
+    try {
+      if (!fs.existsSync(dir)) continue;
+      for (const name of fs.readdirSync(dir)) {
+        const full = path.join(dir, name);
+        const st = fs.statSync(full);
+        if (st.isDirectory()) saves.push({ name, source, path: full, modified: st.mtimeMs });
+      }
+    } catch {}
+  }
+  return saves.sort((a, b) => b.modified - a.modified);
 });
 // ---- Capri Craft accounts ----
 const craftAccountsFile = () => path.join(app.getPath("userData"), "craft-accounts.json");
@@ -2819,7 +2912,14 @@ function writeCraftAccounts(a){ fs.writeFileSync(craftAccountsFile(), JSON.strin
 ipcMain.handle("craft-list-accounts", async () => readCraftAccounts());
 ipcMain.handle("craft-add-account", async (_e, acc) => {
   const list = readCraftAccounts();
-  const entry = { id: String(Date.now()), name: String(acc && acc.name || "Player"), type: String(acc && acc.type || "offline"), token: String(acc && acc.token || "") };
+  const entry = {
+    id: String(Date.now()),
+    name: String(acc && acc.name || "Player"),
+    type: String(acc && acc.type || "offline"),
+    token: String(acc && acc.token || ""),
+    uuid: String(acc && acc.uuid || ""),
+    skin: String(acc && acc.skin || ""),
+  };
   list.push(entry);
   writeCraftAccounts(list);
   return entry;
@@ -2845,13 +2945,9 @@ ipcMain.handle("craft-launch", async (_e, cfg) => {
 });
 
 // ---- Capri Craft: Mojang manifest + download + launch ----
-const mcRoot = () => path.join(app.getPath("appData"), ".capricraft");
-const mcVersionsDir = () => path.join(mcRoot(), "versions");
-const mcLibsDir = () => path.join(mcRoot(), "libraries");
-const mcAssetsDir = () => path.join(mcRoot(), "assets");
 
-async function fetchJson(url) {
-  const r = await fetch(url);
+async function fetchJson(url, opts) {
+  const r = await fetch(url, opts);
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
@@ -2861,94 +2957,379 @@ ipcMain.handle("mc-manifest", async () => {
   try {
     const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
     const releases = (m.versions || []).filter((v) => v.type === "release" || v.type === "snapshot");
-    // filter >= 1.12.2 roughly: keep all releases + snapshots, sort
-    return releases.map((v) => ({ id: v.id, type: v.type, url: v.url }));
+    return releases.map((v) => ({ id: v.id, type: v.type, url: v.url, releaseTime: v.releaseTime }));
   } catch (e) { return []; }
 });
 
-ipcMain.handle("mc-install-version", async (_e, versionId) => {
+function libAllowedOnWin(lib) {
+  if (!Array.isArray(lib.rules) || !lib.rules.length) return true;
+  let allow = false;
+  for (const rule of lib.rules) {
+    const match = !rule.os || rule.os.name === "windows";
+    if (match) allow = rule.action === "allow";
+  }
+  return allow;
+}
+
+function extractJarNatives(jarPath, nativesDir) {
+  if (!fs.existsSync(jarPath)) return;
+  ensureDir(nativesDir);
+  const { execFileSync } = require("child_process");
   try {
-    ensureDir(mcRoot()); ensureDir(mcVersionsDir()); ensureDir(mcLibsDir()); ensureDir(mcAssetsDir());
-    // find version url from manifest
-    const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json");
+    execFileSync("tar", ["-xf", jarPath, "-C", nativesDir], { stdio: "ignore", timeout: 15000 });
+  } catch {
+    try {
+      execFileSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${jarPath.replace(/'/g, "''")}', '${nativesDir.replace(/'/g, "''")}', $true)`], { stdio: "ignore", timeout: 20000 });
+    } catch {}
+  }
+}
+
+function extractGameNativesOnce(jarPath, nativesDir) {
+  try {
+    if (!fs.existsSync(jarPath)) return;
+    ensureDir(nativesDir);
+    const st = fs.statSync(jarPath);
+    const key = `${st.size}:${Math.trunc(st.mtimeMs)}`;
+    const marker = path.join(nativesDir, `.capri-${crypto.createHash("sha1").update(path.resolve(jarPath)).digest("hex").slice(0, 12)}.ready`);
+    try { if (fs.readFileSync(marker, "utf8") === key) return; } catch {}
+    extractJarNatives(jarPath, nativesDir);
+    fs.writeFileSync(marker, key);
+  } catch (err) {
+    // A stale marker or archive must not stop launch; retry extraction next time.
+  }
+}
+
+function getJavaMajorVersion(javaExe) {
+  try {
+    const { spawnSync } = require("child_process");
+    const r = spawnSync(javaExe, ["-version"], { encoding: "utf8", timeout: 4000 });
+    const out = (r.stderr || "") + "\n" + (r.stdout || "");
+    const m = out.match(/version\s+"(\d+)(?:\.(\d+))?/);
+    if (!m) return 0;
+    const major = Number(m[1]);
+    return major === 1 && m[2] ? Number(m[2]) : major;
+  } catch { return 0; }
+}
+
+function findJavaExecutable(preferred, minMajor = 0) {
+  const { spawnSync } = require("child_process");
+  if (preferred && preferred !== "java" && fs.existsSync(preferred)) {
+    const v = getJavaMajorVersion(preferred);
+    if (!minMajor || v >= minMajor) return preferred;
+  }
+  const candidates = [];
+  const runtimeDir = path.join(mcRoot(), "runtime");
+  const roots = [
+    runtimeDir,
+    "C:\\Program Files\\Eclipse Adoptium",
+    "C:\\Program Files\\Java",
+    "C:\\Program Files\\Microsoft",
+    "C:\\Program Files\\BellSoft",
+    "C:\\Program Files\\Zulu",
+    "C:\\Program Files (x86)\\Minecraft Launcher\\runtime",
+    path.join(process.env.LOCALAPPDATA || "", "Packages", "Microsoft.4297127D64EC6_8wekyb3d8bbwe", "LocalCache", "Local", "runtime"),
+  ];
+  for (const base of roots) {
+    try {
+      if (!base || !fs.existsSync(base)) continue;
+      for (const entry of fs.readdirSync(base)) {
+        const direct = path.join(base, entry, "bin", "java.exe");
+        if (fs.existsSync(direct)) candidates.push(direct);
+        const nested = path.join(base, entry, "windows-x64", entry, "bin", "java.exe");
+        if (fs.existsSync(nested)) candidates.push(nested);
+        // Handle Adoptium extracted subdirs like jdk-25.0.1+8-jre/bin/java.exe
+        const subDir = path.join(base, entry);
+        if (fs.statSync(subDir).isDirectory()) {
+          for (const sub of fs.readdirSync(subDir)) {
+            const deep = path.join(subDir, sub, "bin", "java.exe");
+            if (fs.existsSync(deep)) candidates.push(deep);
+          }
+        }
+      }
+    } catch {}
+  }
+  try {
+    const w = spawnSync(process.platform === "win32" ? "where" : "which", ["java"], { encoding: "utf8" });
+    if (w.status === 0 && w.stdout) {
+      for (const line of w.stdout.split(/\r?\n/)) {
+        const p = line.trim();
+        if (p && fs.existsSync(p) && !candidates.includes(p)) candidates.push(p);
+      }
+    }
+  } catch {}
+
+  const scored = candidates.map((exe) => ({ exe, ver: getJavaMajorVersion(exe) })).filter((x) => x.ver > 0);
+  if (minMajor > 0) {
+    const matching = scored.filter((x) => x.ver >= minMajor).sort((a, b) => a.ver - b.ver);
+    if (matching.length) return matching[0].exe;
+    return null;
+  }
+  scored.sort((a, b) => b.ver - a.ver);
+  return scored.length ? scored[0].exe : null;
+}
+
+async function ensureJavaForVersion(minMajor, sendLog) {
+  const existing = findJavaExecutable(null, minMajor);
+  if (existing) return existing;
+  const targetMajor = minMajor || 21;
+  const rtBase = path.join(mcRoot(), "runtime", "java-" + targetMajor);
+  ensureDir(rtBase);
+  const zipPath = path.join(rtBase, "jre.zip");
+  const url = `https://api.adoptium.net/v3/binary/latest/${targetMajor}/ga/windows/x64/jre/hotspot/normal/eclipse`;
+  if (sendLog) sendLog(`Java ${targetMajor} not found locally — downloading Eclipse Temurin JRE ${targetMajor}...`);
+  const r = await fetch(url, { headers: { "User-Agent": "CapriCraft/1.0" } });
+  if (!r.ok) throw new Error(`Failed to download Java ${targetMajor} (HTTP ${r.status})`);
+  fs.writeFileSync(zipPath, Buffer.from(await r.arrayBuffer()));
+  if (sendLog) sendLog(`Extracting Java ${targetMajor} runtime...`);
+  extractJarNatives(zipPath, rtBase);
+  try { fs.unlinkSync(zipPath); } catch {}
+  return findJavaExecutable(null, targetMajor);
+}
+
+async function downloadInBatches(items, concurrency, worker, onTick) {
+  let next = 0;
+  let done = 0;
+  const workers = Array.from({ length: Math.min(Math.max(1, concurrency), items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      await worker(items[index]);
+      done += 1;
+      if (onTick) onTick(done, items.length);
+    }
+  });
+  await Promise.all(workers);
+}
+
+let activeInstallAbort = null;
+let activeLaunchProc = null;
+let launchCancelRequested = false;
+
+ipcMain.handle("mc-cancel-launch", async () => {
+  launchCancelRequested = true;
+  if (activeInstallAbort) {
+    try { activeInstallAbort.abort(); } catch {}
+    activeInstallAbort = null;
+  }
+  if (activeLaunchProc) {
+    try { activeLaunchProc.kill("SIGTERM"); } catch {}
+    activeLaunchProc = null;
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("mc-install-version", async (event, versionId) => {
+  const sendProg = (pct, stage) => {
+    try { event.sender.send("craft-install-progress", { version: versionId, pct, stage }); } catch {}
+  };
+  launchCancelRequested = false;
+  if (activeInstallAbort) { try { activeInstallAbort.abort(); } catch {} }
+  const ac = new AbortController();
+  activeInstallAbort = ac;
+  const checkCancel = () => { if (ac.signal.aborted || launchCancelRequested) throw new Error("CANCELLED"); };
+  try {
+    ensureDir(mcRoot()); ensureDir(mcVersionsDir()); ensureDir(mcLibsDir()); ensureDir(mcAssetsDir()); ensureDir(mcGameDir()); ensureDir(mcModsDir());
+    sendProg(4, "Fetching Mojang manifest...");
+    const m = await fetchJson("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json", { signal: ac.signal });
     const v = (m.versions || []).find((x) => x.id === versionId);
     if (!v) return { ok: false, error: "Version not found" };
-    const vjson = await fetchJson(v.url);
+    const vjson = await fetchJson(v.url, { signal: ac.signal });
+    checkCancel();
     const vdir = path.join(mcVersionsDir(), versionId);
-    ensureDir(vdir);
+    const nativesDir = path.join(vdir, "natives");
+    ensureDir(vdir); ensureDir(nativesDir);
     fs.writeFileSync(path.join(vdir, versionId + ".json"), JSON.stringify(vjson));
-    // download client jar
+    sendProg(10, "Downloading client jar...");
     if (vjson.downloads && vjson.downloads.client) {
       const cpath = path.join(vdir, versionId + ".jar");
       if (!fs.existsSync(cpath)) {
-        const r = await fetch(vjson.downloads.client.url);
-        const buf = Buffer.from(await r.arrayBuffer());
-        fs.writeFileSync(cpath, buf);
+        const r = await fetch(vjson.downloads.client.url, { signal: ac.signal });
+        fs.writeFileSync(cpath, Buffer.from(await r.arrayBuffer()));
       }
     }
-    // download libraries
+
+    const libsToFetch = [];
     for (const lib of (vjson.libraries || [])) {
-      if (!lib.downloads || !lib.downloads.artifact) continue;
-      const art = lib.downloads.artifact;
+      if (!libAllowedOnWin(lib)) continue;
+      if (lib.downloads && lib.downloads.artifact) {
+        libsToFetch.push({ art: lib.downloads.artifact, isNative: /natives-windows/i.test(lib.downloads.artifact.path || lib.name || "") });
+      }
+      const natKey = lib.natives && lib.natives.windows ? lib.natives.windows.replace("${arch}", "64") : null;
+      if (natKey && lib.downloads && lib.downloads.classifiers && lib.downloads.classifiers[natKey]) {
+        libsToFetch.push({ art: lib.downloads.classifiers[natKey], isNative: true });
+      }
+    }
+    await downloadInBatches(libsToFetch, 8, async ({ art, isNative }) => {
+      checkCancel();
       const lpath = path.join(mcLibsDir(), art.path);
       if (!fs.existsSync(lpath)) {
         ensureDir(path.dirname(lpath));
-        try {
-          const r = await fetch(art.url);
-          const buf = Buffer.from(await r.arrayBuffer());
-          fs.writeFileSync(lpath, buf);
-        } catch {}
+        const r = await fetch(art.url, { signal: ac.signal });
+        if (r.ok) fs.writeFileSync(lpath, Buffer.from(await r.arrayBuffer()));
       }
-    }
-    // download asset index + objects
+      if (isNative && fs.existsSync(lpath)) extractJarNatives(lpath, nativesDir);
+    }, (done, total) => {
+      if (done % 5 === 0 || done === total) sendProg(15 + Math.round((done / Math.max(1, total)) * 35), `Downloading libraries (${done}/${total})...`);
+    });
+
+    checkCancel();
     if (vjson.assetIndex) {
+      sendProg(52, "Downloading asset index...");
       const aidx = vjson.assetIndex;
       const afile = path.join(mcAssetsDir(), "indexes", aidx.id + ".json");
       ensureDir(path.dirname(afile));
       if (!fs.existsSync(afile)) {
-        const r = await fetch(aidx.url);
+        const r = await fetch(aidx.url, { signal: ac.signal });
         fs.writeFileSync(afile, Buffer.from(await r.arrayBuffer()));
       }
       try {
         const idx = JSON.parse(fs.readFileSync(afile, "utf8"));
-        const objs = idx.objects || {};
-        for (const k of Object.keys(objs)) {
-          const o = objs[k];
-          const hash = o.hash;
+        const keys = Object.keys(idx.objects || {});
+        await downloadInBatches(keys, 16, async (k) => {
+          checkCancel();
+          const hash = idx.objects[k].hash;
           const sub = hash.slice(0, 2);
           const opath = path.join(mcAssetsDir(), "objects", sub, hash);
           if (!fs.existsSync(opath)) {
             ensureDir(path.dirname(opath));
-            try {
-              const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash);
-              fs.writeFileSync(opath, Buffer.from(await r.arrayBuffer()));
-            } catch {}
+            const r = await fetch("https://resources.download.minecraft.net/" + sub + "/" + hash, { signal: ac.signal });
+            if (r.ok) fs.writeFileSync(opath, Buffer.from(await r.arrayBuffer()));
           }
-        }
+        }, (done, total) => {
+          if (done % 40 === 0 || done === total) sendProg(55 + Math.round((done / Math.max(1, total)) * 43), `Downloading assets (${done}/${total})...`);
+        });
       } catch {}
     }
+    checkCancel();
+    sendProg(100, "Installed " + versionId);
     return { ok: true };
+  } catch (e) {
+    if (ac.signal.aborted || String(e.message) === "CANCELLED") {
+      return { ok: false, canceled: true, error: "Cancelled by user." };
+    }
+    return { ok: false, error: String(e.message || e) };
+  } finally {
+    if (activeInstallAbort === ac) activeInstallAbort = null;
+  }
+});
+
+ipcMain.handle("mc-install-loader", async (event, payload) => {
+  try {
+    const versionId = String(payload?.version || "").trim();
+    const loader = String(payload?.loader || "fabric").toLowerCase();
+    if (!versionId) return { ok: false, error: "No version selected." };
+    if (loader === "vanilla") return { ok: true, message: "Vanilla needs no loader." };
+    if (loader !== "fabric") return { ok: false, error: "Only Fabric auto-install is supported right now. Install " + loader + " manually." };
+    const vdir = path.join(mcVersionsDir(), versionId);
+    if (!fs.existsSync(path.join(vdir, versionId + ".json"))) return { ok: false, error: "Install Minecraft " + versionId + " first." };
+    // Download Fabric installer
+    const installerUrl = "https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.0.1/fabric-installer-1.0.1.jar";
+    const installerPath = path.join(app.getPath("temp"), "fabric-installer.jar");
+    if (!fs.existsSync(installerPath)) {
+      const r = await fetch(installerUrl);
+      if (!r.ok) return { ok: false, error: "Failed to download Fabric installer." };
+      fs.writeFileSync(installerPath, Buffer.from(await r.arrayBuffer()));
+    }
+    const java = findJavaExecutable("", 21) || "java";
+    const gameDir = mcGameDir();
+    ensureDir(gameDir);
+    const { spawnSync } = require("child_process");
+    const res = spawnSync(java, ["-jar", installerPath, "client", "-dir", gameDir, "-mcversion", versionId, "-loader", "0.16.9"], { encoding: "utf8", timeout: 300000 });
+    if (res.status !== 0) return { ok: false, error: (res.stderr || res.stdout || "Fabric install failed").slice(-400) };
+    return { ok: true, message: "Fabric installed for " + versionId };
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
 });
 
-ipcMain.handle("mc-launch", async (_e, cfg) => {
+ipcMain.handle("mc-launch", async (event, cfg) => {
   try {
-    const versionId = (cfg && cfg.version) || "";
-    const vdir = path.join(mcVersionsDir(), versionId);
-    const vjson = JSON.parse(fs.readFileSync(path.join(vdir, versionId + ".json"), "utf8"));
-    const cp = [path.join(vdir, versionId + ".jar")];
-    for (const lib of (vjson.libraries || [])) {
-      if (!lib.downloads || !lib.downloads.artifact) continue;
-      cp.push(path.join(mcLibsDir(), lib.downloads.artifact.path));
+    launchCancelRequested = false;
+    const customGameDir = cfg && cfg.gameDir ? path.resolve(String(cfg.gameDir)) : "";
+    let versionId = (cfg && cfg.version) || "";
+    if (!versionId && customGameDir && fs.existsSync(path.join(customGameDir, "capri-instance.json"))) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(customGameDir, "capri-instance.json"), "utf8"));
+        if (meta && meta.version) versionId = String(meta.version);
+      } catch {}
     }
+    if (!versionId) return { ok: false, error: "No version selected." };
+
+    let vdir = path.join(mcVersionsDir(), versionId);
+    let libsBase = mcLibsDir();
+    if (customGameDir && fs.existsSync(path.join(customGameDir, versionId + ".json"))) {
+      vdir = customGameDir;
+    } else if (customGameDir && fs.existsSync(path.join(customGameDir, "versions", versionId, versionId + ".json"))) {
+      vdir = path.join(customGameDir, "versions", versionId);
+    } else if (!fs.existsSync(path.join(vdir, versionId + ".json"))) {
+      vdir = path.join(craftVersionsDir(), versionId);
+      libsBase = path.join(app.getPath("home"), ".minecraft", "libraries");
+    }
+    if (!fs.existsSync(path.join(vdir, versionId + ".json"))) {
+      return { ok: false, error: "Version " + versionId + " is not installed yet." };
+    }
+
+    let vjson = JSON.parse(fs.readFileSync(path.join(vdir, versionId + ".json"), "utf8"));
+    let allLibs = [...(vjson.libraries || [])];
+    let clientJar = path.join(vdir, versionId + ".jar");
+    if (vjson.inheritsFrom) {
+      const parentDir = fs.existsSync(path.join(mcVersionsDir(), vjson.inheritsFrom, vjson.inheritsFrom + ".json"))
+        ? path.join(mcVersionsDir(), vjson.inheritsFrom)
+        : path.join(craftVersionsDir(), vjson.inheritsFrom);
+      const pJsonPath = path.join(parentDir, vjson.inheritsFrom + ".json");
+      if (fs.existsSync(pJsonPath)) {
+        const pjson = JSON.parse(fs.readFileSync(pJsonPath, "utf8"));
+        allLibs = [...(pjson.libraries || []), ...allLibs];
+        if (!fs.existsSync(clientJar)) clientJar = path.join(parentDir, vjson.inheritsFrom + ".jar");
+        if (!vjson.assetIndex) vjson.assetIndex = pjson.assetIndex;
+        if (!vjson.javaVersion) vjson.javaVersion = pjson.javaVersion;
+      }
+    }
+
+    const sendLog = (txt) => {
+      try { event.sender.send("craft-game-log", String(txt || "")); } catch {}
+    };
+    const reqJavaMajor = (vjson.javaVersion && Number(vjson.javaVersion.majorVersion)) || 21;
+    let java = findJavaExecutable(cfg && cfg.javaPath, reqJavaMajor);
+    if (!java) {
+      try {
+        java = await ensureJavaForVersion(reqJavaMajor, sendLog);
+      } catch (je) {
+        return { ok: false, error: `Java ${reqJavaMajor} required for ${versionId}: ${je.message || je}` };
+      }
+    }
+    if (!java) {
+      return { ok: false, error: `Java ${reqJavaMajor} runtime not found. Install Java ${reqJavaMajor} (Adoptium) or set Java path in Settings.` };
+    }
+
+    const nativesDir = path.join(vdir, "natives");
+    ensureDir(nativesDir);
+    const cp = [];
+    if (fs.existsSync(clientJar)) cp.push(clientJar);
+    for (const lib of allLibs) {
+      if (!libAllowedOnWin(lib)) continue;
+      if (lib.downloads && lib.downloads.artifact) {
+        let lp = path.join(libsBase, lib.downloads.artifact.path);
+        if (!fs.existsSync(lp)) lp = path.join(mcLibsDir(), lib.downloads.artifact.path);
+        if (fs.existsSync(lp)) {
+          cp.push(lp);
+          if (/natives-windows/i.test(lp)) extractGameNativesOnce(lp, nativesDir);
+        }
+      }
+      const natKey = lib.natives && lib.natives.windows ? lib.natives.windows.replace("${arch}", "64") : null;
+      if (natKey && lib.downloads && lib.downloads.classifiers && lib.downloads.classifiers[natKey]) {
+        const np = path.join(libsBase, lib.downloads.classifiers[natKey].path);
+        if (fs.existsSync(np)) extractGameNativesOnce(np, nativesDir);
+      }
+    }
+
     const ram = (cfg && cfg.ram) || 2048;
-    const java = (cfg && cfg.javaPath) || "java";
     const mainClass = vjson.mainClass || "net.minecraft.client.main.Main";
     const assetIndex = (vjson.assetIndex && vjson.assetIndex.id) || "legacy";
-    const gameDir = path.join(mcRoot(), "game");
-    ensureDir(gameDir);
+    const gameDir = (cfg && cfg.gameDir) ? path.resolve(String(cfg.gameDir)) : mcGameDir();
+    ensureDir(gameDir); ensureDir(path.join(gameDir, "mods"));
+    if (launchCancelRequested) return { ok: false, canceled: true, error: "Cancelled by user." };
     const args = [
       "-Xmx" + ram + "M",
+      "-Djava.library.path=" + nativesDir,
       "-cp", cp.join(path.delimiter),
       mainClass,
       "--username", (cfg && cfg.username) || "Player",
@@ -2956,15 +3337,294 @@ ipcMain.handle("mc-launch", async (_e, cfg) => {
       "--gameDir", gameDir,
       "--assetsDir", mcAssetsDir(),
       "--assetIndex", assetIndex,
-      "--uuid", "00000000-0000-0000-0000-000000000000",
-      "--accessToken", "0",
-      "--userType", "msa",
+      "--uuid", (cfg && cfg.uuid) || "00000000-0000-0000-0000-000000000000",
+      "--accessToken", (cfg && cfg.accessToken) || "0",
+      "--userType", (cfg && cfg.userType) || "msa",
     ];
+    if (cfg && cfg.server) {
+      const [host, port] = String(cfg.server).split(":");
+      if (host) args.push("--server", host);
+      if (port) args.push("--port", port);
+    }
+
     const { spawn } = require("child_process");
-    const proc = spawn(java, args, { detached: true, stdio: "ignore", cwd: gameDir });
-    proc.unref();
-    return { ok: true };
+    const proc = spawn(java, args, { detached: true, stdio: ["ignore", "pipe", "pipe"], cwd: gameDir });
+    activeLaunchProc = proc;
+    let stderrTail = "";
+    proc.stdout?.on("data", (d) => sendLog(d.toString("utf8").trim()));
+    proc.stderr?.on("data", (d) => {
+      const s = d.toString("utf8").trim();
+      stderrTail = (stderrTail + "\n" + s).slice(-800);
+      sendLog(s);
+    });
+
+    return await new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (activeLaunchProc === proc) activeLaunchProc = null;
+        if (launchCancelRequested) {
+          try { proc.kill("SIGTERM"); } catch {}
+          return resolve({ ok: false, canceled: true, error: "Cancelled by user." });
+        }
+        proc.unref();
+        resolve({ ok: true, pid: proc.pid, java });
+      }, 1800);
+
+      proc.on("error", (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (activeLaunchProc === proc) activeLaunchProc = null;
+        resolve({ ok: false, error: "Failed to start Java (" + java + "): " + (err.message || err) });
+      });
+      proc.on("exit", (code) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (activeLaunchProc === proc) activeLaunchProc = null;
+        if (launchCancelRequested) return resolve({ ok: false, canceled: true, error: "Cancelled by user." });
+        resolve({ ok: false, error: "Minecraft exited immediately (code " + code + "). " + (stderrTail || "Check Java version / Launcher Log.") });
+      });
+    });
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+
+// ---- Modrinth & CurseForge Search + Install ----
+ipcMain.handle("craft-mod-search", async (_e, opts) => {
+  const query = String((opts && opts.query) || "").trim();
+  const source = String((opts && opts.source) || "modrinth");
+  const type = String((opts && opts.type) || "mod");
+  const version = String((opts && opts.version) || "").trim();
+  const loader = String((opts && opts.loader) || "").trim().toLowerCase();
+  const limit = Math.min(30, Number((opts && opts.limit) || 20));
+  const results = [];
+
+  if (source === "modrinth" || source === "all") {
+    try {
+      const facets = [[`project_type:${type}`]];
+      if (version && version !== "all") facets.push([`versions:${version}`]);
+      if (loader && loader !== "all" && (type === "mod" || type === "modpack")) facets.push([`categories:${loader}`]);
+      const params = new URLSearchParams({
+        query,
+        limit: String(limit),
+        index: query ? "relevance" : "downloads",
+        facets: JSON.stringify(facets),
+      });
+      const data = await fetchJson("https://api.modrinth.com/v2/search?" + params.toString(), {
+        headers: { "User-Agent": "CapriCraft/1.0 (https://github.com)" },
+      });
+      for (const h of (data.hits || [])) {
+        results.push({
+          id: h.project_id,
+          slug: h.slug,
+          title: h.title,
+          description: h.description || "",
+          author: h.author || "Unknown",
+          downloads: h.downloads || 0,
+          icon_url: h.icon_url || "",
+          project_type: h.project_type || type,
+          categories: h.categories || [],
+          versions: h.versions || [],
+          source: "modrinth",
+          url: `https://modrinth.com/${h.project_type || "mod"}/${h.slug}`,
+        });
+      }
+    } catch (err) {
+      if (source === "modrinth") return { ok: false, error: "Modrinth search failed: " + (err.message || err), hits: [] };
+    }
+  }
+
+  if (source === "curseforge" || source === "all") {
+    try {
+      const classId = type === "modpack" ? 4471 : type === "resourcepack" ? 12 : type === "shader" ? 6552 : 6;
+      const params = new URLSearchParams({
+        gameId: "432",
+        classId: String(classId),
+        pageSize: String(limit),
+        sortField: query ? "1" : "2",
+        sortOrder: "desc",
+      });
+      if (query) params.set("searchFilter", query);
+      if (version && version !== "all") params.set("gameVersion", version);
+      if (loader && loader !== "all") {
+        const lid = loader === "forge" ? "1" : loader === "fabric" ? "4" : loader === "quilt" ? "5" : loader === "neoforge" ? "6" : "";
+        if (lid) params.set("modLoaderType", lid);
+      }
+      const data = await fetchJson("https://api.curse.tools/v1/cf/mods/search?" + params.toString(), {
+        headers: { "User-Agent": "CapriCraft/1.0" },
+      });
+      for (const m of (data.data || [])) {
+        results.push({
+          id: String(m.id),
+          slug: m.slug || String(m.id),
+          title: m.name,
+          description: m.summary || "",
+          author: (m.authors && m.authors[0] && m.authors[0].name) || "Unknown",
+          downloads: m.downloadCount || 0,
+          icon_url: (m.logo && m.logo.thumbnailUrl) || "",
+          project_type: type,
+          categories: (m.categories || []).map((c) => c.name),
+          versions: [],
+          source: "curseforge",
+          url: (m.links && m.links.websiteUrl) || `https://www.curseforge.com/minecraft/mc-mods/${m.slug || m.id}`,
+        });
+      }
+    } catch (err) {
+      if (source === "curseforge") return { ok: false, error: "CurseForge search failed: " + (err.message || err), hits: [] };
+    }
+  }
+
+  return { ok: true, hits: results };
+});
+
+ipcMain.handle("craft-mod-install", async (_e, opts) => {
+  try {
+    const id = String((opts && opts.id) || "");
+    const source = String((opts && opts.source) || "modrinth");
+    const type = String((opts && opts.type) || "mod");
+    const version = String((opts && opts.version) || "").trim();
+    const loader = String((opts && opts.loader) || "").trim().toLowerCase();
+    const customModsDir = String((opts && opts.modsDir) || "").trim();
+    const instanceDir = String((opts && opts.instanceDir) || "").trim();
+
+    let targetDir = customModsDir || mcModsDir();
+    if (type === "resourcepack") targetDir = instanceDir ? path.join(instanceDir, "resourcepacks") : path.join(mcGameDir(), "resourcepacks");
+    else if (type === "shader") targetDir = instanceDir ? path.join(instanceDir, "shaderpacks") : path.join(mcGameDir(), "shaderpacks");
+    else if (type === "modpack") targetDir = instanceDir ? path.join(instanceDir, "modpacks") : path.join(mcRoot(), "modpacks");
+    ensureDir(targetDir);
+
+    let fileUrl = "";
+    let fileName = "";
+
+    if (source === "modrinth") {
+      const params = new URLSearchParams();
+      if (version && version !== "all") params.set("game_versions", JSON.stringify([version]));
+      if (loader && loader !== "all" && (type === "mod" || type === "modpack")) params.set("loaders", JSON.stringify([loader]));
+      let versions = await fetchJson(`https://api.modrinth.com/v2/project/${encodeURIComponent(id)}/version?` + params.toString(), {
+        headers: { "User-Agent": "CapriCraft/1.0" },
+      });
+      if (!versions.length && (version || loader)) {
+        versions = await fetchJson(`https://api.modrinth.com/v2/project/${encodeURIComponent(id)}/version`, {
+          headers: { "User-Agent": "CapriCraft/1.0" },
+        });
+      }
+      if (!versions.length) return { ok: false, error: "No downloadable files found on Modrinth." };
+      const chosen = versions[0];
+      const file = (chosen.files || []).find((f) => f.primary) || (chosen.files || [])[0];
+      if (!file || !file.url) return { ok: false, error: "No file URL in Modrinth version." };
+      fileUrl = file.url;
+      fileName = file.filename || `${id}.jar`;
+    } else if (source === "curseforge") {
+      const data = await fetchJson(`https://api.curse.tools/v1/cf/mods/${encodeURIComponent(id)}/files`, {
+        headers: { "User-Agent": "CapriCraft/1.0" },
+      });
+      const files = data.data || [];
+      let chosen = version && version !== "all" ? files.find((f) => (f.gameVersions || []).includes(version)) : files[0];
+      if (!chosen) chosen = files[0];
+      if (!chosen || !chosen.downloadUrl) return { ok: false, error: "CurseForge author disabled direct download for this file." };
+      fileUrl = chosen.downloadUrl;
+      fileName = chosen.fileName || `${id}.jar`;
+    }
+
+    const r = await fetch(fileUrl);
+    if (!r.ok) return { ok: false, error: "Download failed: HTTP " + r.status };
+    const dest = path.join(targetDir, fileName);
+    fs.writeFileSync(dest, Buffer.from(await r.arrayBuffer()));
+    return { ok: true, filename: fileName, path: dest, dir: targetDir };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e) };
+  }
+});
+
+// ---- Minecraft News & Server Ping ----
+ipcMain.handle("craft-news", async () => {
+  try {
+    const data = await fetchJson("https://launchercontent.mojang.com/news.json");
+    const entries = (data.entries || []).slice(0, 4).map((e) => ({
+      title: e.title || "Minecraft Update",
+      tag: e.tag || e.category || "News",
+      date: e.date || "",
+      text: e.text || "",
+      readMoreUrl: e.readMoreLink || "https://www.minecraft.net/en-us/articles",
+      image: e.newsPageImage && e.newsPageImage.url ? "https://launchercontent.mojang.com" + e.newsPageImage.url : "",
+    }));
+    return { ok: true, entries };
+  } catch (e) {
+    return { ok: false, entries: [] };
+  }
+});
+
+ipcMain.handle("craft-ping-server", async (_e, addr) => {
+  const net = require("net");
+  const [host, portStr] = String(addr || "").trim().split(":");
+  const port = Number(portStr) || 25565;
+  if (!host) return { online: false, error: "Invalid host" };
+
+  return new Promise((resolve) => {
+    const start = Date.now();
+    const socket = new net.Socket();
+    let settled = false;
+    const done = (res) => {
+      if (settled) return;
+      settled = true;
+      try { socket.destroy(); } catch {}
+      resolve(res);
+    };
+    socket.setTimeout(2500);
+    socket.on("timeout", () => done({ online: false }));
+    socket.on("error", () => done({ online: false }));
+
+    const writeVarInt = (val) => {
+      const bytes = [];
+      let v = val >>> 0;
+      do {
+        let b = v & 0x7f;
+        v >>>= 7;
+        if (v !== 0) b |= 0x80;
+        bytes.push(b);
+      } while (v !== 0);
+      return Buffer.from(bytes);
+    };
+
+    socket.connect(port, host, () => {
+      const hostBuf = Buffer.from(host, "utf8");
+      const portBuf = Buffer.alloc(2);
+      portBuf.writeUInt16BE(port, 0);
+      const handshakeData = Buffer.concat([
+        Buffer.from([0x00]),
+        writeVarInt(767),
+        writeVarInt(hostBuf.length),
+        hostBuf,
+        portBuf,
+        Buffer.from([0x01]),
+      ]);
+      const handshakePacket = Buffer.concat([writeVarInt(handshakeData.length), handshakeData]);
+      const statusRequest = Buffer.from([0x01, 0x00]);
+      socket.write(Buffer.concat([handshakePacket, statusRequest]));
+    });
+
+    let buf = Buffer.alloc(0);
+    socket.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      try {
+        const str = buf.toString("utf8");
+        const jsonStart = str.indexOf("{");
+        const jsonEnd = str.lastIndexOf("}");
+        if (jsonStart !== -1 && jsonEnd > jsonStart) {
+          const parsed = JSON.parse(str.slice(jsonStart, jsonEnd + 1));
+          const latency = Date.now() - start;
+          done({
+            online: true,
+            latency,
+            players: parsed.players || { online: 0, max: 0 },
+            version: (parsed.version && parsed.version.name) || "",
+          });
+        }
+      } catch {}
+    });
+  });
 });
 
 // ---- Adapt to Device ----
@@ -2972,14 +3632,32 @@ ipcMain.handle("mc-hardware", async () => {
   try {
     const os = require("os");
     const cpus = os.cpus();
+    let detectedJava = "java";
+    const javaCandidates = [
+      "C:\\Program Files\\Eclipse Adoptium",
+      "C:\\Program Files\\Java",
+      "C:\\Program Files\\Microsoft",
+    ];
+    for (const base of javaCandidates) {
+      try {
+        if (!fs.existsSync(base)) continue;
+        const dirs = fs.readdirSync(base).sort().reverse();
+        for (const d of dirs) {
+          const exe = path.join(base, d, "bin", "java.exe");
+          if (fs.existsSync(exe)) { detectedJava = exe; break; }
+        }
+        if (detectedJava !== "java") break;
+      } catch {}
+    }
     return {
       cpu: cpus && cpus[0] ? cpus[0].model : "Unknown",
       cores: cpus ? cpus.length : 0,
       ram: Math.round(os.totalmem() / (1024*1024*1024)),
       platform: process.platform,
       freeRam: Math.round(os.freemem() / (1024*1024*1024)),
+      javaPath: detectedJava,
     };
-  } catch (e) { return { cpu: "Unknown", cores: 0, ram: 0, platform: process.platform, freeRam: 0 }; }
+  } catch (e) { return { cpu: "Unknown", cores: 0, ram: 0, platform: process.platform, freeRam: 0, javaPath: "java" }; }
 });
 
 // ---- Microsoft device code auth (placeholder client id) ----
@@ -3784,8 +4462,9 @@ app.whenReady().then(async () => {
   logLine(`start v${app.getVersion()} pid=${process.pid} electron=${process.versions.electron}`);
   if (GUARD_MODE) { nnnGuardBoot(); return; }
   try { keepEnvSafe(); } catch { /* the backup must never block startup */ }
-  if (!HIDDEN_MODE && dedupeTakeover()) return;
+  // Defer dedupe so the window can show immediately (avoids "Not Responding").
   if (handoffToNewer()) return;
+  setTimeout(() => { try { if (!HIDDEN_MODE && dedupeTakeover()) {} } catch {} }, 1500);
   // Deleting old builds can take a while and must never hold the window shut.
   setTimeout(() => pruneOldVersions(readCurrent()?.dir || ""), 8000);
   // Pick a bindable port first; the bundled server is only a fallback, so a
@@ -3794,38 +4473,33 @@ app.whenReady().then(async () => {
   APP_URL = `http://localhost:${PORT}`;
   logLine(`local port ${PORT}`);
   startServer();
-  try { createTray(); } catch (err) { console.warn("[capri] tray unavailable:", err.message); }
-  syncShortcuts();
-  nnnLoad();
-  nnnTaskEnsure();
-  // The calendar is watched even while the lock is off, so the season can
-  // switch itself on with the app already open.
-  setInterval(() => { try { nnnCheckSchedule(); } catch { /* keep going */ } }, 60_000);
-  // Re-assert the guard while the season runs, and take it back out when it does
-  // not: deleting the task from Task Scheduler only buys a few minutes, and a
-  // task left behind from a past November starts Capri every five minutes all
-  // year. nnnTaskEnsure works in both directions and only acts on a change.
-  setInterval(() => {
-    try {
-      nnnTaskEnsure();
-      if (nnnSealed()) nnnTaskStart();
-    } catch { /* keep going */ }
-  }, 10 * 60_000);
-  setInterval(sendEyeNnn, 30_000);
-  // Waking from sleep is the moment the date moved without any timer firing.
-  powerMonitor.on("resume", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
-  powerMonitor.on("unlock-screen", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
-  try {
-    const eyeState = readEyeState();
-    eyeEnabled = eyeState.enabled !== false;
-    eyeBanter = eyeState.banter !== false;
-  } catch { /* first run */ }
-  // A lock he armed yesterday is still a lock today, whichever window closed.
-  try { nnnLoad(); } catch { /* first run */ }
-  setInterval(syncEye, 2000);
   // Show the window quickly; the bundled server is the fallback, not a gate.
-  await Promise.race([waitForServer(), new Promise((r) => setTimeout(r, 2500))]);
+  await Promise.race([waitForServer(), new Promise((r) => setTimeout(r, 1500))]);
   createWindow();
+  // Defer the heavy/non-essential startup work so the UI thread stays free.
+  setTimeout(() => {
+    try { createTray(); } catch (err) { console.warn("[capri] tray unavailable:", err.message); }
+    syncShortcuts();
+    nnnLoad();
+    nnnTaskEnsure();
+    try {
+      const eyeState = readEyeState();
+      eyeEnabled = eyeState.enabled !== false;
+      eyeBanter = eyeState.banter !== false;
+    } catch { /* first run */ }
+    try { nnnLoad(); } catch { /* first run */ }
+    setInterval(syncEye, 2000);
+    setInterval(() => { try { nnnCheckSchedule(); } catch { /* keep going */ } }, 60_000);
+    setInterval(() => {
+      try {
+        nnnTaskEnsure();
+        if (nnnSealed()) nnnTaskStart();
+      } catch { /* keep going */ }
+    }, 10 * 60_000);
+    setInterval(sendEyeNnn, 30_000);
+    powerMonitor.on("resume", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
+    powerMonitor.on("unlock-screen", () => { try { nnnCheckSchedule(); } catch { /* keep going */ } });
+  }, 2000);
 }).catch((err) => {
   console.error("[capri] startup error:", err);
   if (!win) createWindow();
