@@ -282,6 +282,10 @@ if (fs.existsSync(engineJava)) {
   const src = fs.readFileSync(engineJava, "utf8");
   ok("own engine downloads OpenJDK runtime from the capri-engine release",
     /releases\/download\/capri-engine/.test(src) && /jre-21-universal\.tar\.xz/.test(src));
+  ok("own engine selects Java 25 for Minecraft versions that require it",
+    /java-25-openjdk/.test(src) && /jre-25-/.test(src) && /major != 21 && major != 25/.test(src));
+  ok("Java 25 runtime downloads are pinned and checksum-verified",
+    /openjdk-2026\.11\.01-0456/.test(src) && /java25Sha256\(name\)/.test(src));
   ok("own engine unpacks the runtime in app-private storage",
     /XZInputStream/.test(src) && /extractTarXz/.test(src) && /getFilesDir\(\)/.test(src));
   ok("own engine runtime does not depend on PojavManager", !/PojavManager/.test(src));
@@ -293,6 +297,12 @@ if (fs.existsSync(mainActivityPath)) {
   ok("own engine bridge exposes probe/status", /engineProbe/.test(src) && /engineStatus/.test(src));
   ok("PLAY routes to CapriCraft (no PojavManager)", /CapriCraft\.start/.test(src) && !/PojavManager/.test(src));
   ok("CapriCraft status bridge exposed to web UI", /craftStatus/.test(src) && /launchMinecraft/.test(src));
+}
+const craftPath = path.join(appJavaDir, "CapriCraft.java");
+if (fs.existsSync(craftPath)) {
+  const src = fs.readFileSync(craftPath, "utf8");
+  ok("CapriCraft passes the version metadata Java requirement to the launcher",
+    /optJSONObject\("javaVersion"\)/.test(src) && /javaMajorVersion/.test(src));
 }
 const buildBatPath = path.join(process.cwd(), "scripts", "release", "build-apk.bat");
 if (fs.existsSync(buildBatPath)) {

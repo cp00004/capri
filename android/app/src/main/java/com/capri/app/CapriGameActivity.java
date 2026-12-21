@@ -121,10 +121,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private void runGame(String version, String username, String server) {
         try {
             postStatus("Checking runtime...");
-            CapriEngine.ensureRuntime(getApplicationContext(), (stage, done, total, known) -> {
-                if (stage != null && stage.startsWith("download")) postStatus("Downloading Java runtime... " + (done / (1024 * 1024)) + " MB");
-                else postStatus("Preparing Java runtime...");
-            });
             // Ensure engine bridge/patch jars exist on disk for the JVM classpath.
             CapriEngine.ensureEngineJars(getApplicationContext());
 
@@ -135,6 +131,11 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
             postStatus("Building launch...");
             JSONObject spec = CapriCraft.launchSpec(getApplicationContext(), version, username, server);
+            int javaMajor = spec.optInt("javaMajorVersion", 21);
+            CapriEngine.ensureRuntime(getApplicationContext(), javaMajor, (stage, done, total, known) -> {
+                if (stage != null && stage.startsWith("download")) postStatus("Downloading Java " + javaMajor + " runtime... " + (done / (1024 * 1024)) + " MB");
+                else postStatus("Preparing Java " + javaMajor + " runtime...");
+            });
             File tmp = new File(new File(getFilesDir(), "engine/minecraft"), "tmp");
             if (!tmp.exists()) tmp.mkdirs();
             String mainClass = spec.optString("mainClass", "net.minecraft.client.main.Main");
@@ -200,7 +201,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             postStatus("Launching Minecraft " + version + "...");
             ui.post(() -> statusView.setVisibility(View.GONE));
 
-            File runtimeDir = new File(CapriEngine.engineDir(getApplicationContext()), "jre-21");
+            File runtimeDir = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
             File workDir = new File(CapriEngine.engineDir(getApplicationContext()), "work");
             if (!workDir.exists()) workDir.mkdirs();
 

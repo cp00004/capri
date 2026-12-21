@@ -570,6 +570,8 @@ final class CapriCraft {
         out.put("game", new JSONArray(game));
         out.put("version", id);
         out.put("username", name);
+        JSONObject javaVersion = v.optJSONObject("javaVersion");
+        out.put("javaMajorVersion", javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21));
         return out;
     }
 

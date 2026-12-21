@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 // Capri's own Java Edition runtime manager. It downloads the open-source
-// OpenJDK 21 Android runtime into Capri's private storage, unpacks it, and
+// OpenJDK Android runtime required by each Minecraft version into private storage, unpacks it, and
 // launches Java classes inside Capri through libcaprijvm.so (no external
 // launcher app and no exec of a JVM binary).
 final class CapriEngine {
@@ -35,6 +35,8 @@ final class CapriEngine {
     private static final String ENGINE_ASSET_BASE =
             "https://github.com/cp00004/capri/releases/download/capri-engine/";
     private static final String RUNTIME_TAG = "capri-jre21-v1";
+    private static final String JAVA25_ASSET_BASE =
+            "https://github.com/Project-crafting/openjdk-android-hostcraft/releases/download/openjdk-2026.11.01-0456/";
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
 
     interface Progress {
@@ -49,6 +51,11 @@ final class CapriEngine {
 
     static File runtimeDir(Context context) {
         return new File(engineDir(context), RUNTIME_NAME);
+    }
+
+    static File runtimeDir(Context context, int major) {
+        File container = new File(engineDir(context), "jre-" + major);
+        return major == 25 ? new File(container, "java-25-openjdk") : container;
     }
 
     static File workDir(Context context) {
@@ -76,8 +83,26 @@ final class CapriEngine {
         }
     }
 
+    private static String java25Abi(String abi) {
+        if ("arm64".equals(abi)) return "aarch64";
+        if ("arm".equals(abi)) return "arm";
+        if ("x86_64".equals(abi)) return "x86_64";
+        return null;
+    }
+
+    private static String java25Sha256(String name) {
+        if ("jre-25-aarch64.tar.xz".equals(name)) return "4e423dc5054e4afc7ef3fe4c64dedad78935361fecdebeef647b4ef8bbd88593";
+        if ("jre-25-arm.tar.xz".equals(name)) return "87b36d7cc64ddbb776dae5318602a4e847e3c50e19807e1d5ff32bbdc756cc6c";
+        if ("jre-25-x86_64.tar.xz".equals(name)) return "5ae8fc8075e6d5dd39614f5f1f4c844e046c6ad389b85bba9ff511a470c90126";
+        return null;
+    }
+
     static boolean isRuntimeReady(Context context) {
-        File r = runtimeDir(context);
+        return isRuntimeReady(context, 21);
+    }
+
+    static boolean isRuntimeReady(Context context, int major) {
+        File r = runtimeDir(context, major);
         return new File(r, ".capri-ready").isFile()
                 && new File(r, "release").isFile()
                 && new File(r, "lib/modules").isFile()
@@ -89,9 +114,16 @@ final class CapriEngine {
     // Safe to call from a background thread; returns true when the runtime is
     // usable. The archive is kept in Capri's cache only while unpacking.
     static synchronized boolean ensureRuntime(Context context, Progress progress) throws IOException {
+        return ensureRuntime(context, 21, progress);
+    }
+
+    static synchronized boolean ensureRuntime(Context context, int major, Progress progress) throws IOException {
         Context app = context.getApplicationContext();
-        if (isRuntimeReady(app)) {
-            Log.i(TAG, "OpenJDK runtime already ready at " + runtimeDir(app));
+        if (major != 21 && major != 25) {
+            throw new IOException("Minecraft requires Java " + major + ", which Capri does not have an Android runtime for yet");
+        }
+        if (isRuntimeReady(app, major)) {
+            Log.i(TAG, "OpenJDK " + major + " runtime already ready at " + runtimeDir(app, major));
             return true;
         }
         File engine = engineDir(app);
@@ -100,10 +132,13 @@ final class CapriEngine {
             throw new IOException("cannot create " + downloads);
         }
         String abi = abiTag();
-        String[] archives = {
-                "jre-21-universal.tar.xz",
-                "jre-21-bin-" + abi + ".tar.xz"
-        };
+        String java25Abi = java25Abi(abi);
+        if (major == 25 && java25Abi == null) {
+            throw new IOException("Java 25 runtime is unavailable for Android " + abi + "; Minecraft " + major + " cannot launch on this device yet");
+        }
+        String[] archives = major == 21
+                ? new String[] { "jre-21-universal.tar.xz", "jre-21-bin-" + abi + ".tar.xz" }
+                : new String[] { "jre-25-" + java25Abi + ".tar.xz" };
         final AtomicLongArray archiveDone = new AtomicLongArray(archives.length);
         final AtomicLongArray archiveTotal = new AtomicLongArray(archives.length);
         ExecutorService pool = Executors.newFixedThreadPool(archives.length);
@@ -113,10 +148,10 @@ final class CapriEngine {
                 final int index = i;
                 final String name = archives[i];
                 final File out = new File(downloads, name);
-                final String url = ENGINE_ASSET_BASE + name;
+                final String url = major == 21 ? ENGINE_ASSET_BASE + name : JAVA25_ASSET_BASE + name;
                 Log.i(TAG, "downloading " + url);
                 tasks.add(pool.submit(() -> {
-                    boolean ok = FastDownload.download(url, out, RUNTIME_TAG + "|" + name, 0,
+                    boolean ok = FastDownload.download(url, out, RUNTIME_TAG + "-" + major + "|" + name, 0,
                             (done, total, known) -> {
                                 if (known && total > 0) {
                                     archiveDone.set(index, done);
@@ -131,6 +166,11 @@ final class CapriEngine {
                                 if (progress != null) progress.onProgress("download runtime", sumDone, sumTotal, sumTotal > 0);
                             });
                     if (!ok || !out.isFile() || out.length() == 0) throw new IOException("download failed: " + url);
+                    if (major == 25 && !java25Sha256(name).equals(sha256(out))) {
+                        FastDownload.reset(out);
+                        out.delete();
+                        throw new IOException("Java 25 runtime checksum failed for " + name);
+                    }
                     Log.i(TAG, "downloaded " + name + " (" + out.length() + " bytes)");
                     return true;
                 }));
@@ -146,7 +186,7 @@ final class CapriEngine {
             pool.shutdownNow();
         }
 
-        File staging = new File(engine, RUNTIME_NAME + ".tmp");
+        File staging = new File(engine, "jre-" + major + ".tmp");
         deleteTree(staging);
         if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
         try {
@@ -156,13 +196,14 @@ final class CapriEngine {
                 if (progress != null) progress.onProgress("unpack " + name, 0, 0, false);
                 extractTarXz(archive, staging);
             }
-            if (!new File(staging, "lib/server/libjvm.so").isFile()
-                    || !new File(staging, "lib/libjli.so").isFile()
-                    || !new File(staging, "lib/modules").isFile()) {
+            File stagedRuntime = major == 25 ? new File(staging, "java-25-openjdk") : staging;
+            if (!new File(stagedRuntime, "lib/server/libjvm.so").isFile()
+                    || !new File(stagedRuntime, "lib/libjli.so").isFile()
+                    || !new File(stagedRuntime, "lib/modules").isFile()) {
                 throw new IOException("runtime archive did not contain a complete OpenJDK runtime");
             }
-            writeText(new File(staging, ".capri-ready"), RUNTIME_TAG + "\n");
-            File target = runtimeDir(app);
+            writeText(new File(stagedRuntime, ".capri-ready"), RUNTIME_TAG + "-" + major + "\n");
+            File target = new File(engine, "jre-" + major);
             deleteTree(target);
             if (!staging.renameTo(target)) {
                 throw new IOException("cannot move runtime into place: " + target);
@@ -178,6 +219,20 @@ final class CapriEngine {
                 FastDownload.reset(archive);
                 if (archive.exists()) archive.delete();
             }
+        }
+    }
+
+    private static String sha256(File file) throws IOException {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buffer)) != -1) digest.update(buffer, 0, n);
+            StringBuilder hex = new StringBuilder(64);
+            for (byte b : digest.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xff));
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IOException("SHA-256 is unavailable", impossible);
         }
     }
 
