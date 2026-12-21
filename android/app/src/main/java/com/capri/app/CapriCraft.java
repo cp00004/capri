@@ -647,6 +647,14 @@ final class CapriCraft {
         jvm.add("-Djava.awt.headless=true");
         jvm.add("-Dfile.encoding=UTF-8");
         jvm.add("-Djava.io.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
+        // JNA: force extraction from its own jar (nosys) and point at writable dirs.
+        jvm.add("-Djna.nosys=true");
+        jvm.add("-Djna.debug_load=true");
+        jvm.add("-Djna.library.path=" + nativesDir);
+        jvm.add("-Djna.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
+        jvm.add("-Djna.boot.library.path=" + nativesDir);
+        // OSHI: disable Linux procfs-based hardware detection that needs JNA.
+        jvm.add("-Doshi.os.linux.procfs.disabled=true");
         jvm.add("-Xmx" + ramMb + "m");
         jvm.add("-Xms256m");
         // First bring-up stability on Android: avoid JIT/signal interactions.
