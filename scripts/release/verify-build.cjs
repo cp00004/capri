@@ -287,9 +287,9 @@ const hideLoadingIndex = gameActivity.indexOf("loadingOverlay.setVisibility(View
 const launchCallIndex = gameActivity.indexOf("CapriJvm.launch(");
 ok("launch progress panel is not hidden before the game starts",
   hideLoadingIndex >= 0 && hideLoadingIndex > launchCallIndex);
-ok("launch failures hide the progress bar and give a short compatibility message",
+ok("launch failures hide the progress bar and show the status message",
   /progressView\.setVisibility\(failed \? View\.GONE : View\.VISIBLE\)/.test(gameActivity)
-    && /Choose Minecraft 1\.12\.2 or older to play/.test(gameActivity));
+    && /statusView\.setText\(msg\)/.test(gameActivity));
 const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
 ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
 const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");
@@ -320,8 +320,8 @@ if (fs.existsSync(craftPath)) {
   const src = fs.readFileSync(craftPath, "utf8");
   ok("CapriCraft passes the version metadata Java requirement to the launcher",
     /optJSONObject\("javaVersion"\)/.test(src) && /javaMajorVersion/.test(src));
-  ok("CapriCraft explains LWJGL 3 versions unsupported by its Android renderer",
-    /org\.lwjgl:lwjgl-glfw/.test(src) && /Minecraft 1\.12\.2 and older/.test(src));
+  ok("CapriCraft supports both LWJGL 2 and LWJGL 3 (all Minecraft versions)",
+    /org\.lwjgl:lwjgl-glfw/.test(src) && /isLwjgl3/.test(src) && /libglfw\.so/.test(src));
 }
 const updatePage = fs.readFileSync(path.join(process.cwd(), "app.js"), "utf8");
 const updateBridgePath = path.join(appJavaDir, "MainActivity.java");

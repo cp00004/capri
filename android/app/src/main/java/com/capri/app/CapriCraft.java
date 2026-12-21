@@ -426,6 +426,7 @@ final class CapriCraft {
     static JSONObject launchSpec(Context app, String id, String username, String server) throws Exception {
         File vdir = versionDir(app, id);
         JSONObject v = new JSONObject(readText(new File(vdir, id + ".json")));
+        boolean isLwjgl3 = false;
         JSONArray versionLibraries = v.optJSONArray("libraries");
         if (versionLibraries != null) {
             for (int i = 0; i < versionLibraries.length(); i++) {
@@ -435,7 +436,8 @@ final class CapriCraft {
                         || library.startsWith("org.lwjgl:lwjgl-opengl:")
                         || library.startsWith("org.lwjgl:lwjgl-openal:")
                         || library.startsWith("org.lwjgl:lwjgl-stb:")) {
-                    throw new IOException("Minecraft " + id + " uses LWJGL 3. Capri's Android renderer currently supports LWJGL 2 versions (Minecraft 1.12.2 and older).");
+                    isLwjgl3 = true;
+                    break;
                 }
             }
         }
@@ -445,21 +447,22 @@ final class CapriCraft {
         String name = sanitizeUsername(username);
         seedMojoDefaults(app);
 
-        // Classpath: our Android LWJGL2 layer first, then libraries, then the client.
+        // Classpath: our Android bridge first, then libraries, then the client.
         StringBuilder cp = new StringBuilder();
-        // Capri engine bridge (CapriInput) and Android LWJGL patch must come first.
         File engineJar = new File(CapriEngine.engineDir(app), "capri-probe.jar");
         if (engineJar.isFile()) cp.append(engineJar.getAbsolutePath()).append(File.pathSeparator);
-        File patchJar = new File(CapriEngine.engineDir(app), "capri-lwjgl-android.jar");
-        if (patchJar.isFile()) cp.append(patchJar.getAbsolutePath()).append(File.pathSeparator);
+        if (!isLwjgl3) {
+            File patchJar = new File(CapriEngine.engineDir(app), "capri-lwjgl-android.jar");
+            if (patchJar.isFile()) cp.append(patchJar.getAbsolutePath()).append(File.pathSeparator);
+        }
         JSONArray libs = v.optJSONArray("libraries");
         if (libs != null) {
             for (int i = 0; i < libs.length(); i++) {
                 JSONObject lib = libs.getJSONObject(i);
                 if (!rulesAllow(lib.optJSONArray("rules"))) continue;
                 String lname = lib.optString("name", "");
-                // Desktop LWJGL2 jars conflict with Capri's Android LWJGL layer.
-                if (lname.startsWith("org.lwjgl.lwjgl:lwjgl") || lname.startsWith("org.lwjgl.lwjgl:lwjgl_util") || lname.startsWith("org.lwjgl.lwjgl:lwjgl-platform")) continue;
+                // Desktop LWJGL2 jars conflict with Capri's Android LWJGL2 layer.
+                if (!isLwjgl3 && (lname.startsWith("org.lwjgl.lwjgl:lwjgl") || lname.startsWith("org.lwjgl.lwjgl:lwjgl_util") || lname.startsWith("org.lwjgl.lwjgl:lwjgl-platform"))) continue;
                 JSONObject dl = lib.optJSONObject("downloads");
                 JSONObject art = dl == null ? null : dl.optJSONObject("artifact");
                 String path = null;
@@ -542,6 +545,10 @@ final class CapriCraft {
             jvm.add("-Djava.library.path=" + nativesDir);
         }
         jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
+        if (isLwjgl3) {
+            jvm.add("-Dorg.lwjgl.glfw.libname=libglfw.so");
+            jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + new File(root(app), "tmp").getAbsolutePath());
+        }
         if (new File(nativesDir, "libgl4es_114.so").isFile()) {
             jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
         }
@@ -589,6 +596,7 @@ final class CapriCraft {
         out.put("game", new JSONArray(game));
         out.put("version", id);
         out.put("username", name);
+        out.put("isLwjgl3", isLwjgl3);
         JSONObject javaVersion = v.optJSONObject("javaVersion");
         out.put("javaMajorVersion", javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21));
         return out;

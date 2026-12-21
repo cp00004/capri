@@ -96,6 +96,55 @@ function buildNative() {
   }
 }
 
+function findCmakeTools() {
+  const local = process.env.LOCALAPPDATA || "";
+  const cmakeBase = path.join(local, "Android", "Sdk", "cmake");
+  if (!fs.existsSync(cmakeBase)) return null;
+  for (const ver of fs.readdirSync(cmakeBase).sort().reverse()) {
+    const bin = path.join(cmakeBase, ver, "bin");
+    const cmake = path.join(bin, "cmake.exe");
+    const ninja = path.join(bin, "ninja.exe");
+    if (fs.existsSync(cmake) && fs.existsSync(ninja)) return { cmake, ninja };
+  }
+  return null;
+}
+
+function buildMojoGlfw(ndkDir) {
+  const tools = findCmakeTools();
+  const mojoJni = path.join(root, "android", "mojo-engine", "src", "main", "jni");
+  if (!tools || !fs.existsSync(mojoJni)) {
+    console.log("Skipping Mojo GLFW build (CMake or mojo-engine/jni not found)");
+    return;
+  }
+  const abis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+  const toolchain = path.join(ndkDir, "build", "cmake", "android.toolchain.cmake");
+  for (const abi of abis) {
+    const bld = path.join(root, "android", "engine", "build", "mojo-" + abi);
+    fs.mkdirSync(bld, { recursive: true });
+    execFileSync(tools.cmake, [
+      "-S", mojoJni, "-B", bld, "-G", "Ninja",
+      `-DCMAKE_MAKE_PROGRAM=${tools.ninja}`,
+      `-DCMAKE_TOOLCHAIN_FILE=${toolchain}`,
+      `-DANDROID_ABI=${abi}`,
+      "-DANDROID_PLATFORM=android-24",
+      "-DANDROID_STL=c++_shared",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DCMAKE_C_FLAGS=-include stdbool.h",
+    ], { stdio: "inherit" });
+    execFileSync(tools.cmake, ["--build", bld, "--target", "mojoexec", "glfw"], { stdio: "inherit" });
+    const outDir = path.join(root, "android", "app", "src", "main", "jniLibs", abi);
+    fs.mkdirSync(outDir, { recursive: true });
+    for (const [sub, name] of [["mojoexec", "libmojoexec.so"], [path.join("glfw", "src"), "libglfw.so"]]) {
+      const src = path.join(bld, sub, name);
+      if (fs.existsSync(src)) {
+        fs.copyFileSync(src, path.join(outDir, name));
+        console.log(`mojo native: ${path.relative(root, path.join(outDir, name))} (${fs.statSync(src).size} bytes)`);
+      }
+    }
+  }
+}
+
 buildProbeJar();
 buildNative();
+buildMojoGlfw(findNdk().dir);
 console.log("engine build complete");

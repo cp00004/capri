@@ -45,10 +45,12 @@ static void capri_get_main_fb_size(int *w, int *h) {
 static void ensure_gl4es_initialized(void) {
     static int done = 0;
     if (done) return;
-    void *h = dlopen("libglshim.so", RTLD_NOW | RTLD_NOLOAD);
+    void *h = dlopen("libgl4es_114.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!h) h = dlopen("libgl4es_114.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!h) h = dlopen("libglshim.so", RTLD_NOW | RTLD_NOLOAD);
     if (!h) h = dlopen("libglshim.so", RTLD_NOW | RTLD_GLOBAL);
     if (!h) {
-        LOGE("libglshim.so not available for init: %s", dlerror());
+        LOGE("gl4es/glshim not available for init: %s", dlerror());
         return;
     }
     void (*initialize_gl4es)(void) = (void (*)(void)) dlsym(h, "initialize_gl4es");
@@ -64,6 +66,36 @@ static void ensure_gl4es_initialized(void) {
     setmain_t setmain = (setmain_t) dlsym(h, "set_getmainfbsize");
     if (setmain) setmain(capri_get_main_fb_size);
     done = 1;
+}
+
+static void *get_glfw_handle(void) {
+    static void *gh = NULL;
+    if (!gh) gh = dlopen("libglfw.so", RTLD_NOW | RTLD_GLOBAL);
+    return gh;
+}
+
+static void forward_glfw_surface_created(JNIEnv *env, jclass clazz, jobject jsurface) {
+    void *gh = get_glfw_handle();
+    if (!gh) return;
+    typedef void (*fn_t)(JNIEnv *, jclass, jobject);
+    fn_t fn = (fn_t) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_nativeSurfaceCreated");
+    if (fn) fn(env, clazz, jsurface);
+}
+
+static void forward_glfw_surface_updated(JNIEnv *env, jclass clazz) {
+    void *gh = get_glfw_handle();
+    if (!gh) return;
+    typedef void (*fn_t)(JNIEnv *, jclass);
+    fn_t fn = (fn_t) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_nativeSurfaceUpdated");
+    if (fn) fn(env, clazz);
+}
+
+static void forward_glfw_surface_destroyed(JNIEnv *env, jclass clazz) {
+    void *gh = get_glfw_handle();
+    if (!gh) return;
+    typedef void (*fn_t)(JNIEnv *, jclass);
+    fn_t fn = (fn_t) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_nativeSurfaceDestroyed");
+    if (fn) fn(env, clazz);
 }
 
 static int choose_config(void) {
@@ -160,6 +192,7 @@ Java_com_capri_app_CapriJvm_surfaceCreated(JNIEnv *env, jclass clazz, jobject js
     g_height = h;
     g_first_frame_notified = 0;
     if (w > 0 && h > 0) ANativeWindow_setBuffersGeometry(g_window, w, h, 0);
+    forward_glfw_surface_created(env, clazz, jsurface);
     // The game thread makes the context current when LWJGL starts.
     eglMakeCurrent(g_display, g_surface, g_surface, g_context);
     eglMakeCurrent(g_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);

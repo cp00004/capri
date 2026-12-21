@@ -224,7 +224,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             String cp = spec.optString("classpath", "");
             if (engineJar.isFile() && !cp.contains(engineJar.getAbsolutePath())) cp = engineJar.getAbsolutePath() + File.pathSeparator + cp;
             File patchJar = new File(CapriEngine.engineDir(getApplicationContext()), "capri-lwjgl-android.jar");
-            if (patchJar.isFile() && !cp.contains(patchJar.getAbsolutePath())) cp = patchJar.getAbsolutePath() + File.pathSeparator + cp;
+            if (!spec.optBoolean("isLwjgl3", false) && patchJar.isFile() && !cp.contains(patchJar.getAbsolutePath())) cp = patchJar.getAbsolutePath() + File.pathSeparator + cp;
             jvm.add("-Djava.class.path=" + cp);
 
             java.util.ArrayList<String> gameArgs = new java.util.ArrayList<>();
@@ -271,11 +271,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             boolean failed = msg.startsWith("Launch failed:") || msg.startsWith("Minecraft exited (");
             loadingOverlay.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
-            if (msg.contains("uses LWJGL 3")) {
-                statusView.setText("This Minecraft version isn't supported on Android yet. Choose Minecraft 1.12.2 or older to play.");
-            } else {
-                statusView.setText(msg);
-            }
+            statusView.setText(msg);
             progressView.setVisibility(failed ? View.GONE : View.VISIBLE);
             if (!failed) progressView.setIndeterminate(true);
         });
