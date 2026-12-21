@@ -5080,6 +5080,51 @@ const handler = async (req, res) => {
     return handleNoNutGlobal(req, res, "release");
   }
 
+  // APK crash reports land in Capri's own crash-reports/ folder named with the
+  // phone model and exact error so debugging doesn't require adb.
+  if (pathname === "/api/crash-report") {
+    const crashDir = path.join(__dirname, "crash-reports");
+    const safePart = (v, max) =>
+      String(v || "unknown").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "").slice(0, max) || "unknown";
+    if (req.method === "GET") {
+      try {
+        const files = fs.existsSync(crashDir)
+          ? fs.readdirSync(crashDir).filter((f) => f.endsWith(".txt")).sort().reverse()
+          : [];
+        return json(res, 200, { files });
+      } catch (e) {
+        return json(res, 500, { error: String(e?.message || e) });
+      }
+    }
+    if (req.method === "POST") {
+      try {
+        const raw = await readBody(req, 512_000);
+        const data = JSON.parse(raw || "{}");
+        const model = String(data.model || "Android").trim();
+        const error = String(data.error || "unknown-error").trim();
+        const report = String(data.report || "").trim();
+        const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
+        const fileName = `Capri-Crash_${safePart(model, 32)}_${safePart(error, 64)}_${stamp}.txt`;
+        fs.mkdirSync(crashDir, { recursive: true });
+        const header = [
+          "=== Capri Android Crash Report ===",
+          `Phone Model: ${model}${data.device ? ` (${data.device})` : ""}`,
+          `Android: ${data.android || "unknown"} (SDK ${data.sdk || "unknown"})`,
+          `ABI: ${data.abi || "unknown"}`,
+          `App Version: ${data.appVersion || "unknown"}`,
+          `Exact Error: ${error}`,
+          `Received At: ${new Date().toISOString()}`,
+          "",
+        ].join("\n");
+        const body = report.startsWith("=== Capri Android Crash Report ===") ? report : `${header}${report}\n`;
+        fs.writeFileSync(path.join(crashDir, fileName), body, "utf8");
+        return json(res, 200, { ok: true, file: fileName });
+      } catch (e) {
+        return json(res, 400, { error: String(e?.message || e) });
+      }
+    }
+  }
+
   // every /api route below needs a local or paired caller
   if (pathname.startsWith("/api/")) {
     const device = auth(req);

@@ -298,19 +298,119 @@ final class CapriCraft {
         return sb.toString();
     }
 
+    private static String sanitizeFilePart(String s, int maxLen) {
+        if (s == null) return "unknown";
+        String clean = s.replaceAll("[^A-Za-z0-9._-]+", "_").replaceAll("_+", "_").replaceAll("^_+|_+$", "");
+        if (clean.isEmpty()) return "unknown";
+        return clean.length() > maxLen ? clean.substring(0, maxLen) : clean;
+    }
+
+    private static String extractExactError(String report) {
+        if (report == null || report.isEmpty()) return "unknown-error";
+        String[] lines = report.split("\\r?\\n");
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.matches("^(java|javax|org|net|com)\\.[A-Za-z0-9_.$]*(Exception|Error):.*")) {
+                return t;
+            }
+        }
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.startsWith("Description:") || t.startsWith("Caused by:")) {
+                return t;
+            }
+        }
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.contains("Minecraft exited (")) return t;
+        }
+        return "unknown-error";
+    }
+
+    private static void postCrashReportAsync(final String uploadUrl, final String payloadJson) {
+        if (uploadUrl == null || uploadUrl.isEmpty() || !uploadUrl.startsWith("http")) return;
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                byte[] body = payloadJson.getBytes(StandardCharsets.UTF_8);
+                conn = (HttpURLConnection) new URL(uploadUrl).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(10000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                conn.setRequestProperty("User-Agent", USER_AGENT);
+                try (OutputStream out = conn.getOutputStream()) {
+                    out.write(body);
+                    out.flush();
+                }
+                int code = conn.getResponseCode();
+                Log.i(TAG, "crash report upload HTTP " + code);
+            } catch (Exception e) {
+                Log.w(TAG, "crash report upload failed: " + e.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }, "capri-crash-upload").start();
+    }
+
     static String saveCrashReportToDownloads(Context context) {
+        return saveCrashReportToDownloads(context, null);
+    }
+
+    static String saveCrashReportToDownloads(Context context, String uploadUrl) {
         Context app = context != null ? context.getApplicationContext() : currentApp;
         if (app == null) return "err:no_context";
         try {
             String report = crashReport();
+            String manufacturer = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.trim();
+            String model = Build.MODEL == null ? "Android" : Build.MODEL.trim();
+            String phoneModel = (manufacturer.isEmpty() || model.toLowerCase(Locale.ROOT).startsWith(manufacturer.toLowerCase(Locale.ROOT)))
+                    ? model : (manufacturer + " " + model);
+            String appVersion = "unknown";
+            try {
+                appVersion = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName;
+            } catch (Exception ignored) {}
+            String abi = CapriEngine.abiTag();
+            String exactError = extractExactError(report);
             String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
-            String fileName = "Capri-Minecraft-Crash-" + stamp + ".txt";
-            byte[] bytes = report.getBytes(StandardCharsets.UTF_8);
+            String fileName = "Capri-Crash_"
+                    + sanitizeFilePart(phoneModel, 32) + "_"
+                    + sanitizeFilePart(exactError, 64) + "_"
+                    + stamp + ".txt";
+
+            String fullText = "=== Capri Android Crash Report ===\n"
+                    + "Phone Model: " + phoneModel + " (" + Build.DEVICE + ")\n"
+                    + "Android: " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")\n"
+                    + "ABI: " + abi + "\n"
+                    + "App Version: " + appVersion + "\n"
+                    + "Exact Error: " + exactError + "\n"
+                    + "Saved At: " + stamp + "\n\n"
+                    + report;
+
+            if (uploadUrl != null && !uploadUrl.isEmpty()) {
+                try {
+                    JSONObject payload = new JSONObject();
+                    payload.put("manufacturer", manufacturer);
+                    payload.put("model", phoneModel);
+                    payload.put("device", Build.DEVICE == null ? "" : Build.DEVICE);
+                    payload.put("android", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
+                    payload.put("sdk", Build.VERSION.SDK_INT);
+                    payload.put("abi", abi);
+                    payload.put("appVersion", appVersion == null ? "" : appVersion);
+                    payload.put("error", exactError);
+                    payload.put("fileName", fileName);
+                    payload.put("report", fullText);
+                    postCrashReportAsync(uploadUrl, payload.toString());
+                } catch (Exception ignored) {}
+            }
+
+            byte[] bytes = fullText.getBytes(StandardCharsets.UTF_8);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
                 cv.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Capri/CrashReports");
                 Uri uri = app.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri == null) return "err:mediastore";
                 try (OutputStream out = app.getContentResolver().openOutputStream(uri)) {
@@ -318,9 +418,9 @@ final class CapriCraft {
                     out.write(bytes);
                     out.flush();
                 }
-                return "ok:Downloads/" + fileName;
+                return "ok:Downloads/Capri/CrashReports/" + fileName;
             } else {
-                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Capri/CrashReports");
                 if (!dir.exists()) dir.mkdirs();
                 File out = new File(dir, fileName);
                 try (FileOutputStream fos = new FileOutputStream(out)) {

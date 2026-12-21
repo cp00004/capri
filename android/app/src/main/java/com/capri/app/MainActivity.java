@@ -395,7 +395,12 @@ public class MainActivity extends BridgeActivity {
 
 		@JavascriptInterface
 		public String saveCrashReport() {
-			return CapriCraft.saveCrashReportToDownloads(MainActivity.this);
+			return CapriCraft.saveCrashReportToDownloads(MainActivity.this, null);
+		}
+
+		@JavascriptInterface
+		public String saveCrashReportTo(String uploadUrl) {
+			return CapriCraft.saveCrashReportToDownloads(MainActivity.this, uploadUrl);
 		}
 
 		@JavascriptInterface
