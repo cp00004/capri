@@ -250,22 +250,32 @@ final class CapriCraft {
             File work = CapriEngine.workDir(currentApp);
             File status = new File(work, "last-launch-status.json");
             if (status.isFile()) {
-                sb.append("=== last-launch-status.json ===' + nl + '");
-                sb.append(readText(status)).append("' + nl + nl + '");
+                sb.append("=== last-launch-status.json ===\n");
+                sb.append(readText(status)).append("\n\n");
+            }
+            File crashDir = new File(root(currentApp), "crash-reports");
+            File[] crashes = crashDir.listFiles((d, name) -> name.endsWith(".txt"));
+            if (crashes != null && crashes.length > 0) {
+                File latestCrash = crashes[0];
+                for (File f : crashes) if (f.lastModified() > latestCrash.lastModified()) latestCrash = f;
+                sb.append("=== ").append(latestCrash.getName()).append(" (first 3000 chars) ===\n");
+                String t = readText(latestCrash);
+                if (t.length() > 3000) t = t.substring(0, 3000);
+                sb.append(t).append("\n\n");
             }
             File jvmLog = new File(work, "jvm.log");
             if (jvmLog.isFile()) {
-                sb.append("=== jvm.log (last 2000 chars) ===' + nl + '");
+                sb.append("=== jvm.log (last 4000 chars) ===\n");
                 String t = readText(jvmLog);
-                if (t.length() > 2000) t = t.substring(t.length() - 2000);
-                sb.append(t).append("' + nl + nl + '");
+                if (t.length() > 4000) t = t.substring(t.length() - 4000);
+                sb.append(t).append("\n\n");
             }
             File engine = CapriEngine.engineDir(currentApp);
             File[] hsErrs = engine.listFiles((d, name) -> name.startsWith("hs_err_"));
             if (hsErrs != null && hsErrs.length > 0) {
                 File latest = hsErrs[0];
                 for (File f : hsErrs) if (f.lastModified() > latest.lastModified()) latest = f;
-                sb.append("=== " + latest.getName() + " (last 3000 chars) ===' + nl + '");
+                sb.append("=== ").append(latest.getName()).append(" (last 3000 chars) ===\n");
                 String t = readText(latest);
                 if (t.length() > 3000) t = t.substring(t.length() - 3000);
                 sb.append(t);
@@ -632,10 +642,12 @@ final class CapriCraft {
         if (!hasLibPathArg) {
             jvm.add("-Djava.library.path=" + nativesDir);
         }
+        File tmpDir = new File(root(app), "tmp");
+        if (!tmpDir.exists()) tmpDir.mkdirs();
         jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
         if (isLwjgl3) {
             jvm.add("-Dorg.lwjgl.glfw.libname=libglfw.so");
-            jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + new File(root(app), "tmp").getAbsolutePath());
+            jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + tmpDir.getAbsolutePath());
         }
         if (new File(nativesDir, "libgl4es_114.so").isFile()) {
             jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
@@ -646,13 +658,16 @@ final class CapriCraft {
         jvm.add("-Dminecraft.launcher.version=1");
         jvm.add("-Djava.awt.headless=true");
         jvm.add("-Dfile.encoding=UTF-8");
-        jvm.add("-Djava.io.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
-        // JNA: force extraction from its own jar (nosys) and point at writable dirs.
-        jvm.add("-Djna.nosys=true");
+        jvm.add("-Djava.io.tmpdir=" + tmpDir.getAbsolutePath());
+        // JNA: allow loading the bundled Android libjnidispatch.so from nativeLibraryDir
+        // instead of forcing extraction of a desktop glibc .so from the JAR.
+        jvm.add("-Djna.nosys=false");
+        jvm.add("-Djna.nounpack=true");
         jvm.add("-Djna.debug_load=true");
         jvm.add("-Djna.library.path=" + nativesDir);
-        jvm.add("-Djna.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
+        jvm.add("-Djna.tmpdir=" + tmpDir.getAbsolutePath());
         jvm.add("-Djna.boot.library.path=" + nativesDir);
+        jvm.add("-Dio.netty.native.workdir=" + tmpDir.getAbsolutePath());
         // OSHI: disable Linux procfs-based hardware detection that needs JNA.
         jvm.add("-Doshi.os.linux.procfs.disabled=true");
         jvm.add("-Xmx" + ramMb + "m");
