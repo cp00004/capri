@@ -50,7 +50,7 @@ final class UpdateChecker {
 			if (version.isEmpty() || !apk.startsWith("https://")) return;
 			if (cmp(version, versionName(context)) <= 0) return;
 			SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-			if (version.equals(prefs.getString("notified", ""))) return;
+			// Always notify - don't skip if already notified.
 			notifyUpdate(context, version, apk, sha, size);
 			prefs.edit().putString("notified", version).apply();
 		} catch (Exception err) {

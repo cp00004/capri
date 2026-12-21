@@ -650,11 +650,8 @@ async function checkForUpdates() {
 
     // Unpacked builds need no administrator, so prefer them over the setup.
     if (feed?.windowsZip) {
-      if (readUpdateState().version === latest && Number(readUpdateState().tries || 0) >= 2) {
-        logLine(`update ${latest} failed twice - asking the user to install`);
-        sendUpdate({ phase: "error", message: "install did not stick", manual: feed.page || "" });
-        return;
-      }
+      // Always try - never give up on updating.
+      logLine(`update: ${current} -> ${latest} (unpacked)`);
       logLine(`update: ${current} -> ${latest} (unpacked)`);
       writeUpdateState({ version: latest, tries: Number(readUpdateState().tries || 0) + 1, at: Date.now() });
       try {
@@ -672,11 +669,8 @@ async function checkForUpdates() {
     // and quit forever. Two tries, then hand the download link to the user.
     const state = readUpdateState();
     const tries = state.version === latest ? Number(state.tries || 0) : 0;
-    if (tries >= 2) {
-      logLine(`update ${latest} failed ${tries} times - asking the user to install`);
-      sendUpdate({ phase: "error", message: "install did not stick", manual: feed.page || "" });
-      return;
-    }
+    // Always try - never give up on updating. Reset tries if version changed.
+    if (state.version !== latest) writeUpdateState({ version: latest, tries: 0, at: Date.now() });
 
     console.log(`[capri] update ${current} -> ${latest}`);
     logLine(`update: ${current} -> ${latest}`);
