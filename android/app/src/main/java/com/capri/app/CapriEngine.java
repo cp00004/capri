@@ -166,6 +166,8 @@ final class CapriEngine {
                 });
                 File probeJar = extractAsset(app, "engine/capri-probe.jar",
                         new File(engineDir(app), "capri-probe.jar"));
+                extractAsset(app, "engine/capri-lwjgl-android.jar",
+                        new File(engineDir(app), "capri-lwjgl-android.jar"));
                 Log.i(TAG, "probe jar: " + probeJar.getAbsolutePath() + " (" + probeJar.length() + " bytes)");
                 File work = workDir(app);
                 File tmp = new File(work, "tmp");
@@ -209,6 +211,13 @@ final class CapriEngine {
         }, "capri-engine-probe");
         t.start();
         return true;
+    }
+
+    static void ensureEngineJars(Context context) throws IOException {
+        File eng = engineDir(context);
+        if (!eng.exists()) eng.mkdirs();
+        extractAsset(context, "engine/capri-probe.jar", new File(eng, "capri-probe.jar"));
+        extractAsset(context, "engine/capri-lwjgl-android.jar", new File(eng, "capri-lwjgl-android.jar"));
     }
 
     private static File extractAsset(Context context, String name, File target) throws IOException {

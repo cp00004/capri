@@ -794,34 +794,39 @@
     if (isBusy) return;
     const n = native();
     const device = window.CapriDevice;
-    // On the Android APK, PLAY is Capri's own Java Edition launcher: it opens
-    // the bundled open-source PojavLauncher engine, downloading it once if
-    // needed. No Play Store and no fake voxel HUD.
+    // On the Android APK, PLAY uses Capri's own built-in Java Edition engine.
+    // It downloads Mojang files + Capri's OpenJDK runtime and launches in-process.
     if (!n?.mcLaunch && device?.launchMinecraft) {
-      if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Opening Minecraft...";
-      log("Starting Capri's Minecraft Java engine...");
+      const ver = (selectedVersion || settings.version || "1.8.9").trim();
+      const acc = getActiveAccount();
+      const user = acc && acc.name ? String(acc.name) : "Player";
+      if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Preparing Minecraft...";
+      log("Starting Capri's built-in Minecraft Java engine (" + ver + ")...");
       let reply = "";
-      try { reply = String(device.launchMinecraft(serverAddr || "") || ""); }
+      try { reply = String(device.launchMinecraft(serverAddr || "", ver, user) || ""); }
       catch (err) { reply = "err:" + (err.message || err); }
-      if (reply === "ok:launched") {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft opened";
-        log("Opened PojavLauncher. Pick a version and use an offline username to play.");
-      } else if (reply === "ok:installing") {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Install engine";
-        log("Opening the PojavLauncher installer. Finish the install, then press PLAY again.");
-      } else if (reply === "ok:downloading") {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Downloading engine...";
-        log("Downloading the Minecraft Java engine in the background. Tap the notification to install when it finishes, then press PLAY.");
-      } else if (reply === "err:busy") {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Download in progress";
-        log("Another download is running. Let it finish, then press PLAY again.");
-      } else if (reply.startsWith("err")) {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed";
-        log("Could not start the Minecraft engine: " + reply.slice(4));
+      if (reply.startsWith("err:")) {
+        const code = reply.slice(4);
+        if (code === "busy") { log("Capri engine is already working. Watch status below."); }
+        else { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed"; log("Could not start Capri engine: " + code); return; }
       } else {
-        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft opened";
-        log("Opened Minecraft.");
+        log("Capri engine started. First launch downloads runtime + Minecraft files.");
       }
+      let lastMsg = "";
+      for (let k = 0; k < 1800; k++) {
+        await new Promise(r => setTimeout(r, 1000));
+        let st = null;
+        try { st = JSON.parse(device.craftStatus ? device.craftStatus() : "{}"); } catch {}
+        if (!st) continue;
+        const msg = st.message || st.stage || "";
+        const pct = typeof st.percent === "number" ? st.percent : 0;
+        if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = msg || "Working...";
+        if (msg && msg !== lastMsg) { log("[" + pct + "%] " + msg); lastMsg = msg; }
+        if (st.stage === "launched") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft running"; return; }
+        if (st.stage === "error") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed"; log("Capri engine error: " + (st.error || msg || "unknown")); return; }
+        if (!st.running && k > 10 && st.stage !== "starting") { if (st.stage === "installed") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Installed"; return; } }
+      }
+      log("Still working... leave this open while Capri finishes.");
       return;
     }
     if (!n?.mcLaunch && device?.open) {

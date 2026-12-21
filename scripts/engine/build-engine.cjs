@@ -48,22 +48,26 @@ function findNdk() {
 function buildProbeJar() {
   const javac = findJdkTool("javac");
   const jar = findJdkTool("jar");
-  const src = path.join(root, "android", "engine", "java", "com", "capri", "engine", "CapriProbe.java");
+  const srcDir = path.join(root, "android", "engine", "java", "com", "capri", "engine");
+  const srcs = ["CapriProbe.java", "CapriInput.java"].map((f) => path.join(srcDir, f));
   const classes = path.join(root, "android", "engine", "build", "classes");
   fs.rmSync(classes, { recursive: true, force: true });
   fs.mkdirSync(classes, { recursive: true });
-  execFileSync(javac, ["-encoding", "UTF-8", "-d", classes, src], { stdio: "inherit" });
+  execFileSync(javac, ["-encoding", "UTF-8", "-d", classes, ...srcs], { stdio: "inherit" });
   const assetDir = path.join(root, "android", "app", "src", "main", "assets", "engine");
   fs.mkdirSync(assetDir, { recursive: true });
   const out = path.join(assetDir, "capri-probe.jar");
   execFileSync(jar, ["--create", "--file", out, "-C", classes, "."], { stdio: "inherit" });
-  console.log(`probe jar: ${path.relative(root, out)} (${fs.statSync(out).size} bytes)`);
+  console.log(`engine jar: ${path.relative(root, out)} (${fs.statSync(out).size} bytes)`);
 }
 
 function buildNative() {
   const ndk = findNdk();
   console.log(`NDK: ${ndk.dir}`);
-  const src = path.join(root, "android", "engine", "native", "capri_jvm.c");
+  const srcs = [
+    path.join(root, "android", "engine", "native", "capri_jvm.c"),
+    path.join(root, "android", "engine", "native", "capri_egl.c"),
+  ];
   const abis = [
     { abi: "arm64-v8a", target: "aarch64-linux-android24" },
     { abi: "armeabi-v7a", target: "armv7a-linux-androideabi24" },
@@ -77,8 +81,8 @@ function buildNative() {
     execFileSync(ndk.clang, [
       `--target=${target}`,
       "-shared", "-fPIC", "-O2", "-Wall", "-Wextra",
-      "-o", out, src,
-      "-llog", "-ldl", "-lm",
+      "-o", out, ...srcs,
+      "-llog", "-ldl", "-lm", "-landroid", "-lEGL", "-lGLESv2",
     ], { stdio: "inherit" });
     console.log(`native: ${path.relative(root, out)} (${fs.statSync(out).size} bytes)`);
   }

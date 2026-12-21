@@ -110,12 +110,27 @@ public class MainActivity extends BridgeActivity {
 		// long-closed build notices it is stale the moment it opens.
 		new Thread(() -> UpdateChecker.check(this), "capri-update-check").start();
 
-		// Stage 1 own-engine probe: adb can ask Capri to unpack the bundled
-		// OpenJDK runtime and run Capri's probe class inside it.
-		Intent launchIntent = getIntent();
-		if (launchIntent != null && launchIntent.getBooleanExtra("capri_engine_probe", false)) {
+		handleEngineIntent(getIntent());
+	}
+
+	// Stage 1 probe + Stage 2 launch hooks. These work both when the activity
+	// is created fresh and when an existing singleTask instance receives a new
+	// intent (e.g. from adb during device testing).
+	private void handleEngineIntent(Intent launchIntent) {
+		if (launchIntent == null) return;
+		if (launchIntent.getBooleanExtra("capri_engine_probe", false)) {
 			android.util.Log.i("CapriEngine", "engine probe requested by intent");
 			CapriEngine.startProbe(this);
+		}
+		if (launchIntent.hasExtra("capri_craft_launch")) {
+			String rv = launchIntent.getStringExtra("capri_craft_launch");
+			String ru = launchIntent.getStringExtra("capri_craft_user");
+			String rs = launchIntent.getStringExtra("capri_craft_server");
+			String ver = rv == null ? "" : rv.trim();
+			String user = ru == null ? "" : ru.trim();
+			String srv = rs == null ? "" : rs.trim();
+			android.util.Log.i("CapriCraft", "launch requested by intent version=" + ver);
+			CapriCraft.start(this, ver, user, srv);
 		}
 	}
 
@@ -346,29 +361,35 @@ public class MainActivity extends BridgeActivity {
 			}
 		}
 
-		// PLAY in Capri Craft is Capri's own Java Edition launcher: it uses the
-		// open-source PojavLauncher engine (offline accounts, no Play Store),
-		// downloading and installing it automatically the first time.
+		// PLAY in Capri Craft starts Capri's own Java Edition engine: Capri
+		// installs the selected Minecraft version itself, then opens the game
+		// in Capri's full-screen surface. Nothing else is installed.
 		@JavascriptInterface
 		public String launchMinecraft(String server) {
-			if (PojavManager.isInstalled(MainActivity.this)) {
-				runOnUiThread(() -> PojavManager.launch(MainActivity.this));
-				return "ok:launched";
-			}
-			File cached = PojavManager.cacheFile(MainActivity.this);
-			if (PojavManager.isReady(MainActivity.this, cached)) {
-				runOnUiThread(() -> {
-					try {
-						startActivity(new Intent(MainActivity.this, PojavInstallActivity.class)
-								.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
-					} catch (Exception err) { /* installer unavailable */ }
-				});
-				return "ok:installing";
-			}
-			if (!UpdateDownloadService.startPojav(getApplicationContext())) {
-				return "err:busy";
-			}
-			return "ok:downloading";
+			return launchMinecraft(server, "", "");
+		}
+
+		@JavascriptInterface
+		public String launchMinecraft(String server, String version, String username) {
+			String addr = String.valueOf(server == null ? "" : server).trim();
+			String ver = String.valueOf(version == null ? "" : version).trim();
+			String user = String.valueOf(username == null ? "" : username).trim();
+			return CapriCraft.start(MainActivity.this, ver, user, addr);
+		}
+
+		@JavascriptInterface
+		public String craftStatus() {
+			return CapriCraft.statusJson();
+		}
+
+		@JavascriptInterface
+		public String craftVersions() {
+			return CapriCraft.versionsJson();
+		}
+
+		@JavascriptInterface
+		public String craftInstall(String version) {
+			return CapriCraft.installOnly(MainActivity.this, String.valueOf(version == null ? "" : version).trim());
 		}
 
 		// APK updates land the same way the PC's do: the app fetches the build,
@@ -631,6 +652,7 @@ public class MainActivity extends BridgeActivity {
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
 		setIntent(intent);
+		handleEngineIntent(intent);
 	}
 
 	private String launch(String raw) {

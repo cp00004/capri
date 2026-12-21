@@ -1,0 +1,765 @@
+package com.capri.app;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.Intent;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+// Capri's own Java Edition launcher for Android.
+//
+// It installs a Minecraft version straight from Mojang's public metadata into
+// Capri's private storage (client jar, libraries, asset index and assets) and
+// launches the game inside Capri's OpenJDK runtime through libcaprijvm.so.
+// No external launcher app is downloaded or installed.
+final class CapriCraft {
+    private static final String TAG = "CapriCraft";
+    static final String DEFAULT_VERSION = "1.8.9";
+    private static final String MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+    private static final String RESOURCE_BASE = "https://resources.download.minecraft.net/";
+    private static final String USER_AGENT = "CapriLauncher/1.0";
+
+    private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    private static volatile boolean running = false;
+    private static volatile String stage = "idle";
+    private static volatile String message = "Ready";
+    private static volatile int percent = 0;
+    private static volatile String activeVersion = "";
+    private static volatile String lastError = "";
+
+    interface Progress {
+        void on(String stage, int percent, String message);
+    }
+
+    private CapriCraft() {}
+
+    // ---- paths ----
+
+    static File root(Context context) {
+        return new File(CapriEngine.engineDir(context), "minecraft");
+    }
+
+    static File versionsDir(Context context) {
+        return new File(root(context), "versions");
+    }
+
+    static File librariesDir(Context context) {
+        return new File(root(context), "libraries");
+    }
+
+    static File assetsDir(Context context) {
+        return new File(root(context), "assets");
+    }
+
+    static File versionDir(Context context, String id) {
+        return new File(versionsDir(context), id);
+    }
+
+    // ---- status ----
+
+    static String statusJson() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("running", running);
+            o.put("stage", stage);
+            o.put("message", message);
+            o.put("percent", percent);
+            o.put("version", activeVersion);
+            o.put("error", lastError);
+            o.put("runtime", CapriEngine.isRuntimeReady(currentApp));
+        } catch (Exception ignored) { /* never fails for strings */ }
+        return o.toString();
+    }
+
+    private static Context currentApp;
+
+    private static void report(Progress p, String st, int pct, String msg) {
+        stage = st;
+        percent = Math.max(0, Math.min(100, pct));
+        message = msg;
+        if (p != null) p.on(st, percent, msg);
+    }
+
+    static boolean isInstalled(Context context, String id) {
+        if (id == null || id.isEmpty()) return false;
+        File vdir = versionDir(context, id);
+        return new File(vdir, ".capri-installed").isFile()
+                && new File(vdir, id + ".jar").isFile()
+                && new File(vdir, id + ".json").isFile();
+    }
+
+    // ---- entry points ----
+
+    // Starts installing (if needed) and launching a version. Returns a short
+    // status token to the web UI; progress is read through statusJson().
+    static String start(final Context context, final String version, final String username, final String server) {
+        final Context app = context.getApplicationContext();
+        currentApp = app;
+        final String id = (version == null || version.trim().isEmpty()) ? DEFAULT_VERSION : version.trim();
+        if (!BUSY.compareAndSet(false, true)) return "err:busy";
+        running = true;
+        lastError = "";
+        activeVersion = id;
+        report(null, "starting", 1, "Starting Capri engine");
+        Thread t = new Thread(() -> {
+            try {
+                ensureRuntime(app);
+                install(app, id, true);
+                report(null, "launch", 98, "Opening Minecraft " + id);
+                launchGame(app, id, username, server);
+                report(null, "launched", 100, "Minecraft " + id + " started");
+            } catch (Throwable err) {
+                lastError = String.valueOf(err.getMessage() == null ? err : err.getMessage());
+                Log.e(TAG, "start failed", err);
+                report(null, "error", 100, lastError);
+            } finally {
+                running = false;
+                BUSY.set(false);
+            }
+        }, "capri-craft-launch");
+        t.start();
+        return "ok:starting";
+    }
+
+    // Installs a version without launching it.
+    static String installOnly(final Context context, final String version) {
+        final Context app = context.getApplicationContext();
+        currentApp = app;
+        final String id = (version == null || version.trim().isEmpty()) ? DEFAULT_VERSION : version.trim();
+        if (!BUSY.compareAndSet(false, true)) return "err:busy";
+        running = true;
+        lastError = "";
+        activeVersion = id;
+        report(null, "starting", 1, "Starting install");
+        Thread t = new Thread(() -> {
+            try {
+                ensureRuntime(app);
+                install(app, id, false);
+                report(null, "installed", 100, "Installed Minecraft " + id);
+            } catch (Throwable err) {
+                lastError = String.valueOf(err.getMessage() == null ? err : err.getMessage());
+                Log.e(TAG, "install failed", err);
+                report(null, "error", 100, lastError);
+            } finally {
+                running = false;
+                BUSY.set(false);
+            }
+        }, "capri-craft-install");
+        t.start();
+        return "ok:starting";
+    }
+
+    static String versionsJson() {
+        JSONObject o = new JSONObject();
+        try {
+            File cached = new File(root(currentApp), "version_manifest_v2.json");
+            if (cached.isFile()) {
+                JSONObject manifest = new JSONObject(readText(cached));
+                JSONArray out = new JSONArray();
+                JSONArray versions = manifest.optJSONArray("versions");
+                if (versions != null) {
+                    for (int i = 0; i < versions.length() && i < 200; i++) {
+                        JSONObject v = versions.getJSONObject(i);
+                        out.put(v.optString("id"));
+                    }
+                }
+                o.put("versions", out);
+            }
+        } catch (Exception err) {
+            try { o.put("error", String.valueOf(err.getMessage())); } catch (Exception ignored) {}
+        }
+        return o.toString();
+    }
+
+    // ---- install pipeline ----
+
+    private static void ensureRuntime(Context app) throws IOException {
+        report(null, "runtime", 2, "Preparing Java runtime");
+        CapriEngine.ensureRuntime(app, (st, done, total, known) -> {
+            int pct = 2;
+            if (known && total > 0) pct = 2 + (int) Math.min(20, done * 20 / total);
+            String label = st.startsWith("download") ? "Downloading Java runtime" : "Unpacking Java runtime";
+            report(null, "runtime", pct, label);
+        });
+    }
+
+    static void install(Context app, String id, boolean forLaunch) throws Exception {
+        report(null, "manifest", 22, "Reading Minecraft " + id + " metadata");
+        JSONObject manifest = manifest(app);
+        JSONArray versions = manifest.getJSONArray("versions");
+        JSONObject entry = null;
+        for (int i = 0; i < versions.length(); i++) {
+            JSONObject v = versions.getJSONObject(i);
+            if (id.equals(v.optString("id"))) { entry = v; break; }
+        }
+        if (entry == null) throw new IOException("Minecraft version not found: " + id);
+
+        File vdir = versionDir(app, id);
+        if (!vdir.exists() && !vdir.mkdirs()) throw new IOException("cannot create " + vdir);
+        File vjsonFile = new File(vdir, id + ".json");
+        fetch(entry.getString("url"), vjsonFile, entry.optString("sha1", ""), entry.optLong("size", 0));
+        JSONObject vjson = new JSONObject(readText(vjsonFile));
+
+        report(null, "client", 26, "Downloading Minecraft " + id + " client");
+        JSONObject downloads = vjson.optJSONObject("downloads");
+        JSONObject client = downloads == null ? null : downloads.optJSONObject("client");
+        if (client == null) throw new IOException("version has no client download: " + id);
+        fetch(client.getString("url"), new File(vdir, id + ".jar"),
+                client.optString("sha1", ""), client.optLong("size", 0));
+
+        // Libraries: download every allowed artifact. Native jars are skipped on
+        // purpose - Capri supplies its own Android native runtime libraries.
+        report(null, "libraries", 34, "Downloading libraries");
+        File libDir = librariesDir(app);
+        JSONArray libs = vjson.optJSONArray("libraries");
+        int libCount = 0;
+        if (libs != null) {
+            for (int i = 0; i < libs.length(); i++) {
+                JSONObject lib = libs.getJSONObject(i);
+                if (!rulesAllow(lib.optJSONArray("rules"))) continue;
+                JSONObject dl = lib.optJSONObject("downloads");
+                JSONObject art = dl == null ? null : dl.optJSONObject("artifact");
+                String path;
+                String url;
+                String sha1 = "";
+                long size = 0;
+                if (art != null && art.optString("url", "").length() > 0) {
+                    path = art.optString("path", mavenPath(lib.optString("name", "")));
+                    url = art.getString("url");
+                    sha1 = art.optString("sha1", "");
+                    size = art.optLong("size", 0);
+                } else if (lib.optString("name", "").length() > 0 && (dl == null || dl.has("classifiers") == false)) {
+                    // Old-style library without downloads block: build Maven URL.
+                    String name = lib.optString("name");
+                    path = mavenPath(name);
+                    url = "https://libraries.minecraft.net/" + path;
+                } else {
+                    continue;
+                }
+                if (path == null || path.isEmpty()) continue;
+                File out = new File(libDir, path);
+                fetch(url, out, sha1, size);
+                libCount++;
+                if (libCount % 8 == 0) {
+                    report(null, "libraries", 34 + Math.min(16, libCount / 4), "Downloading libraries (" + libCount + ")");
+                }
+            }
+        }
+
+        // Assets index + objects.
+        report(null, "assets", 52, "Reading asset index");
+        JSONObject assetIndex = vjson.optJSONObject("assetIndex");
+        if (assetIndex != null) {
+            String indexId = assetIndex.optString("id", id);
+            File indexFile = new File(new File(assetsDir(app), "indexes"), indexId + ".json");
+            fetch(assetIndex.getString("url"), indexFile, assetIndex.optString("sha1", ""), assetIndex.optLong("size", 0));
+            JSONObject index = new JSONObject(readText(indexFile));
+            JSONObject objects = index.optJSONObject("objects");
+            if (objects != null && objects.length() > 0) {
+                downloadAssets(app, indexId, objects);
+                if (index.optBoolean("virtual", false)) {
+                    populateVirtualAssets(app, indexId, objects);
+                }
+            }
+        }
+
+        writeText(new File(vdir, ".capri-installed"),
+                "version=" + id + "\ntime=" + System.currentTimeMillis() + "\n");
+        Log.i(TAG, "installed Minecraft " + id + " (" + libCount + " libraries)");
+    }
+
+    private static void downloadAssets(Context app, String indexId, JSONObject objects) throws Exception {
+        final File objectsDir = new File(assetsDir(app), "objects");
+        final int total = objects.length();
+        final AtomicInteger done = new AtomicInteger();
+        final AtomicBoolean failed = new AtomicBoolean(false);
+        int threads = Math.min(6, Math.max(2, Runtime.getRuntime().availableProcessors()));
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        List<Future<?>> futures = new ArrayList<>();
+        try {
+            java.util.Iterator<String> keys = objects.keys();
+            while (keys.hasNext()) {
+                final String name = keys.next();
+                final JSONObject obj = objects.getJSONObject(name);
+                final String hash = obj.optString("hash", "");
+                final long size = obj.optLong("size", 0);
+                if (hash.length() < 3) continue;
+                final File target = new File(new File(objectsDir, hash.substring(0, 2)), hash);
+                if (verify(target, hash, size)) {
+                    done.incrementAndGet();
+                    continue;
+                }
+                futures.add(pool.submit(() -> {
+                    try {
+                        fetch(RESOURCE_BASE + hash.substring(0, 2) + "/" + hash, target, hash, size);
+                    } catch (Exception err) {
+                        failed.set(true);
+                        throw new RuntimeException(err);
+                    } finally {
+                        int n = done.incrementAndGet();
+                        if (n % 20 == 0 || n == total) {
+                            int pct = 52 + (int) Math.min(40, n * 40L / total);
+                            report(null, "assets", pct, "Downloading assets " + n + "/" + total);
+                        }
+                    }
+                }));
+            }
+            for (Future<?> f : futures) {
+                try {
+                    f.get();
+                } catch (Exception err) {
+                    Throwable cause = err.getCause() != null ? err.getCause() : err;
+                    throw new IOException("asset download failed: " + cause.getMessage());
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        if (failed.get()) throw new IOException("some assets failed to download");
+        report(null, "assets", 92, "Assets ready (" + total + ")");
+    }
+
+    private static void populateVirtualAssets(Context app, String indexId, JSONObject objects) throws Exception {
+        File virtualRoot = new File(new File(assetsDir(app), "virtual"), indexId);
+        File objectsDir = new File(assetsDir(app), "objects");
+        java.util.Iterator<String> keys = objects.keys();
+        while (keys.hasNext()) {
+            String name = keys.next();
+            String hash = objects.getJSONObject(name).optString("hash", "");
+            if (hash.length() < 3) continue;
+            File src = new File(new File(objectsDir, hash.substring(0, 2)), hash);
+            File dst = new File(virtualRoot, name);
+            if (dst.isFile() && dst.length() == src.length()) continue;
+            File parent = dst.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            try (InputStream in = new FileInputStream(src); OutputStream out = new FileOutputStream(dst)) {
+                copy(in, out);
+            }
+        }
+    }
+
+    private static JSONObject manifest(Context app) throws Exception {
+        File cached = new File(root(app), "version_manifest_v2.json");
+        if (!cached.isFile() || System.currentTimeMillis() - cached.lastModified() > 6L * 3600L * 1000L) {
+            fetch(MANIFEST_URL, cached, "", 0);
+        }
+        return new JSONObject(readText(cached));
+    }
+
+    // ---- launch spec ----
+
+    // Builds the JVM/program arguments for a version and opens Capri's game
+    // surface. The game itself runs inside Capri's OpenJDK runtime.
+    private static void launchGame(Context app, String id, String username, String server) throws Exception {
+        File vdir = versionDir(app, id);
+        if (!new File(vdir, id + ".json").isFile()) throw new IOException("version not installed: " + id);
+        String name = sanitizeUsername(username);
+        String serverAddr = server == null ? "" : server.trim();
+        Intent i = new Intent(app, CapriGameActivity.class)
+                .putExtra("version", id)
+                .putExtra("username", name)
+                .putExtra("server", serverAddr)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        app.startActivity(i);
+    }
+
+    static JSONObject launchSpec(Context app, String id, String username, String server) throws Exception {
+        File vdir = versionDir(app, id);
+        JSONObject v = new JSONObject(readText(new File(vdir, id + ".json")));
+        File libDir = librariesDir(app);
+        File assets = assetsDir(app);
+        String nativesDir = app.getApplicationInfo().nativeLibraryDir;
+        String name = sanitizeUsername(username);
+
+        // Classpath: our Android LWJGL2 layer first, then libraries, then the client.
+        StringBuilder cp = new StringBuilder();
+        // Capri engine bridge (CapriInput) and Android LWJGL patch must come first.
+        File engineJar = new File(CapriEngine.engineDir(app), "capri-probe.jar");
+        if (engineJar.isFile()) cp.append(engineJar.getAbsolutePath()).append(File.pathSeparator);
+        File patchJar = new File(CapriEngine.engineDir(app), "capri-lwjgl-android.jar");
+        if (patchJar.isFile()) cp.append(patchJar.getAbsolutePath()).append(File.pathSeparator);
+        JSONArray libs = v.optJSONArray("libraries");
+        if (libs != null) {
+            for (int i = 0; i < libs.length(); i++) {
+                JSONObject lib = libs.getJSONObject(i);
+                if (!rulesAllow(lib.optJSONArray("rules"))) continue;
+                String lname = lib.optString("name", "");
+                // Desktop LWJGL2 jars conflict with Capri's Android LWJGL layer.
+                if (lname.startsWith("org.lwjgl.lwjgl:lwjgl") || lname.startsWith("org.lwjgl.lwjgl:lwjgl_util") || lname.startsWith("org.lwjgl.lwjgl:lwjgl-platform")) continue;
+                JSONObject dl = lib.optJSONObject("downloads");
+                JSONObject art = dl == null ? null : dl.optJSONObject("artifact");
+                String path = null;
+                if (art != null && art.optString("url", "").length() > 0) {
+                    path = art.optString("path", mavenPath(lname));
+                } else if (lname.length() > 0 && (dl == null || !dl.has("classifiers"))) {
+                    path = mavenPath(lname);
+                }
+                if (path == null) continue;
+                File f = new File(libDir, path);
+                if (f.isFile()) cp.append(f.getAbsolutePath()).append(File.pathSeparator);
+            }
+        }
+        File clientJar = new File(vdir, id + ".jar");
+        if (clientJar.isFile()) cp.append(clientJar.getAbsolutePath());
+
+        String assetIndexId = id;
+        JSONObject ai = v.optJSONObject("assetIndex");
+        if (ai != null) assetIndexId = ai.optString("id", id);
+        String uuid = offlineUuid(name);
+        String versionType = v.optString("type", "release");
+        int ramMb = recommendedRam(app);
+
+        java.util.Map<String, String> sub = new java.util.HashMap<>();
+        sub.put("auth_player_name", name);
+        sub.put("version_name", id);
+        sub.put("game_directory", root(app).getAbsolutePath());
+        sub.put("assets_root", assets.getAbsolutePath());
+        sub.put("game_assets", assets.getAbsolutePath());
+        sub.put("assets_index_name", assetIndexId);
+        sub.put("auth_uuid", uuid);
+        sub.put("auth_access_token", "0");
+        sub.put("auth_session", "0");
+        sub.put("clientid", "");
+        sub.put("auth_xuid", "");
+        sub.put("user_type", "legacy");
+        sub.put("user_properties", "{}");
+        sub.put("version_type", versionType);
+        sub.put("natives_directory", nativesDir);
+        sub.put("launcher_name", "Capri");
+        sub.put("launcher_version", "1");
+        sub.put("classpath", cp.toString());
+        sub.put("classpath_separator", File.pathSeparator);
+        sub.put("library_directory", libDir.getAbsolutePath());
+        sub.put("resolution_width", "0");
+        sub.put("resolution_height", "0");
+        sub.put("quickPlayPath", "");
+        sub.put("quickPlaySingleplayer", "");
+        sub.put("quickPlayMultiplayer", "");
+        sub.put("quickPlayRealms", "");
+
+        List<String> jvm = new ArrayList<>();
+        List<String> game = new ArrayList<>();
+        boolean hasClasspathArg = false;
+        boolean hasLibPathArg = false;
+
+        if (v.has("arguments")) {
+            JSONObject args = v.getJSONObject("arguments");
+            JSONArray jarr = args.optJSONArray("jvm");
+            if (jarr != null) {
+                for (String a : expandArgs(jarr, sub, false)) {
+                    if (a.equals("-cp") || a.equals("-classpath")) hasClasspathArg = true;
+                    if (a.startsWith("-Djava.library.path=")) hasLibPathArg = true;
+                    jvm.add(a);
+                }
+            }
+            JSONArray garr = args.optJSONArray("game");
+            if (garr != null) game.addAll(expandArgs(garr, sub, false));
+        } else {
+            String legacy = v.optString("minecraftArguments", "");
+            for (String a : legacy.split(" +")) {
+                if (!a.isEmpty()) game.add(substitute(a, sub));
+            }
+        }
+
+        if (!hasLibPathArg) {
+            jvm.add("-Djava.library.path=" + nativesDir);
+        }
+        jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
+        jvm.add("-Dminecraft.launcher.brand=Capri");
+        jvm.add("-Dminecraft.launcher.version=1");
+        jvm.add("-Djava.awt.headless=true");
+        jvm.add("-Dfile.encoding=UTF-8");
+        jvm.add("-Djava.io.tmpdir=" + new File(root(app), "tmp").getAbsolutePath());
+        jvm.add("-Xmx" + ramMb + "m");
+        jvm.add("-Xms256m");
+        // First bring-up stability on Android: avoid JIT/signal interactions.
+        jvm.add("-Xint");
+        jvm.add("-Xrs");
+        jvm.add("-XX:ErrorFile=" + new File(root(app), "hs_err_%p.log").getAbsolutePath());
+        // JNI_CreateJavaVM needs the single-token '=' form (space-separated
+        // --add-opens is rejected as an unrecognized option).
+        jvm.add("--add-opens=java.base/java.lang=ALL-UNNAMED");
+        jvm.add("--add-opens=java.base/java.util=ALL-UNNAMED");
+        jvm.add("--add-opens=java.base/java.nio=ALL-UNNAMED");
+        jvm.add("--add-opens=java.base/sun.nio.ch=ALL-UNNAMED");
+        jvm.add("--add-opens=java.base/java.lang.reflect=ALL-UNNAMED");
+        if (!hasClasspathArg) {
+            jvm.add("-cp");
+            jvm.add(cp.toString());
+        }
+        boolean hasJavaCp = false;
+        for (String a : jvm) { if (a.startsWith("-Djava.class.path=")) { hasJavaCp = true; break; } }
+        if (!hasJavaCp) jvm.add(0, "-Djava.class.path=" + cp.toString());
+
+        String serverAddr = server == null ? "" : server.trim();
+        if (!serverAddr.isEmpty()) {
+            String host = serverAddr;
+            int port = 25565;
+            int colon = serverAddr.lastIndexOf(':');
+            if (colon > 0 && colon < serverAddr.length() - 1) {
+                try {
+                    port = Integer.parseInt(serverAddr.substring(colon + 1));
+                    host = serverAddr.substring(0, colon);
+                } catch (NumberFormatException ignored) { /* keep whole string */ }
+            }
+            game.add("--server");
+            game.add(host);
+            game.add("--port");
+            game.add(String.valueOf(port));
+        }
+
+        JSONObject out = new JSONObject();
+        out.put("mainClass", v.optString("mainClass", "net.minecraft.client.main.Main"));
+        out.put("jvm", new JSONArray(jvm));
+        out.put("game", new JSONArray(game));
+        out.put("version", id);
+        out.put("username", name);
+        return out;
+    }
+
+    private static List<String> expandArgs(JSONArray arr, java.util.Map<String, String> sub, boolean features) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            Object item = arr.opt(i);
+            if (item instanceof String) {
+                out.add(substitute((String) item, sub));
+            } else if (item instanceof JSONObject) {
+                JSONObject obj = (JSONObject) item;
+                if (!rulesAllow(obj.optJSONArray("rules"))) continue;
+                JSONArray value = obj.optJSONArray("value");
+                if (value != null) {
+                    for (int j = 0; j < value.length(); j++) {
+                        out.add(substitute(value.optString(j), sub));
+                    }
+                } else if (obj.has("value")) {
+                    out.add(substitute(obj.optString("value"), sub));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String substitute(String s, java.util.Map<String, String> sub) {
+        String out = s;
+        for (java.util.Map.Entry<String, String> e : sub.entrySet()) {
+            out = out.replace("${" + e.getKey() + "}", e.getValue());
+        }
+        return out;
+    }
+
+    // ---- rules ----
+
+    static boolean rulesAllow(JSONArray rules) {
+        if (rules == null) return true;
+        boolean allow = false;
+        for (int i = 0; i < rules.length(); i++) {
+            JSONObject rule = rules.optJSONObject(i);
+            if (rule == null) continue;
+            boolean match = true;
+            JSONObject os = rule.optJSONObject("os");
+            if (os != null) {
+                String osName = os.optString("name", "");
+                if (osName.length() > 0 && !osName.equals("linux")) match = false;
+                String arch = os.optString("arch", "");
+                if (match && arch.length() > 0) {
+                    String javaArch = CapriEngine.abiTag();
+                    String want;
+                    if (arch.equals("x86")) want = "x86";
+                    else if (arch.equals("arm")) want = "arm";
+                    else want = javaArch; // aarch64 / amd64 / x86_64
+                    if (arch.equals("x86") && !javaArch.equals("x86")) match = false;
+                    else if (arch.equals("arm") && !javaArch.equals("arm")) match = false;
+                    else if (!arch.equals("x86") && !arch.equals("arm")) {
+                        boolean isArm64 = javaArch.equals("arm64");
+                        boolean isX64 = javaArch.equals("x86_64");
+                        if (arch.equals("aarch64") || arch.equals("arm64")) match = isArm64;
+                        else if (arch.equals("amd64") || arch.equals("x86_64")) match = isX64;
+                    }
+                }
+                // "os.version" regex is ignored (Android version is not a desktop kernel).
+            }
+            JSONArray features = rule.optJSONArray("features");
+            if (features != null && features.length() > 0) {
+                // Demo user, custom resolution, quick play: not used by Capri.
+                for (int k = 0; k < features.length(); k++) {
+                    if (features.optBoolean(k, false)) match = false;
+                }
+            }
+            if (!match) continue;
+            String action = rule.optString("action", "allow");
+            allow = "allow".equals(action);
+        }
+        return allow;
+    }
+
+    private static String mavenPath(String name) {
+        if (name == null) return null;
+        String[] p = name.split(":");
+        if (p.length < 3) return null;
+        String group = p[0].replace('.', '/');
+        String artifact = p[1];
+        String version = p[2];
+        String classifier = p.length > 3 ? "-" + p[3] : "";
+        return group + "/" + artifact + "/" + version + "/" + artifact + "-" + version + classifier + ".jar";
+    }
+
+    private static String sanitizeUsername(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) n = "Player";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') sb.append(c);
+        }
+        if (sb.length() == 0) sb.append("Player");
+        if (sb.length() > 16) sb.setLength(16);
+        return sb.toString();
+    }
+
+    private static String offlineUuid(String name) {
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    private static int recommendedRam(Context app) {
+        try {
+            ActivityManager am = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            long totalMb = info.totalMem / (1024L * 1024L);
+            if (totalMb <= 0) return 1024;
+            return (int) Math.max(768, Math.min(2048, totalMb / 4));
+        } catch (Exception err) {
+            return 1024;
+        }
+    }
+
+    // ---- downloads ----
+
+    static void fetch(String url, File out, String sha1, long size) throws IOException {
+        if (verify(out, sha1, size)) return;
+        File parent = out.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException("cannot create " + parent);
+        }
+        File part = new File(out.getPath() + ".part");
+        IOException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                if (part.exists()) part.delete();
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(30000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", USER_AGENT);
+                int code = c.getResponseCode();
+                if (code != 200) {
+                    c.disconnect();
+                    throw new IOException("HTTP " + code + " for " + url);
+                }
+                long expected = c.getContentLengthLong();
+                try (InputStream in = new BufferedInputStream(c.getInputStream());
+                     OutputStream os = new FileOutputStream(part)) {
+                    copy(in, os);
+                }
+                c.disconnect();
+                if (size > 0 && part.length() != size) {
+                    throw new IOException("size mismatch for " + out.getName() + " (" + part.length() + " != " + size + ")");
+                }
+                if (sha1 != null && !sha1.isEmpty()) {
+                    String got;
+                    try {
+                        got = sha1(part);
+                    } catch (Exception err) {
+                        throw new IOException("checksum failed for " + out.getName(), err);
+                    }
+                    if (!sha1.equalsIgnoreCase(got)) {
+                        throw new IOException("checksum mismatch for " + out.getName());
+                    }
+                }
+                if (out.exists()) out.delete();
+                if (!part.renameTo(out)) {
+                    // Fall back to a copy when rename is not supported.
+                    try (InputStream in = new FileInputStream(part); OutputStream os = new FileOutputStream(out)) {
+                        copy(in, os);
+                    }
+                    part.delete();
+                }
+                return;
+            } catch (IOException err) {
+                last = err;
+                part.delete();
+                try { Thread.sleep(800L * (attempt + 1)); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            }
+        }
+        throw last != null ? last : new IOException("download failed: " + url);
+    }
+
+    static boolean verify(File f, String sha1, long size) {
+        if (f == null || !f.isFile()) return false;
+        if (size > 0 && f.length() != size) return false;
+        if (sha1 == null || sha1.isEmpty()) return true;
+        try {
+            return sha1.equalsIgnoreCase(sha1(f));
+        } catch (Exception err) {
+            return false;
+        }
+    }
+
+    static String sha1(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-1");
+        try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        byte[] d = md.digest();
+        StringBuilder sb = new StringBuilder(d.length * 2);
+        for (byte b : d) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
+
+    static String readText(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            copy(in, out);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    static void writeText(File file, String text) throws IOException {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+}

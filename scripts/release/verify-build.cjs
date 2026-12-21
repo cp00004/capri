@@ -243,17 +243,17 @@ if (fs.existsSync(androidPub)) {
   }
 }
 
-// ---- pojav engine wiring ----
-const pojavJava = path.join(process.cwd(), "android", "app", "src", "main", "java", "com", "capri", "app", "PojavManager.java");
-if (fs.existsSync(pojavJava)) {
-  const pojavText = fs.readFileSync(pojavJava, "utf8");
-  ok("Pojav engine accepts the official .debug package",
-    /net\.kdt\.pojavlaunch\.debug|PACKAGE_PREFIX/.test(pojavText) && /isPojavPackage/.test(pojavText));
-  ok("Pojav engine uses the parallel downloader", /FastDownload\.download/.test(pojavText));
-  const manifestPath = path.join(process.cwd(), "android", "app", "src", "main", "AndroidManifest.xml");
-  const manifestText = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, "utf8") : "";
-  ok("Android manifest can see the Pojav debug package", manifestText.includes('android:name="net.kdt.pojavlaunch.debug"'));
+// ---- Capri Java engine wiring (no Pojav app) ----
+const craftJava = path.join(process.cwd(), "android", "app", "src", "main", "java", "com", "capri", "app", "CapriCraft.java");
+if (fs.existsSync(craftJava)) {
+  const craftText = fs.readFileSync(craftJava, "utf8");
+  ok("CapriCraft downloads from Mojang metadata", /piston-meta\.mojang\.com/.test(craftText) && /version_manifest_v2/.test(craftText));
+  ok("CapriCraft launches through CapriGameActivity", /CapriGameActivity\.class/.test(craftText));
+  ok("CapriCraft builds a JVM classpath/launch spec", /launchSpec/.test(craftText) && /java\.class\.path/.test(craftText));
 }
+const manifestText = fs.readFileSync("android/app/src/main/AndroidManifest.xml", "utf8");
+ok("Android manifest declares CapriGameActivity", manifestText.includes(".CapriGameActivity"));
+ok("PojavLauncher is not declared in manifest", !/net\.kdt\.pojavlaunch/i.test(manifestText));
 // ---- Capri's own Java engine (Stage 1) ----
 const appJavaDir = path.join(process.cwd(), "android", "app", "src", "main", "java", "com", "capri", "app");
 for (const f of ["CapriJvm.java", "CapriEngine.java"]) {
@@ -284,13 +284,15 @@ if (fs.existsSync(engineJava)) {
     /releases\/download\/capri-engine/.test(src) && /jre-21-universal\.tar\.xz/.test(src));
   ok("own engine unpacks the runtime in app-private storage",
     /XZInputStream/.test(src) && /extractTarXz/.test(src) && /getFilesDir\(\)/.test(src));
-  ok("own engine leaves the existing PLAY flow untouched", !/PojavManager/.test(src));
+  ok("own engine runtime does not depend on PojavManager", !/PojavManager/.test(src));
 }
 const mainActivityPath = path.join(appJavaDir, "MainActivity.java");
 if (fs.existsSync(mainActivityPath)) {
   const src = fs.readFileSync(mainActivityPath, "utf8");
   ok("own engine probe can be triggered from adb intent", /capri_engine_probe/.test(src));
   ok("own engine bridge exposes probe/status", /engineProbe/.test(src) && /engineStatus/.test(src));
+  ok("PLAY routes to CapriCraft (no PojavManager)", /CapriCraft\.start/.test(src) && !/PojavManager/.test(src));
+  ok("CapriCraft status bridge exposed to web UI", /craftStatus/.test(src) && /launchMinecraft/.test(src));
 }
 const buildBatPath = path.join(process.cwd(), "scripts", "release", "build-apk.bat");
 if (fs.existsSync(buildBatPath)) {

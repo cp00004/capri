@@ -19,8 +19,7 @@ import java.util.List;
 
 // Downloads the APK in a foreground service so the transfer keeps running when
 // the user leaves Capri or turns the screen off, and so two taps can never
-// download the same file at once. Used for Capri's own updates and for the
-// PojavLauncher Java Edition engine.
+// download the same file at once. Used for Capri's own updates.
 public class UpdateDownloadService extends Service {
 	static final String EXTRA_APK = "apk";
 	static final String EXTRA_VERSION = "version";
@@ -30,7 +29,6 @@ public class UpdateDownloadService extends Service {
 	static final String EXTRA_LABEL = "label";
 
 	static final String TARGET_CAPRI = "capri";
-	static final String TARGET_POJAV = "pojav";
 
 	private static final Object LOCK = new Object();
 	private static volatile boolean running = false;
@@ -49,18 +47,6 @@ public class UpdateDownloadService extends Service {
 				.putExtra(EXTRA_SHA, sha == null ? "" : sha)
 				.putExtra(EXTRA_SIZE, size);
 		ContextCompat.startForegroundService(context, intent);
-	}
-
-	static boolean startPojav(Context context) {
-		synchronized (LOCK) {
-			if (running && !TARGET_POJAV.equals(currentTarget)) return false;
-		}
-		Intent intent = new Intent(context, UpdateDownloadService.class)
-				.putExtra(EXTRA_TARGET, TARGET_POJAV)
-				.putExtra(EXTRA_LABEL, "PojavLauncher")
-				.putExtra(EXTRA_APK, PojavManager.APK_URL);
-		ContextCompat.startForegroundService(context, intent);
-		return true;
 	}
 
 	static boolean isRunning() {
@@ -84,7 +70,7 @@ public class UpdateDownloadService extends Service {
 		final String sha = intent.getStringExtra(EXTRA_SHA) == null ? "" : intent.getStringExtra(EXTRA_SHA);
 		final long size = intent.getLongExtra(EXTRA_SIZE, 0);
 		final String label = intent.getStringExtra(EXTRA_LABEL) == null
-				? (TARGET_POJAV.equals(target) ? "PojavLauncher" : ("Capri " + version).trim())
+				? ("Capri " + version).trim()
 				: intent.getStringExtra(EXTRA_LABEL);
 		if (apk == null || !apk.startsWith("https://")) {
 			stopSelf(startId);
@@ -115,13 +101,8 @@ public class UpdateDownloadService extends Service {
 		Thread worker = new Thread(() -> {
 			boolean ok = false;
 			try {
-				if (TARGET_POJAV.equals(target)) {
-					ok = PojavManager.download(getApplicationContext(),
-							(done, total, known) -> postProgress(label, done, total, known));
-				} else {
-					ok = UpdateChecker.downloadAndInstall(getApplicationContext(), apk, sha, size,
-							(done, total, known) -> postProgress(label, done, total, known));
-				}
+				ok = UpdateChecker.downloadAndInstall(getApplicationContext(), apk, sha, size,
+						(done, total, known) -> postProgress(label, done, total, known));
 			} catch (Exception err) {
 				ok = false;
 			} finally {
@@ -208,18 +189,15 @@ public class UpdateDownloadService extends Service {
 			currentTarget = "";
 		}
 		if (!ok) {
-			if (TARGET_POJAV.equals(target)) PojavManager.notifyFailed(this);
-			else UpdateChecker.notifyFailed(this, version.isEmpty() ? "the new build" : version);
+			UpdateChecker.notifyFailed(this, version.isEmpty() ? "the new build" : version);
 			stopSelf();
 			return;
 		}
-		boolean pojav = TARGET_POJAV.equals(target);
 		boolean opened = false;
 		if (uiVisible()) {
 			try {
-				File out = pojav ? PojavManager.cacheFile(this) : UpdateChecker.cacheFile(this);
-				if (pojav) PojavManager.openInstaller(this, out);
-				else UpdateChecker.openInstaller(this, out);
+				File out = UpdateChecker.cacheFile(this);
+				UpdateChecker.openInstaller(this, out);
 				opened = true;
 			} catch (Exception err) {
 				opened = false;
@@ -230,8 +208,6 @@ public class UpdateDownloadService extends Service {
 				NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
 				if (nm != null) nm.cancel(UpdateChecker.NOTIFICATION_ID);
 			} catch (Exception err) { /* noop */ }
-		} else if (pojav) {
-			PojavManager.notifyReady(this);
 		} else {
 			// Background activity starts are blocked on modern Android, so the
 			// finished download sticks around as one tap on the notification.

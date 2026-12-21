@@ -1,4 +1,4 @@
-// Capri's own Android launcher glue for the bundled OpenJDK runtime.
+﻿// Capri's own Android launcher glue for the bundled OpenJDK runtime.
 //
 // This is deliberately small and self-contained: Capri does not exec a JVM
 // binary or install another launcher app. Instead it updates the linker search
@@ -26,6 +26,99 @@
 typedef void android_update_LD_LIBRARY_PATH_func(const char *ld_library_path);
 typedef jint JNI_CreateJavaVM_func(JavaVM **pvm, void **penv, void *args);
 
+// Cached handles to the game JVM's input bridge (com.capri.engine.CapriInput),
+// so the Android UI can forward touches/keys while the game runs.
+static JavaVM *g_jvm = NULL;
+static jclass g_input_class = NULL;
+static jmethodID g_mid_key = NULL;
+static jmethodID g_mid_mouse_move = NULL;
+static jmethodID g_mid_mouse_button = NULL;
+static jmethodID g_mid_grab = NULL;
+static jmethodID g_mid_resize = NULL;
+
+static JNIEnv *attach_game_env(void) {
+    if (!g_jvm) return NULL;
+    JNIEnv *env = NULL;
+    jint rc = (*g_jvm)->GetEnv(g_jvm, (void **) &env, JNI_VERSION_1_6);
+    if (rc == JNI_OK && env) return env;
+    if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) == JNI_OK) return env;
+    return NULL;
+}
+
+static void cache_input_bridge(JNIEnv *jenv) {
+    jclass class_cls = (*jenv)->FindClass(jenv, "java/lang/Class");
+    jclass loader_cls = (*jenv)->FindClass(jenv, "java/lang/ClassLoader");
+    if (!class_cls || !loader_cls) return;
+    jmethodID get_system_loader = (*jenv)->GetStaticMethodID(jenv, loader_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    jmethodID for_name = (*jenv)->GetStaticMethodID(jenv, class_cls, "forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+    if (!get_system_loader || !for_name) return;
+    jobject loader = (*jenv)->CallStaticObjectMethod(jenv, loader_cls, get_system_loader);
+    jstring name = (*jenv)->NewStringUTF(jenv, "com.capri.engine.CapriInput");
+    jclass input_cls = (jclass) (*jenv)->CallStaticObjectMethod(jenv, class_cls, for_name, name, JNI_TRUE, loader);
+    if (!input_cls) {
+        (*jenv)->ExceptionClear(jenv);
+        LOGE("input bridge class not found on game classpath");
+        return;
+    }
+    g_input_class = (jclass) (*jenv)->NewGlobalRef(jenv, input_cls);
+    g_mid_key = (*jenv)->GetStaticMethodID(jenv, g_input_class, "key", "(IZ)V");
+    g_mid_mouse_move = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseMove", "(II)V");
+    g_mid_mouse_button = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseButton", "(IZ)V");
+    g_mid_grab = (*jenv)->GetStaticMethodID(jenv, g_input_class, "grab", "(Z)V");
+    g_mid_resize = (*jenv)->GetStaticMethodID(jenv, g_input_class, "resize", "(II)V");
+    LOGI("input bridge ready");
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputKey(JNIEnv *env, jclass clazz, jint code, jboolean down) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_key) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_key, code, down);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseMove(JNIEnv *env, jclass clazz, jint x, jint y) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_mouse_move) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_move, x, y);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseButton(JNIEnv *env, jclass clazz, jint button, jboolean down) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_mouse_button) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_button, button, down);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputGrab(JNIEnv *env, jclass clazz, jboolean grab) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_grab) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_grab, grab);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputResize(JNIEnv *env, jclass clazz, jint w, jint h) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_resize) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_resize, w, h);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
 static int preload(const char *runtime_dir, const char *relative) {
     char path[4096];
     snprintf(path, sizeof(path), "%s/%s", runtime_dir, relative);
@@ -38,11 +131,15 @@ static int preload(const char *runtime_dir, const char *relative) {
     return 0;
 }
 
-static void set_linker_path(const char *runtime_dir) {
-    const char *old = getenv("LD_LIBRARY_PATH");
+static void set_linker_path(const char *runtime_dir, const char *extra_lib_path) {
+    const char *oldp = getenv("LD_LIBRARY_PATH");
     char path[8192];
-    if (old && old[0]) {
-        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s", runtime_dir, runtime_dir, old);
+    if (extra_lib_path && extra_lib_path[0] && oldp && oldp[0]) {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s:%s", runtime_dir, runtime_dir, extra_lib_path, oldp);
+    } else if (extra_lib_path && extra_lib_path[0]) {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s", runtime_dir, runtime_dir, extra_lib_path);
+    } else if (oldp && oldp[0]) {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s", runtime_dir, runtime_dir, oldp);
     } else {
         snprintf(path, sizeof(path), "%s/lib:%s/lib/server", runtime_dir, runtime_dir);
     }
@@ -63,6 +160,7 @@ static void set_linker_path(const char *runtime_dir) {
         } else {
             LOGI("linker update symbol unavailable; using LD_LIBRARY_PATH=%s", path);
         }
+        dlclose(libdl);
     }
 }
 
@@ -91,17 +189,72 @@ static void free_c_strings(char **strings, int count) {
     free(strings);
 }
 
+typedef struct { int read_fd; int file_fd; } log_tee_ctx_t;
+
+static void *log_pipe_thread(void *arg) {
+    log_tee_ctx_t *ctx = (log_tee_ctx_t *) arg;
+    FILE *f = fdopen(ctx->read_fd, "r");
+    if (!f) { close(ctx->read_fd); if (ctx->file_fd >= 0) close(ctx->file_fd); free(ctx); return NULL; }
+    char line[4096];
+    while (fgets(line, sizeof(line), f)) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (n > 0) {
+            __android_log_print(ANDROID_LOG_INFO, "CapriJvm", "jvm: %s", line);
+            if (ctx->file_fd >= 0) {
+                dprintf(ctx->file_fd, "%s\n", line);
+                fsync(ctx->file_fd);
+            }
+        }
+    }
+    fclose(f); // closes read_fd
+    if (ctx->file_fd >= 0) close(ctx->file_fd);
+    free(ctx);
+    return NULL;
+}
+
 static void redirect_output_to_file(const char *work_dir) {
     char log_path[4096];
     snprintf(log_path, sizeof(log_path), "%s/jvm.log", work_dir);
-    int fd = open(log_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0) {
+    int file_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (file_fd < 0) {
         LOGE("cannot open %s: %s", log_path, strerror(errno));
         return;
     }
-    dup2(fd, STDOUT_FILENO);
-    dup2(fd, STDERR_FILENO);
-    if (fd > STDERR_FILENO) close(fd);
+    dprintf(file_fd, "\n=== capri jvm run ===\n");
+
+    int pipefd[2];
+    if (pipe(pipefd) == 0) {
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+        log_tee_ctx_t *ctx = (log_tee_ctx_t *) malloc(sizeof(log_tee_ctx_t));
+        if (ctx) {
+            ctx->read_fd = pipefd[0];
+            ctx->file_fd = file_fd;
+            pthread_t t;
+            pthread_attr_t attr;
+            pthread_attr_init(&attr);
+            pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+            if (pthread_create(&t, &attr, log_pipe_thread, ctx) == 0) {
+                pthread_attr_destroy(&attr);
+                return;
+            }
+            pthread_attr_destroy(&attr);
+            free(ctx);
+        }
+        // thread create failed: fall back to file-only
+        close(pipefd[0]);
+        dup2(file_fd, STDOUT_FILENO);
+        dup2(file_fd, STDERR_FILENO);
+        if (file_fd > STDERR_FILENO) close(file_fd);
+        return;
+    }
+
+    // pipe failed: file-only
+    dup2(file_fd, STDOUT_FILENO);
+    dup2(file_fd, STDERR_FILENO);
+    if (file_fd > STDERR_FILENO) close(file_fd);
 }
 
 static void log_output_file(const char *work_dir, const char *label) {
@@ -140,10 +293,18 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     LOGI("starting OpenJDK runtime at %s (work=%s, main=%s)", runtime_dir, work_dir, main_class);
     setenv("JAVA_HOME", runtime_dir, 1);
     setenv("HOME", work_dir, 1);
+    // GL4ES configuration: translate OpenGL 2.1 calls to GLES2.
+    setenv("LIBGL_ES", "2", 1);
+    setenv("LIBGL_GL", "21", 1);
+    setenv("LIBGL_NOBANNER", "1", 1);
+    // Keep JVM signal chaining compatible with Android/WebView in-process.
+    setenv("JAVA_TOOL_OPTIONS", "-Xrs", 0);
     char tmpdir[4096];
     snprintf(tmpdir, sizeof(tmpdir), "%s/tmp", work_dir);
+    mkdir(tmpdir, 0755);
     setenv("TMPDIR", tmpdir, 1);
-    set_linker_path(runtime_dir);
+    setenv("JAVA_TMPDIR", tmpdir, 1);
+    // native lib dirs added to linker path after JVM arg parsing below
 
     if (chdir(work_dir) != 0) {
         LOGE("chdir(%s) failed: %s", work_dir, strerror(errno));
@@ -154,6 +315,11 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
 
     // Preload the runtime libraries by absolute path. This avoids relying on
     // the linker namespace finding Capri's private files directory by soname.
+    // libjsig must be loaded before libjvm so OpenJDK can chain signals with
+    // Android's runtime (both live in this process).
+    preload(runtime_dir, "lib/libjsig.so");
+    preload(runtime_dir, "lib/server/libjsig.so");
+
     const char *libs[] = {
             "lib/server/libjvm.so",
             "lib/libverify.so",
@@ -219,6 +385,19 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         return -5;
     }
 
+    // Include native lib dirs (app's nativeLibraryDir is passed as java.library.path)
+    // so dlopen("libglshim.so") from liblwjgl.so works on all Android versions.
+    {
+        const char *extra_ld = NULL;
+        for (int i = 0; i < jvm_argc; i++) {
+            if (strncmp(jvm_argv[i], "-Djava.library.path=", 20) == 0) { extra_ld = jvm_argv[i] + 20; break; }
+        }
+        if (!extra_ld) for (int i = 0; i < jvm_argc; i++) {
+            if (strncmp(jvm_argv[i], "-Dorg.lwjgl.librarypath=", 24) == 0) { extra_ld = jvm_argv[i] + 24; break; }
+        }
+        set_linker_path(runtime_dir, extra_ld);
+    }
+
     JavaVMOption *options = (JavaVMOption *) calloc((size_t) jvm_argc + 4, sizeof(JavaVMOption));
     if (!options) {
         free_c_strings(jvm_argv, jvm_argc);
@@ -230,6 +409,11 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     int option_count = 0;
     for (int i = 0; i < jvm_argc; i++) {
         if (jvm_argv[i][0] != '-') continue;
+        // The classpath is always supplied through -Djava.class.path.
+        if (strcmp(jvm_argv[i], "-cp") == 0 || strcmp(jvm_argv[i], "-classpath") == 0) {
+            i++;
+            continue;
+        }
         options[option_count].optionString = jvm_argv[i];
         options[option_count].extraInfo = NULL;
         LOGI("jvm option: %s", jvm_argv[i]);
@@ -258,6 +442,8 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
         return rc == JNI_OK ? -6 : rc;
     }
+    g_jvm = jvm;
+    cache_input_bridge(jenv);
 
     // Call main(String[]) on the requested class.
     const char *classpath = NULL;
@@ -362,3 +548,4 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
     return exit_code;
 }
+
