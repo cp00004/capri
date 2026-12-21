@@ -1,8 +1,13 @@
 package com.capri.app;
 
 import android.app.ActivityManager;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -20,14 +25,19 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 // Capri's own Java Edition launcher for Android.
 //
@@ -151,6 +161,7 @@ final class CapriCraft {
                 o.put("message", msg);
                 o.put("error", err);
                 writeText(new File(CapriEngine.workDir(currentApp), "last-launch-status.json"), o.toString());
+                if (code != 0) saveCrashReportToDownloads(currentApp);
             } catch (Exception ignored) {}
         }
     }
@@ -285,6 +296,97 @@ final class CapriCraft {
         }
         if (sb.length() == 0) return "No crash report found.";
         return sb.toString();
+    }
+
+    static String saveCrashReportToDownloads(Context context) {
+        Context app = context != null ? context.getApplicationContext() : currentApp;
+        if (app == null) return "err:no_context";
+        try {
+            String report = crashReport();
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
+            String fileName = "Capri-Minecraft-Crash-" + stamp + ".txt";
+            byte[] bytes = report.getBytes(StandardCharsets.UTF_8);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues cv = new ContentValues();
+                cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                cv.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                Uri uri = app.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return "err:mediastore";
+                try (OutputStream out = app.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) return "err:stream";
+                    out.write(bytes);
+                    out.flush();
+                }
+                return "ok:Downloads/" + fileName;
+            } else {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) dir.mkdirs();
+                File out = new File(dir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                return "ok:" + out.getAbsolutePath();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "failed saving crash report", e);
+            return "err:" + (e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    private static volatile JSONObject sSubstitutions = null;
+
+    private static JSONObject loadSubstitutions(Context app) {
+        if (sSubstitutions != null) return sSubstitutions;
+        try (InputStream in = app.getAssets().open("substitutions.json")) {
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+            JSONObject rootObj = new JSONObject(baos.toString(StandardCharsets.UTF_8.name()));
+            sSubstitutions = rootObj.optJSONObject("libraries");
+            if (sSubstitutions == null) sSubstitutions = new JSONObject();
+        } catch (Exception e) {
+            Log.w(TAG, "could not load substitutions.json: " + e.getMessage());
+            sSubstitutions = new JSONObject();
+        }
+        return sSubstitutions;
+    }
+
+    private static String androidNativeKey() {
+        String abi = CapriEngine.abiTag();
+        if ("arm64".equals(abi)) return "android-arm64";
+        if ("arm".equals(abi)) return "android-arm";
+        if ("x86".equals(abi)) return "android-x86";
+        return "android-x86_64";
+    }
+
+    private static void extractNativeSos(File jarFile, File destDir) {
+        if (jarFile == null || !jarFile.isFile()) return;
+        if (!destDir.exists()) destDir.mkdirs();
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(jarFile)))) {
+            ZipEntry entry;
+            byte[] buf = new byte[16384];
+            while ((entry = zis.getNextEntry()) != null) {
+                if (entry.isDirectory()) continue;
+                String name = entry.getName();
+                if (!name.endsWith(".so")) continue;
+                int slash = name.lastIndexOf('/');
+                String base = slash >= 0 ? name.substring(slash + 1) : name;
+                File out = new File(destDir, base);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    int r;
+                    while ((r = zis.read(buf)) != -1) fos.write(buf, 0, r);
+                    fos.flush();
+                }
+                out.setReadable(true, false);
+                out.setExecutable(true, false);
+                Log.i(TAG, "extracted LWJGL3 native " + base + " from " + jarFile.getName());
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "failed extracting natives from " + jarFile.getName() + ": " + e.getMessage());
+        }
     }
 
     static String versionsJson() {
@@ -553,6 +655,10 @@ final class CapriCraft {
             File patchJar = new File(CapriEngine.engineDir(app), "capri-lwjgl-android.jar");
             if (patchJar.isFile()) cp.append(patchJar.getAbsolutePath()).append(File.pathSeparator);
         }
+        File lwjglNativesDir = new File(root(app), "lwjgl3-natives-" + id);
+        if (isLwjgl3 && !lwjglNativesDir.exists()) lwjglNativesDir.mkdirs();
+        JSONObject subs = isLwjgl3 ? loadSubstitutions(app) : null;
+        String nativeKey = androidNativeKey();
         JSONArray libs = v.optJSONArray("libraries");
         if (libs != null) {
             for (int i = 0; i < libs.length(); i++) {
@@ -561,6 +667,48 @@ final class CapriCraft {
                 String lname = lib.optString("name", "");
                 // Desktop LWJGL2 jars conflict with Capri's Android LWJGL2 layer.
                 if (!isLwjgl3 && (lname.startsWith("org.lwjgl.lwjgl:lwjgl") || lname.startsWith("org.lwjgl.lwjgl:lwjgl_util") || lname.startsWith("org.lwjgl.lwjgl:lwjgl-platform"))) continue;
+                if (isLwjgl3 && subs != null && subs.has(lname)) {
+                    JSONObject subLib = subs.optJSONObject(lname);
+                    if (subLib == null || subLib.optBoolean("skip", false)) continue;
+                    JSONObject sdl = subLib.optJSONObject("downloads");
+                    if (sdl != null) {
+                        JSONObject sart = sdl.optJSONObject("artifact");
+                        if (sart != null && sart.optString("url", "").length() > 0) {
+                            String spath = sart.optString("path", mavenPath(lname));
+                            if (spath != null) {
+                                File sf = new File(libDir, spath);
+                                try {
+                                    fetch(sart.getString("url"), sf, sart.optString("sha1", ""), sart.optLong("size", 0));
+                                } catch (Exception err) {
+                                    Log.w(TAG, "LWJGL3 sub artifact fetch failed for " + lname + ": " + err.getMessage());
+                                }
+                                if (sf.isFile()) cp.append(sf.getAbsolutePath()).append(File.pathSeparator);
+                            }
+                        }
+                        JSONObject snatives = subLib.optJSONObject("natives");
+                        JSONObject sclassifiers = sdl.optJSONObject("classifiers");
+                        if (snatives != null && sclassifiers != null) {
+                            String cls = snatives.optString(nativeKey, "");
+                            JSONObject nobj = cls.isEmpty() ? null : sclassifiers.optJSONObject(cls);
+                            if (nobj != null && nobj.optString("url", "").length() > 0) {
+                                String npath = nobj.optString("path", "");
+                                if (!npath.isEmpty()) {
+                                    File nf = new File(libDir, npath);
+                                    try {
+                                        fetch(nobj.getString("url"), nf, nobj.optString("sha1", ""), nobj.optLong("size", 0));
+                                    } catch (Exception err) {
+                                        Log.w(TAG, "LWJGL3 sub native fetch failed for " + lname + ": " + err.getMessage());
+                                    }
+                                    if (nf.isFile()) {
+                                        cp.append(nf.getAbsolutePath()).append(File.pathSeparator);
+                                        extractNativeSos(nf, lwjglNativesDir);
+                                    }
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
                 JSONObject dl = lib.optJSONObject("downloads");
                 JSONObject art = dl == null ? null : dl.optJSONObject("artifact");
                 String path = null;
@@ -647,10 +795,10 @@ final class CapriCraft {
         if (isLwjgl3) {
             // Do NOT point LWJGL 3 at nativeLibraryDir: that directory holds the
             // LWJGL 2 liblwjgl.so shim, whose JNI_OnLoad crashes LWJGL 3 with
-            // NoSuchMethodError: getPointer. Let LWJGL 3 extract/load its own
-            // natives from the classpath into tmpDir, and pass full paths for
-            // our bundled Android GLFW and GL4ES libraries.
-            jvm.add("-Dorg.lwjgl.librarypath=" + tmpDir.getAbsolutePath());
+            // NoSuchMethodError: getPointer. Instead point it at lwjglNativesDir
+            // containing the Android-bionic .so files extracted from Mojo's
+            // substitutions.json jars, and pass full paths for bundled GLFW/GL4ES.
+            jvm.add("-Dorg.lwjgl.librarypath=" + lwjglNativesDir.getAbsolutePath());
             jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + tmpDir.getAbsolutePath());
             jvm.add("-Dorg.lwjgl.util.Debug=true");
             jvm.add("-Dorg.lwjgl.util.DebugLoader=true");
