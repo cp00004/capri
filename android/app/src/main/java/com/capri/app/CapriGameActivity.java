@@ -213,17 +213,19 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 }
             }
             if (!hasLibPath) jvm.add(0, "-Djava.library.path=" + nativeDir);
-            boolean hasLwjglPath = false;
-            for (int i = 0; i < jvm.size(); i++) {
-                String a = jvm.get(i);
-                if (a.startsWith("-Dorg.lwjgl.librarypath=")) {
-                    String v = a.substring("-Dorg.lwjgl.librarypath=".length());
-                    if (!v.contains(nativeDir)) jvm.set(i, "-Dorg.lwjgl.librarypath=" + nativeDir + File.pathSeparator + v);
-                    hasLwjglPath = true;
-                    break;
+            if (!spec.optBoolean("isLwjgl3", false)) {
+                boolean hasLwjglPath = false;
+                for (int i = 0; i < jvm.size(); i++) {
+                    String a = jvm.get(i);
+                    if (a.startsWith("-Dorg.lwjgl.librarypath=")) {
+                        String v = a.substring("-Dorg.lwjgl.librarypath=".length());
+                        if (!v.contains(nativeDir)) jvm.set(i, "-Dorg.lwjgl.librarypath=" + nativeDir + File.pathSeparator + v);
+                        hasLwjglPath = true;
+                        break;
+                    }
                 }
+                if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
             }
-            if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
 
             // Pass one compact classpath value to JNI. Mojang's metadata can
             // include both -cp and -Djava.class.path, which used to duplicate

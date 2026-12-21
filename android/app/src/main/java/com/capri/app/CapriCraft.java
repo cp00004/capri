@@ -644,13 +644,27 @@ final class CapriCraft {
         }
         File tmpDir = new File(root(app), "tmp");
         if (!tmpDir.exists()) tmpDir.mkdirs();
-        jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
         if (isLwjgl3) {
-            jvm.add("-Dorg.lwjgl.glfw.libname=libglfw.so");
+            // Do NOT point LWJGL 3 at nativeLibraryDir: that directory holds the
+            // LWJGL 2 liblwjgl.so shim, whose JNI_OnLoad crashes LWJGL 3 with
+            // NoSuchMethodError: getPointer. Let LWJGL 3 extract/load its own
+            // natives from the classpath into tmpDir, and pass full paths for
+            // our bundled Android GLFW and GL4ES libraries.
+            jvm.add("-Dorg.lwjgl.librarypath=" + tmpDir.getAbsolutePath());
             jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + tmpDir.getAbsolutePath());
-        }
-        if (new File(nativesDir, "libgl4es_114.so").isFile()) {
-            jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
+            jvm.add("-Dorg.lwjgl.util.Debug=true");
+            jvm.add("-Dorg.lwjgl.util.DebugLoader=true");
+            File glfwSo = new File(nativesDir, "libglfw.so");
+            jvm.add("-Dorg.lwjgl.glfw.libname=" + (glfwSo.isFile() ? glfwSo.getAbsolutePath() : "libglfw.so"));
+            File gl4esSo = new File(nativesDir, "libgl4es_114.so");
+            if (gl4esSo.isFile()) {
+                jvm.add("-Dorg.lwjgl.opengl.libname=" + gl4esSo.getAbsolutePath());
+            }
+        } else {
+            jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
+            if (new File(nativesDir, "libgl4es_114.so").isFile()) {
+                jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
+            }
         }
         jvm.add("-Dlog4j2.formatMsgNoLookups=true");
         jvm.add("-Duser.home=" + root(app).getAbsolutePath());
