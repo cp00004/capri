@@ -279,6 +279,14 @@ const engineBuild = fs.readFileSync(path.join(process.cwd(), "scripts", "engine"
 ok("engine build packages NDK libc++ for each Android ABI", /libc\+\+_shared\.so/.test(engineBuild) && /sysrootLib/.test(engineBuild));
 const jvmNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c"), "utf8");
 ok("JNI preloads libc++ before loading Java 25 libjvm", /preloaded Android C\+\+ runtime/.test(jvmNative) && /dlopen\(libcxx_path/.test(jvmNative));
+const eglNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_egl.c"), "utf8");
+const gameActivity = fs.readFileSync(path.join(appJavaDir, "CapriGameActivity.java"), "utf8");
+ok("launch panel waits until Minecraft presents its first frame",
+  /eglSwapBuffers\(g_display, g_surface\)/.test(eglNative) && /onMinecraftFirstFrame/.test(eglNative) && /onMinecraftFirstFrame\(\)/.test(gameActivity));
+const hideLoadingIndex = gameActivity.indexOf("loadingOverlay.setVisibility(View.GONE)");
+const launchCallIndex = gameActivity.indexOf("CapriJvm.launch(");
+ok("launch progress panel is not hidden before the game starts",
+  hideLoadingIndex >= 0 && hideLoadingIndex > launchCallIndex);
 const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
 ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
 const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");

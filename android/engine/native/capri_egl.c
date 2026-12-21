@@ -29,6 +29,10 @@ static EGLConfig g_config = NULL;
 static ANativeWindow *g_window = NULL;
 static int g_width = 0;
 static int g_height = 0;
+static pthread_mutex_t g_activity_lock = PTHREAD_MUTEX_INITIALIZER;
+static jobject g_game_activity = NULL;
+static jmethodID g_first_frame_method = NULL;
+static int g_first_frame_notified = 0;
 
 int capri_egl_width(void) { return g_width; }
 int capri_egl_height(void) { return g_height; }
@@ -154,6 +158,7 @@ Java_com_capri_app_CapriJvm_surfaceCreated(JNIEnv *env, jclass clazz, jobject js
     }
     g_width = w;
     g_height = h;
+    g_first_frame_notified = 0;
     if (w > 0 && h > 0) ANativeWindow_setBuffersGeometry(g_window, w, h, 0);
     // The game thread makes the context current when LWJGL starts.
     eglMakeCurrent(g_display, g_surface, g_surface, g_context);
@@ -161,6 +166,24 @@ Java_com_capri_app_CapriJvm_surfaceCreated(JNIEnv *env, jclass clazz, jobject js
     pthread_mutex_unlock(&g_lock);
     LOGI("EGL surface ready %dx%d", w, h);
     return 0;
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_setGameActivity(JNIEnv *env, jclass clazz, jobject activity) {
+    (void) clazz;
+    pthread_mutex_lock(&g_activity_lock);
+    if (g_game_activity) (*env)->DeleteGlobalRef(env, g_game_activity);
+    g_game_activity = activity ? (*env)->NewGlobalRef(env, activity) : NULL;
+    g_first_frame_method = NULL;
+    if (g_game_activity) {
+        jclass cls = (*env)->GetObjectClass(env, activity);
+        if (cls) {
+            g_first_frame_method = (*env)->GetMethodID(env, cls, "onMinecraftFirstFrame", "()V");
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            (*env)->DeleteLocalRef(env, cls);
+        }
+    }
+    pthread_mutex_unlock(&g_activity_lock);
 }
 
 JNIEXPORT jint JNICALL
@@ -182,6 +205,11 @@ Java_com_capri_app_CapriJvm_surfaceDestroyed(JNIEnv *env, jclass clazz) {
     pthread_mutex_lock(&g_lock);
     destroy_locked();
     pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_activity_lock);
+    if (g_game_activity) (*env)->DeleteGlobalRef(env, g_game_activity);
+    g_game_activity = NULL;
+    g_first_frame_method = NULL;
+    pthread_mutex_unlock(&g_activity_lock);
 }
 
 JNIEXPORT jint JNICALL
@@ -281,6 +309,14 @@ Java_org_lwjgl_opengl_AndroidContextImplementation_nSwapBuffers(JNIEnv *env, jcl
                     eglMakeCurrent(g_display, g_surface, g_surface, g_context);
                 }
             }
+        } else if (!g_first_frame_notified) {
+            g_first_frame_notified = 1;
+            pthread_mutex_lock(&g_activity_lock);
+            if (g_game_activity && g_first_frame_method) {
+                (*env)->CallVoidMethod(env, g_game_activity, g_first_frame_method);
+                if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            }
+            pthread_mutex_unlock(&g_activity_lock);
         }
         g_swap_guard = 0;
     } else {

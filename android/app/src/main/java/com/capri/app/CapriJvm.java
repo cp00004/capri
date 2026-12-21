@@ -20,6 +20,7 @@ final class CapriJvm {
     // Game surface (EGL) managed by Capri's native glue and shared with the
     // embedded JVM's LWJGL2 layer.
     static native int surfaceCreated(Surface surface, int width, int height);
+    static native void setGameActivity(CapriGameActivity activity);
     static native int surfaceChanged(int width, int height);
     static native void surfaceDestroyed();
     static native int eglWidth();

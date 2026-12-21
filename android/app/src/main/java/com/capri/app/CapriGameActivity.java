@@ -74,6 +74,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         root.addView(loadingOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        CapriJvm.setGameActivity(this);
         setContentView(root);
         hideSystemUi();
     }
@@ -223,7 +224,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             // (Minecraft 1.8.9 reads display size from LWJGL; our AndroidDisplay uses windowWidth/windowHeight.)
 
             postStatus("Launching Minecraft " + version + "...");
-            ui.post(() -> loadingOverlay.setVisibility(View.GONE));
 
             File runtimeDir = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
             File workDir = new File(CapriEngine.engineDir(getApplicationContext()), "work");
@@ -276,6 +276,15 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             } else {
                 progressView.setIndeterminate(true);
             }
+        });
+    }
+
+    // Native EGL calls this after Minecraft successfully presents its first
+    // frame. Keep the progress screen visible until that point so JVM startup
+    // cannot look like a frozen black screen.
+    void onMinecraftFirstFrame() {
+        ui.post(() -> {
+            if (loadingOverlay != null && !isFinishing()) loadingOverlay.setVisibility(View.GONE);
         });
     }
 
