@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.62";
+const APP_VERSION = "6.4.63";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3746,6 +3746,14 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.63", date: "2026-12-21", platform: "android",
+    title: "Java 25 runtime loads on Android",
+    points: [
+      "Android: Capri packages the C++ runtime required to load Java 25 on supported phone architectures",
+      "Android: Java downloads show a visible progress bar and status panel instead of a blank black loading screen",
+    ],
+  },
   {
     version: "6.4.62", date: "2026-12-21", platform: "android",
     title: "Minecraft 26.2 uses Java 25",

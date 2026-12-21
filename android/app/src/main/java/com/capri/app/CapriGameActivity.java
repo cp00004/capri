@@ -11,6 +11,8 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.graphics.Color;
 import android.view.Gravity;
@@ -28,6 +30,8 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
     private SurfaceView surfaceView;
     private TextView statusView;
+    private ProgressBar progressView;
+    private FrameLayout loadingOverlay;
     private volatile boolean surfaceReady = false;
     private volatile boolean launchStarted = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -45,16 +49,30 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
+        loadingOverlay = new FrameLayout(this);
+        loadingOverlay.setBackgroundColor(0xCC101722);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(32, 28, 32, 28);
+        panel.setBackgroundColor(0xF01A2637);
+
         statusView = new TextView(this);
         statusView.setTextColor(Color.WHITE);
-        statusView.setTextSize(14f);
-        statusView.setPadding(32, 32, 32, 32);
-        statusView.setGravity(Gravity.TOP | Gravity.START);
-        statusView.setText("Starting Capri engine...");
-        root.addView(statusView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP));
+        statusView.setTextSize(16f);
+        statusView.setText("Preparing Minecraft...");
+        panel.addView(statusView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        progressView = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressView.setMax(100);
+        progressView.setIndeterminate(true);
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        progressParams.topMargin = 20;
+        panel.addView(progressView, progressParams);
+        loadingOverlay.addView(panel, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        root.addView(loadingOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
         hideSystemUi();
@@ -133,8 +151,14 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             JSONObject spec = CapriCraft.launchSpec(getApplicationContext(), version, username, server);
             int javaMajor = spec.optInt("javaMajorVersion", 21);
             CapriEngine.ensureRuntime(getApplicationContext(), javaMajor, (stage, done, total, known) -> {
-                if (stage != null && stage.startsWith("download")) postStatus("Downloading Java " + javaMajor + " runtime... " + (done / (1024 * 1024)) + " MB");
-                else postStatus("Preparing Java " + javaMajor + " runtime...");
+                if (stage != null && stage.startsWith("download")) {
+                    String text = total > 0
+                            ? "Downloading Java " + javaMajor + " runtime  " + (done / (1024 * 1024)) + " / " + (total / (1024 * 1024)) + " MB"
+                            : "Downloading Java " + javaMajor + " runtime...";
+                    postProgress(text, done, total, known);
+                } else {
+                    postProgress("Installing Java " + javaMajor + " runtime...", 0, 0, false);
+                }
             });
             File tmp = new File(new File(getFilesDir(), "engine/minecraft"), "tmp");
             if (!tmp.exists()) tmp.mkdirs();
@@ -199,7 +223,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             // (Minecraft 1.8.9 reads display size from LWJGL; our AndroidDisplay uses windowWidth/windowHeight.)
 
             postStatus("Launching Minecraft " + version + "...");
-            ui.post(() -> statusView.setVisibility(View.GONE));
+            ui.post(() -> loadingOverlay.setVisibility(View.GONE));
 
             File runtimeDir = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
             File workDir = new File(CapriEngine.engineDir(getApplicationContext()), "work");
@@ -233,8 +257,25 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private void postStatus(final String msg) {
         Log.i(TAG, msg);
         ui.post(() -> {
+            loadingOverlay.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
             statusView.setText(msg);
+            progressView.setIndeterminate(true);
+        });
+    }
+
+    private void postProgress(final String msg, final long done, final long total, final boolean known) {
+        Log.i(TAG, msg);
+        ui.post(() -> {
+            loadingOverlay.setVisibility(View.VISIBLE);
+            statusView.setVisibility(View.VISIBLE);
+            statusView.setText(msg);
+            if (known && total > 0) {
+                progressView.setIndeterminate(false);
+                progressView.setProgress((int) Math.min(100, Math.max(0, done * 100 / total)));
+            } else {
+                progressView.setIndeterminate(true);
+            }
         });
     }
 

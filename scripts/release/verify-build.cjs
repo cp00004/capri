@@ -272,7 +272,13 @@ const engineAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
 for (const abi of engineAbis) {
   const so = path.join(process.cwd(), "android", "app", "src", "main", "jniLibs", abi, "libcaprijvm.so");
   ok(`own engine native lib ${abi} present`, fs.existsSync(so) && fs.statSync(so).size > 0);
+  const libcxx = path.join(process.cwd(), "android", "app", "src", "main", "jniLibs", abi, "libc++_shared.so");
+  ok(`Android C++ runtime ${abi} present`, fs.existsSync(libcxx) && fs.statSync(libcxx).size > 0);
 }
+const engineBuild = fs.readFileSync(path.join(process.cwd(), "scripts", "engine", "build-engine.cjs"), "utf8");
+ok("engine build packages NDK libc++ for each Android ABI", /libc\+\+_shared\.so/.test(engineBuild) && /sysrootLib/.test(engineBuild));
+const jvmNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c"), "utf8");
+ok("JNI preloads libc++ before loading Java 25 libjvm", /preloaded Android C\+\+ runtime/.test(jvmNative) && /dlopen\(libcxx_path/.test(jvmNative));
 const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
 ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
 const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");
@@ -316,6 +322,7 @@ if (apk && fs.existsSync(apk)) {
     const entries = execFileSync(jarTool, ["tf", apk], { encoding: "utf8" }).split(/\r?\n/);
     for (const abi of engineAbis) {
       ok(`APK contains libcaprijvm.so for ${abi}`, entries.includes(`lib/${abi}/libcaprijvm.so`));
+      ok(`APK contains libc++_shared.so for ${abi}`, entries.includes(`lib/${abi}/libc++_shared.so`));
     }
     ok("APK contains the own engine probe jar", entries.includes("assets/engine/capri-probe.jar"));
   } catch (e) {

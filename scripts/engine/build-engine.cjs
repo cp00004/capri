@@ -64,19 +64,27 @@ function buildProbeJar() {
 function buildNative() {
   const ndk = findNdk();
   console.log(`NDK: ${ndk.dir}`);
+  const prebuiltRoot = path.join(ndk.dir, "toolchains", "llvm", "prebuilt");
+  const hostDir = fs.readdirSync(prebuiltRoot).map((name) => path.join(prebuiltRoot, name))
+    .find((dir) => fs.existsSync(path.join(dir, "sysroot", "usr", "lib")));
+  if (!hostDir) throw new Error(`NDK sysroot libraries not found under ${prebuiltRoot}`);
+  const sysrootLib = path.join(hostDir, "sysroot", "usr", "lib");
   const srcs = [
     path.join(root, "android", "engine", "native", "capri_jvm.c"),
     path.join(root, "android", "engine", "native", "capri_egl.c"),
   ];
   const abis = [
-    { abi: "arm64-v8a", target: "aarch64-linux-android24" },
-    { abi: "armeabi-v7a", target: "armv7a-linux-androideabi24" },
-    { abi: "x86", target: "i686-linux-android24" },
-    { abi: "x86_64", target: "x86_64-linux-android24" },
+    { abi: "arm64-v8a", target: "aarch64-linux-android24", triple: "aarch64-linux-android" },
+    { abi: "armeabi-v7a", target: "armv7a-linux-androideabi24", triple: "arm-linux-androideabi" },
+    { abi: "x86", target: "i686-linux-android24", triple: "i686-linux-android" },
+    { abi: "x86_64", target: "x86_64-linux-android24", triple: "x86_64-linux-android" },
   ];
-  for (const { abi, target } of abis) {
+  for (const { abi, target, triple } of abis) {
     const outDir = path.join(root, "android", "app", "src", "main", "jniLibs", abi);
     fs.mkdirSync(outDir, { recursive: true });
+    const libcxx = path.join(sysrootLib, triple, "libc++_shared.so");
+    if (!fs.existsSync(libcxx)) throw new Error(`NDK libc++ runtime missing: ${libcxx}`);
+    fs.copyFileSync(libcxx, path.join(outDir, "libc++_shared.so"));
     const out = path.join(outDir, "libcaprijvm.so");
     execFileSync(ndk.clang, [
       `--target=${target}`,
