@@ -223,7 +223,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             // Provide width/height if version expects it through window size args.
             // (Minecraft 1.8.9 reads display size from LWJGL; our AndroidDisplay uses windowWidth/windowHeight.)
 
-            postStatus("Launching Minecraft " + version + "...");
+            postStatus("Launching Minecraft...");
 
             File runtimeDir = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
             File workDir = new File(CapriEngine.engineDir(getApplicationContext()), "work");
@@ -257,10 +257,16 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private void postStatus(final String msg) {
         Log.i(TAG, msg);
         ui.post(() -> {
+            boolean failed = msg.startsWith("Launch failed:") || msg.startsWith("Minecraft exited (");
             loadingOverlay.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
-            statusView.setText(msg);
-            progressView.setIndeterminate(true);
+            if (msg.contains("uses LWJGL 3")) {
+                statusView.setText("This Minecraft version isn't supported on Android yet. Choose Minecraft 1.12.2 or older to play.");
+            } else {
+                statusView.setText(msg);
+            }
+            progressView.setVisibility(failed ? View.GONE : View.VISIBLE);
+            if (!failed) progressView.setIndeterminate(true);
         });
     }
 
@@ -270,6 +276,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             loadingOverlay.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
             statusView.setText(msg);
+            progressView.setVisibility(View.VISIBLE);
             if (known && total > 0) {
                 progressView.setIndeterminate(false);
                 progressView.setProgress((int) Math.min(100, Math.max(0, done * 100 / total)));

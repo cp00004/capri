@@ -287,6 +287,9 @@ const hideLoadingIndex = gameActivity.indexOf("loadingOverlay.setVisibility(View
 const launchCallIndex = gameActivity.indexOf("CapriJvm.launch(");
 ok("launch progress panel is not hidden before the game starts",
   hideLoadingIndex >= 0 && hideLoadingIndex > launchCallIndex);
+ok("launch failures hide the progress bar and give a short compatibility message",
+  /progressView\.setVisibility\(failed \? View\.GONE : View\.VISIBLE\)/.test(gameActivity)
+    && /Choose Minecraft 1\.12\.2 or older to play/.test(gameActivity));
 const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
 ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
 const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");
