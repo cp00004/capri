@@ -389,6 +389,11 @@ public class MainActivity extends BridgeActivity {
 		}
 
 		@JavascriptInterface
+		public String craftCrashReport() {
+			return CapriCraft.crashReport();
+		}
+
+		@JavascriptInterface
 		public String craftInstall(String version) {
 			return CapriCraft.installOnly(MainActivity.this, String.valueOf(version == null ? "" : version).trim());
 		}

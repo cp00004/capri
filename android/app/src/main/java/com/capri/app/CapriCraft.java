@@ -241,6 +241,42 @@ final class CapriCraft {
         return "ok:starting";
     }
 
+    // Reads the last crash report (jvm.log, hs_err, last-launch-status) so the
+    // web UI can show it to the user.
+    static String crashReport() {
+        StringBuilder sb = new StringBuilder();
+        if (currentApp == null) return "No context available.";
+        try {
+            File work = CapriEngine.workDir(currentApp);
+            File status = new File(work, "last-launch-status.json");
+            if (status.isFile()) {
+                sb.append("=== last-launch-status.json ===' + nl + '");
+                sb.append(readText(status)).append("' + nl + nl + '");
+            }
+            File jvmLog = new File(work, "jvm.log");
+            if (jvmLog.isFile()) {
+                sb.append("=== jvm.log (last 2000 chars) ===' + nl + '");
+                String t = readText(jvmLog);
+                if (t.length() > 2000) t = t.substring(t.length() - 2000);
+                sb.append(t).append("' + nl + nl + '");
+            }
+            File engine = CapriEngine.engineDir(currentApp);
+            File[] hsErrs = engine.listFiles((d, name) -> name.startsWith("hs_err_"));
+            if (hsErrs != null && hsErrs.length > 0) {
+                File latest = hsErrs[0];
+                for (File f : hsErrs) if (f.lastModified() > latest.lastModified()) latest = f;
+                sb.append("=== " + latest.getName() + " (last 3000 chars) ===' + nl + '");
+                String t = readText(latest);
+                if (t.length() > 3000) t = t.substring(t.length() - 3000);
+                sb.append(t);
+            }
+        } catch (Exception e) {
+            sb.append("Error reading crash report: " + e.getMessage());
+        }
+        if (sb.length() == 0) return "No crash report found.";
+        return sb.toString();
+    }
+
     static String versionsJson() {
         JSONObject o = new JSONObject();
         try {

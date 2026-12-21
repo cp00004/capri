@@ -829,7 +829,7 @@
         if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = msg || "Working...";
         if (msg && msg !== lastMsg) { log("[" + pct + "%] " + msg); lastMsg = msg; }
         if (st.stage === "launched") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft running"; if ($("craftProgressBar")) $("craftProgressBar").style.width = "100%"; if ($("craftProgressText")) $("craftProgressText").textContent = "100%"; return; }
-        if (st.stage === "error") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed"; log("Capri engine error: " + (st.error || msg || "unknown")); return; }
+        if (st.stage === "error") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed"; log("Capri engine error: " + (st.error || msg || "unknown")); try { const report = await device?.craftCrashReport?.(); if (report) log("Crash report: " + report); } catch (e) {} return; }
         if (!st.running && k > 10 && st.stage !== "starting") { if (st.stage === "installed") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Installed"; return; } }
       }
       log("Still working... leave this open while Capri finishes.");
