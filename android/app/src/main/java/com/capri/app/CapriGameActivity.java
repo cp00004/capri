@@ -247,21 +247,42 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             Log.i(TAG, "JVM exited rc=" + rc);
             File jvmLog = new File(workDir, "jvm.log");
             if (rc != 0) {
+                String tail = readLogTail(jvmLog, 12);
                 String detail = rc == -7
-                        ? "Restart Capri before switching Minecraft versions. JVM log: " + jvmLog.getAbsolutePath()
-                        : "JVM log: " + jvmLog.getAbsolutePath();
-                CapriCraft.gameFinished(rc, detail);
+                        ? "Restart Capri before switching Minecraft versions."
+                        : (tail.isEmpty() ? "JVM log: " + jvmLog.getAbsolutePath() : tail);
+                CapriCraft.gameFinished(getApplicationContext(), rc, detail);
                 postStatus(rc == -7
                         ? "Restart Capri before switching Minecraft versions."
-                        : "Minecraft exited (" + rc + "). Log: " + jvmLog.getAbsolutePath());
+                        : "Minecraft exited (" + rc + "):\n" + detail);
             } else {
-                CapriCraft.gameFinished(0, "");
+                CapriCraft.gameFinished(getApplicationContext(), 0, "");
                 postStatus("Minecraft closed.");
             }
         } catch (Throwable err) {
             Log.e(TAG, "launch failed", err);
             String msg = err.getMessage() == null ? String.valueOf(err) : err.getMessage();
+            CapriCraft.gameFinished(getApplicationContext(), -1, msg);
             postStatus("Launch failed: " + msg);
+        }
+    }
+
+    private static String readLogTail(File f, int maxLines) {
+        if (f == null || !f.isFile()) return "";
+        try {
+            byte[] data = java.nio.file.Files.readAllBytes(f.toPath());
+            String text = new String(data, java.nio.charset.StandardCharsets.UTF_8).trim();
+            if (text.isEmpty()) return "";
+            String[] lines = text.split("\\r?\\n");
+            int start = Math.max(0, lines.length - maxLines);
+            StringBuilder sb = new StringBuilder();
+            for (int i = start; i < lines.length; i++) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(lines[i]);
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 

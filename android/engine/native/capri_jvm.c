@@ -330,6 +330,40 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     // Log any error output left behind by a previous attempt.
     log_pending_output(work_dir);
 
+    int jvm_argc = 0;
+    char **jvm_argv = to_c_strings(env, j_jvm_args, &jvm_argc);
+    if (!jvm_argv) {
+        LOGE("out of memory preparing JVM options");
+        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return -5;
+    }
+
+    // Update linker path and preload libc++_shared.so BEFORE loading libjvm.so
+    // (Android OpenJDK 25's libjvm.so links against libc++_shared.so).
+    {
+        const char *extra_ld = NULL;
+        for (int i = 0; i < jvm_argc; i++) {
+            if (strncmp(jvm_argv[i], "-Djava.library.path=", 20) == 0) { extra_ld = jvm_argv[i] + 20; break; }
+        }
+        if (!extra_ld) for (int i = 0; i < jvm_argc; i++) {
+            if (strncmp(jvm_argv[i], "-Dorg.lwjgl.librarypath=", 24) == 0) { extra_ld = jvm_argv[i] + 24; break; }
+        }
+        set_linker_path(runtime_dir, extra_ld);
+        if (extra_ld && extra_ld[0]) {
+            const char *end = strchr(extra_ld, ':');
+            size_t dir_len = end ? (size_t) (end - extra_ld) : strlen(extra_ld);
+            char libcxx_path[4096];
+            if (dir_len < sizeof(libcxx_path) - 32) {
+                snprintf(libcxx_path, sizeof(libcxx_path), "%.*s/libc++_shared.so", (int) dir_len, extra_ld);
+                void *libcxx = dlopen(libcxx_path, RTLD_NOW | RTLD_GLOBAL);
+                if (libcxx) LOGI("preloaded Android C++ runtime %s", libcxx_path);
+                else LOGE("cannot preload Android C++ runtime %s: %s", libcxx_path, dlerror());
+            }
+        }
+    }
+
     // Preload the runtime libraries by absolute path. This avoids relying on
     // the linker namespace finding Capri's private files directory by soname.
     // libjsig must be loaded before libjvm so OpenJDK can chain signals with
@@ -377,6 +411,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     void *libjvm = dlopen(jvm_path, RTLD_LAZY | RTLD_GLOBAL);
     if (!libjvm) {
         LOGE("cannot load %s: %s", jvm_path, dlerror());
+        free_c_strings(jvm_argv, jvm_argc);
         (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
         (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
@@ -386,47 +421,11 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
             (JNI_CreateJavaVM_func *) dlsym(libjvm, "JNI_CreateJavaVM");
     if (!create_vm) {
         LOGE("JNI_CreateJavaVM missing from %s", jvm_path);
+        free_c_strings(jvm_argv, jvm_argc);
         (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
         (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
         return -4;
-    }
-
-    int jvm_argc = 0;
-    char **jvm_argv = to_c_strings(env, j_jvm_args, &jvm_argc);
-    if (!jvm_argv) {
-        LOGE("out of memory preparing JVM options");
-        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
-        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
-        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
-        return -5;
-    }
-
-    // Include native lib dirs (app's nativeLibraryDir is passed as java.library.path)
-    // so dlopen("libglshim.so") from liblwjgl.so works on all Android versions.
-    {
-        const char *extra_ld = NULL;
-        for (int i = 0; i < jvm_argc; i++) {
-            if (strncmp(jvm_argv[i], "-Djava.library.path=", 20) == 0) { extra_ld = jvm_argv[i] + 20; break; }
-        }
-        if (!extra_ld) for (int i = 0; i < jvm_argc; i++) {
-            if (strncmp(jvm_argv[i], "-Dorg.lwjgl.librarypath=", 24) == 0) { extra_ld = jvm_argv[i] + 24; break; }
-        }
-        set_linker_path(runtime_dir, extra_ld);
-        // Android OpenJDK 25's libjvm.so links against libc++_shared.so.
-        // It is shipped inside Capri's native library directory; preload by
-        // absolute path so bionic can resolve the dependency before libjvm.
-        if (extra_ld && extra_ld[0]) {
-            const char *end = strchr(extra_ld, ':');
-            size_t dir_len = end ? (size_t) (end - extra_ld) : strlen(extra_ld);
-            char libcxx_path[4096];
-            if (dir_len < sizeof(libcxx_path) - 32) {
-                snprintf(libcxx_path, sizeof(libcxx_path), "%.*s/libc++_shared.so", (int) dir_len, extra_ld);
-                void *libcxx = dlopen(libcxx_path, RTLD_NOW | RTLD_GLOBAL);
-                if (libcxx) LOGI("preloaded Android C++ runtime %s", libcxx_path);
-                else LOGE("cannot preload Android C++ runtime %s: %s", libcxx_path, dlerror());
-            }
-        }
     }
 
     const char *classpath = NULL;

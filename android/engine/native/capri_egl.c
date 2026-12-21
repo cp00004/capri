@@ -221,21 +221,19 @@ Java_com_capri_app_CapriJvm_setGameActivity(JNIEnv *env, jclass clazz, jobject a
 
 JNIEXPORT jint JNICALL
 Java_com_capri_app_CapriJvm_surfaceChanged(JNIEnv *env, jclass clazz, jint w, jint h) {
-    (void) env;
-    (void) clazz;
     pthread_mutex_lock(&g_lock);
     g_width = w;
     g_height = h;
     if (g_window && w > 0 && h > 0) ANativeWindow_setBuffersGeometry(g_window, w, h, 0);
+    forward_glfw_surface_updated(env, clazz);
     pthread_mutex_unlock(&g_lock);
     return 0;
 }
 
 JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_surfaceDestroyed(JNIEnv *env, jclass clazz) {
-    (void) env;
-    (void) clazz;
     pthread_mutex_lock(&g_lock);
+    forward_glfw_surface_destroyed(env, clazz);
     destroy_locked();
     pthread_mutex_unlock(&g_lock);
     pthread_mutex_lock(&g_activity_lock);

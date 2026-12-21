@@ -83,12 +83,27 @@ final class CapriCraft {
     static String statusJson() {
         JSONObject o = new JSONObject();
         try {
+            String curStage = stage;
+            String curMsg = message;
+            String curErr = lastError;
+            if (!running && currentApp != null) {
+                File f = new File(CapriEngine.workDir(currentApp), "last-launch-status.json");
+                if (f.isFile()) {
+                    JSONObject saved = new JSONObject(readText(f));
+                    String sStage = saved.optString("stage", "");
+                    if ("error".equals(sStage) || "closed".equals(sStage)) {
+                        curStage = sStage;
+                        curMsg = saved.optString("message", curMsg);
+                        curErr = saved.optString("error", curErr);
+                    }
+                }
+            }
             o.put("running", running);
-            o.put("stage", stage);
-            o.put("message", message);
+            o.put("stage", curStage);
+            o.put("message", curMsg);
             o.put("percent", percent);
             o.put("version", activeVersion);
-            o.put("error", lastError);
+            o.put("error", curErr);
             o.put("runtime", CapriEngine.isRuntimeReady(currentApp));
         } catch (Exception ignored) { /* never fails for strings */ }
         return o.toString();
@@ -104,12 +119,42 @@ final class CapriCraft {
     }
 
     static void gameFinished(int code, String detail) {
+        gameFinished(currentApp, code, detail);
+    }
+
+    static void gameFinished(Context context, int code, String detail) {
+        if (context != null) currentApp = context.getApplicationContext();
+        String st;
+        String msg;
+        String err;
         if (code == 0) {
-            report(null, "closed", 100, "Minecraft closed");
+            st = "closed";
+            msg = "Minecraft closed";
+            err = "";
         } else {
-            lastError = "Minecraft exited (" + code + "). " + detail;
-            report(null, "error", 100, lastError);
+            st = "error";
+            err = "Minecraft exited (" + code + "). " + detail;
+            msg = err;
+            lastError = err;
         }
+        report(null, st, 100, msg);
+        if (currentApp != null) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("stage", st);
+                o.put("message", msg);
+                o.put("error", err);
+                writeText(new File(CapriEngine.workDir(currentApp), "last-launch-status.json"), o.toString());
+            } catch (Exception ignored) {}
+        }
+    }
+
+    static void clearLastLaunchStatus(Context context) {
+        if (context == null) return;
+        try {
+            File f = new File(CapriEngine.workDir(context), "last-launch-status.json");
+            if (f.isFile()) f.delete();
+        } catch (Exception ignored) {}
     }
 
     static boolean isInstalled(Context context, String id) {
@@ -132,6 +177,7 @@ final class CapriCraft {
         running = true;
         lastError = "";
         activeVersion = id;
+        clearLastLaunchStatus(app);
         report(null, "starting", 1, "Starting Capri engine");
         Thread t = new Thread(() -> {
             try {
