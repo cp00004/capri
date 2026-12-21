@@ -103,6 +103,15 @@ final class CapriCraft {
         if (p != null) p.on(st, percent, msg);
     }
 
+    static void gameFinished(int code, String detail) {
+        if (code == 0) {
+            report(null, "closed", 100, "Minecraft closed");
+        } else {
+            lastError = "Minecraft exited (" + code + "). " + detail;
+            report(null, "error", 100, lastError);
+        }
+    }
+
     static boolean isInstalled(Context context, String id) {
         if (id == null || id.isEmpty()) return false;
         File vdir = versionDir(context, id);
@@ -128,9 +137,9 @@ final class CapriCraft {
             try {
                 ensureRuntime(app);
                 install(app, id, true);
-                report(null, "launch", 98, "Opening Minecraft " + id);
+                report(null, "launch", 96, "Opening Minecraft " + id);
                 launchGame(app, id, username, server);
-                report(null, "launched", 100, "Minecraft " + id + " started");
+                report(null, "launch", 97, "Minecraft is starting");
             } catch (Throwable err) {
                 lastError = String.valueOf(err.getMessage() == null ? err : err.getMessage());
                 Log.e(TAG, "start failed", err);
@@ -235,7 +244,10 @@ final class CapriCraft {
         report(null, "libraries", 34, "Downloading libraries");
         File libDir = librariesDir(app);
         JSONArray libs = vjson.optJSONArray("libraries");
-        int libCount = 0;
+        final AtomicInteger libCount = new AtomicInteger();
+        final AtomicInteger libDone = new AtomicInteger();
+        List<Future<?>> libTasks = new ArrayList<>();
+        ExecutorService libPool = Executors.newFixedThreadPool(Math.min(6, Math.max(2, Runtime.getRuntime().availableProcessors())));
         if (libs != null) {
             for (int i = 0; i < libs.length(); i++) {
                 JSONObject lib = libs.getJSONObject(i);
@@ -260,13 +272,30 @@ final class CapriCraft {
                     continue;
                 }
                 if (path == null || path.isEmpty()) continue;
-                File out = new File(libDir, path);
-                fetch(url, out, sha1, size);
-                libCount++;
-                if (libCount % 8 == 0) {
-                    report(null, "libraries", 34 + Math.min(16, libCount / 4), "Downloading libraries (" + libCount + ")");
-                }
+                final String downloadUrl = url;
+                final String downloadPath = path;
+                final String downloadSha1 = sha1;
+                final long downloadSize = size;
+                libTasks.add(libPool.submit(() -> {
+                    try {
+                        fetch(downloadUrl, new File(libDir, downloadPath), downloadSha1, downloadSize);
+                        int n = libCount.incrementAndGet();
+                        int completed = libDone.incrementAndGet();
+                        int pct = 34 + (int) Math.min(16, completed * 16L / Math.max(1, libs.length()));
+                        report(null, "libraries", pct, "Downloading libraries (" + n + ")");
+                    } catch (Exception err) {
+                        throw new RuntimeException(err);
+                    }
+                }));
             }
+        }
+        try {
+            for (Future<?> task : libTasks) task.get();
+        } catch (Exception err) {
+            Throwable cause = err.getCause() != null ? err.getCause() : err;
+            throw new IOException("library download failed: " + cause.getMessage());
+        } finally {
+            libPool.shutdownNow();
         }
 
         // Assets index + objects.
@@ -288,7 +317,7 @@ final class CapriCraft {
 
         writeText(new File(vdir, ".capri-installed"),
                 "version=" + id + "\ntime=" + System.currentTimeMillis() + "\n");
-        Log.i(TAG, "installed Minecraft " + id + " (" + libCount + " libraries)");
+        Log.i(TAG, "installed Minecraft " + id + " (" + libCount.get() + " libraries)");
     }
 
     private static void downloadAssets(Context app, String indexId, JSONObject objects) throws Exception {

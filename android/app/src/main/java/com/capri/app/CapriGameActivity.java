@@ -219,9 +219,13 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             Log.i(TAG, "launch main=" + mainClass + " jvmArgs=" + jvmArgsArr.length + " gameArgs=" + gameArgsArr.length);
             int rc = CapriJvm.launch(runtimeDir.getAbsolutePath(), workDir.getAbsolutePath(), mainClass, jvmArgsArr, gameArgsArr);
             Log.i(TAG, "JVM exited rc=" + rc);
+            File jvmLog = new File(workDir, "jvm.log");
             if (rc != 0) {
-                postStatus("Minecraft exited (" + rc + "). Check jvm.log.");
+                String detail = "JVM log: " + jvmLog.getAbsolutePath();
+                CapriCraft.gameFinished(rc, detail);
+                postStatus("Minecraft exited (" + rc + "). Log: " + jvmLog.getAbsolutePath());
             } else {
+                CapriCraft.gameFinished(0, "");
                 postStatus("Minecraft closed.");
             }
         } catch (Throwable err) {

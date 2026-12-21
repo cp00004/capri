@@ -801,6 +801,9 @@
       const acc = getActiveAccount();
       const user = acc && acc.name ? String(acc.name) : "Player";
       if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Preparing Minecraft...";
+      $("craftProgressWrap")?.classList.remove("hidden");
+      if ($("craftProgressBar")) $("craftProgressBar").style.width = "1%";
+      if ($("craftProgressText")) $("craftProgressText").textContent = "1%";
       log("Starting Capri's built-in Minecraft Java engine (" + ver + ")...");
       let reply = "";
       try { reply = String(device.launchMinecraft(serverAddr || "", ver, user) || ""); }
@@ -820,9 +823,12 @@
         if (!st) continue;
         const msg = st.message || st.stage || "";
         const pct = typeof st.percent === "number" ? st.percent : 0;
+        $("craftProgressWrap")?.classList.remove("hidden");
+        if ($("craftProgressBar")) $("craftProgressBar").style.width = `${pct}%`;
+        if ($("craftProgressText")) $("craftProgressText").textContent = `${pct}%`;
         if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = msg || "Working...";
         if (msg && msg !== lastMsg) { log("[" + pct + "%] " + msg); lastMsg = msg; }
-        if (st.stage === "launched") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft running"; return; }
+        if (st.stage === "launched") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Minecraft running"; if ($("craftProgressBar")) $("craftProgressBar").style.width = "100%"; if ($("craftProgressText")) $("craftProgressText").textContent = "100%"; return; }
         if (st.stage === "error") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Launch failed"; log("Capri engine error: " + (st.error || msg || "unknown")); return; }
         if (!st.running && k > 10 && st.stage !== "starting") { if (st.stage === "installed") { if ($("craftLaunchStatus")) $("craftLaunchStatus").textContent = "Installed"; return; } }
       }
