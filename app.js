@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.60";
+const APP_VERSION = "6.4.61";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3746,6 +3746,23 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.61", date: "2026-12-21", platform: "pc",
+    title: "Minecraft startup improvements",
+    points: [
+      "PC: Minecraft library downloads keep all available workers busy instead of waiting for each download batch to finish",
+      "PC: native libraries are extracted once and reused on later launches",
+    ],
+  },
+  {
+    version: "6.4.61", date: "2026-12-21", platform: "android",
+    title: "Minecraft reaches the game menu",
+    points: [
+      "Android: rendered Minecraft frames are now presented on emulator screens instead of leaving the game on black",
+      "Android: repeated launches reuse Capri's existing Java VM instead of failing with JNI error -5",
+      "Android: launch classpaths are passed once to reduce native JVM startup memory use",
+    ],
+  },
   {
     version: "5.7.0", date: "2026-11-25", platform: "windows",
     title: "Clipping that finds the moment",

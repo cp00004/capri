@@ -25,10 +25,13 @@
 
 typedef void android_update_LD_LIBRARY_PATH_func(const char *ld_library_path);
 typedef jint JNI_CreateJavaVM_func(JavaVM **pvm, void **penv, void *args);
+extern int capri_egl_width(void);
+extern int capri_egl_height(void);
 
 // Cached handles to the game JVM's input bridge (com.capri.engine.CapriInput),
 // so the Android UI can forward touches/keys while the game runs.
 static JavaVM *g_jvm = NULL;
+static char *g_classpath = NULL;
 static jclass g_input_class = NULL;
 static jmethodID g_mid_key = NULL;
 static jmethodID g_mid_mouse_move = NULL;
@@ -66,6 +69,20 @@ static void cache_input_bridge(JNIEnv *jenv) {
     g_mid_mouse_button = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseButton", "(IZ)V");
     g_mid_grab = (*jenv)->GetStaticMethodID(jenv, g_input_class, "grab", "(Z)V");
     g_mid_resize = (*jenv)->GetStaticMethodID(jenv, g_input_class, "resize", "(II)V");
+    // AndroidDisplay initializes its static size to a desktop default (1280x800).
+    // Apply the real Surface size after loading the bridge so Minecraft renders
+    // across the full Android window instead of a small corner of it.
+    if (g_mid_resize) {
+        jint width = capri_egl_width();
+        jint height = capri_egl_height();
+        if (width > 0 && height > 0) {
+            (*jenv)->CallStaticVoidMethod(jenv, g_input_class, g_mid_resize, width, height);
+            LOGI("Android display size set to EGL surface %dx%d", width, height);
+        } else {
+            LOGE("Android display resize skipped: EGL size unavailable %dx%d", width, height);
+        }
+        if ((*jenv)->ExceptionCheck(jenv)) (*jenv)->ExceptionClear(jenv);
+    }
     LOGI("input bridge ready");
 }
 
@@ -398,60 +415,85 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         set_linker_path(runtime_dir, extra_ld);
     }
 
-    JavaVMOption *options = (JavaVMOption *) calloc((size_t) jvm_argc + 4, sizeof(JavaVMOption));
-    if (!options) {
-        free_c_strings(jvm_argv, jvm_argc);
-        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
-        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
-        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
-        return -5;
-    }
-    int option_count = 0;
-    for (int i = 0; i < jvm_argc; i++) {
-        if (jvm_argv[i][0] != '-') continue;
-        // The classpath is always supplied through -Djava.class.path.
-        if (strcmp(jvm_argv[i], "-cp") == 0 || strcmp(jvm_argv[i], "-classpath") == 0) {
-            i++;
-            continue;
-        }
-        options[option_count].optionString = jvm_argv[i];
-        options[option_count].extraInfo = NULL;
-        LOGI("jvm option: %s", jvm_argv[i]);
-        option_count++;
-    }
-
-    redirect_output_to_file(work_dir);
-
-    JavaVMInitArgs vm_args;
-    memset(&vm_args, 0, sizeof(vm_args));
-    vm_args.version = JNI_VERSION_1_6;
-    vm_args.nOptions = option_count;
-    vm_args.options = options;
-    vm_args.ignoreUnrecognized = JNI_FALSE;
-
-    JavaVM *jvm = NULL;
-    JNIEnv *jenv = NULL;
-    jint rc = create_vm(&jvm, (void **) &jenv, &vm_args);
-    LOGI("JNI_CreateJavaVM returned %d", (int) rc);
-    if (rc != JNI_OK || !jenv) {
-        log_output_file(work_dir, "create");
-        free(options);
-        free_c_strings(jvm_argv, jvm_argc);
-        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
-        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
-        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
-        return rc == JNI_OK ? -6 : rc;
-    }
-    g_jvm = jvm;
-    cache_input_bridge(jenv);
-
-    // Call main(String[]) on the requested class.
     const char *classpath = NULL;
     for (int i = 0; i < jvm_argc; i++) {
-        if (strncmp(jvm_argv[i], "-Djava.class.path=", 18) == 0) {
-            classpath = jvm_argv[i] + 18;
+        if (strncmp(jvm_argv[i], "-Djava.class.path=", 18) == 0) classpath = jvm_argv[i] + 18;
+    }
+    JavaVMOption *options = NULL;
+    int option_count = 0;
+    if (!g_jvm) {
+        options = (JavaVMOption *) calloc((size_t) jvm_argc + 4, sizeof(JavaVMOption));
+        if (!options) {
+            LOGE("out of memory allocating JVM option table (%d arguments)", jvm_argc);
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return -5;
+        }
+        for (int i = 0; i < jvm_argc; i++) {
+            if (jvm_argv[i][0] != '-') continue;
+            // The classpath is always supplied through -Djava.class.path.
+            if (strcmp(jvm_argv[i], "-cp") == 0 || strcmp(jvm_argv[i], "-classpath") == 0) {
+                i++;
+                continue;
+            }
+            options[option_count].optionString = jvm_argv[i];
+            options[option_count].extraInfo = NULL;
+            LOGI("jvm option: %s", jvm_argv[i]);
+            option_count++;
         }
     }
+
+    JNIEnv *jenv = NULL;
+    JavaVM *jvm = g_jvm;
+    int attached_existing = 0;
+    if (g_jvm) {
+        if (!classpath || !g_classpath || strcmp(classpath, g_classpath) != 0) {
+            LOGE("existing JVM classpath differs; close and reopen Capri before switching Minecraft versions");
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return -7;
+        }
+        jint env_rc = (*g_jvm)->GetEnv(g_jvm, (void **) &jenv, JNI_VERSION_1_6);
+        if (env_rc == JNI_EDETACHED && (*g_jvm)->AttachCurrentThread(g_jvm, &jenv, NULL) == JNI_OK) {
+            attached_existing = 1;
+        } else if (env_rc != JNI_OK || !jenv) {
+            LOGE("cannot attach launch thread to existing Minecraft JVM (rc=%d)", env_rc);
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return -8;
+        }
+        LOGI("reusing existing JVM for the installed Minecraft classpath");
+    } else {
+        redirect_output_to_file(work_dir);
+        JavaVMInitArgs vm_args;
+        memset(&vm_args, 0, sizeof(vm_args));
+        vm_args.version = JNI_VERSION_1_6;
+        vm_args.nOptions = option_count;
+        vm_args.options = options;
+        vm_args.ignoreUnrecognized = JNI_FALSE;
+        jint rc = create_vm(&jvm, (void **) &jenv, &vm_args);
+        LOGI("JNI_CreateJavaVM returned %d", (int) rc);
+        if (rc != JNI_OK || !jenv) {
+            log_output_file(work_dir, "create");
+            free(options);
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return rc == JNI_OK ? -6 : rc;
+        }
+        g_jvm = jvm;
+        g_classpath = strdup(classpath ? classpath : "");
+        cache_input_bridge(jenv);
+    }
+
+    // Call main(String[]) on the requested class.
     if (classpath) {
         struct stat st;
         if (stat(classpath, &st) == 0) {
@@ -498,6 +540,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         free_c_strings(prog_argv, prog_argc);
         free(options);
         free_c_strings(jvm_argv, jvm_argc);
+        if (attached_existing) (*jvm)->DetachCurrentThread(jvm);
         (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
         (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
@@ -512,6 +555,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         free_c_strings(prog_argv, prog_argc);
         free(options);
         free_c_strings(jvm_argv, jvm_argc);
+        if (attached_existing) (*jvm)->DetachCurrentThread(jvm);
         (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
         (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
@@ -543,6 +587,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     free_c_strings(prog_argv, prog_argc);
     free(options);
     free_c_strings(jvm_argv, jvm_argc);
+    if (attached_existing) (*jvm)->DetachCurrentThread(jvm);
     (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
     (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
     (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);

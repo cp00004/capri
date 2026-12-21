@@ -141,7 +141,16 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
             java.util.ArrayList<String> jvm = new java.util.ArrayList<>();
             org.json.JSONArray jvmArr = spec.optJSONArray("jvm");
-            if (jvmArr != null) for (int i = 0; i < jvmArr.length(); i++) jvm.add(jvmArr.optString(i));
+            if (jvmArr != null) {
+                boolean skipClasspathValue = false;
+                for (int i = 0; i < jvmArr.length(); i++) {
+                    String arg = jvmArr.optString(i);
+                    if (skipClasspathValue) { skipClasspathValue = false; continue; }
+                    if ("-cp".equals(arg) || "-classpath".equals(arg)) { skipClasspathValue = true; continue; }
+                    if (arg.startsWith("-Djava.class.path=")) continue;
+                    jvm.add(arg);
+                }
+            }
 
             // Classpath is passed as -Djava.class.path by native launcher; keep -cp too.
             // Ensure java.library.path points at app native libs (contains libcaprijvm/liblwjgl/libglshim).
@@ -171,34 +180,15 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             }
             if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
 
-            // Ensure engine jar is on classpath (CapriInput bridge).
+            // Pass one compact classpath value to JNI. Mojang's metadata can
+            // include both -cp and -Djava.class.path, which used to duplicate
+            // the entire library list and could make JNI startup fail with -5.
             File engineJar = new File(CapriEngine.engineDir(getApplicationContext()), "capri-probe.jar");
-            String cp = null;
-            for (int i = 0; i < jvm.size() - 1; i++) {
-                if ("-cp".equals(jvm.get(i)) || "-classpath".equals(jvm.get(i))) { cp = jvm.get(i + 1); break; }
-            }
-            if (cp != null && engineJar.isFile() && !cp.contains(engineJar.getAbsolutePath())) {
-                for (int i = 0; i < jvm.size() - 1; i++) {
-                    if ("-cp".equals(jvm.get(i)) || "-classpath".equals(jvm.get(i))) {
-                        jvm.set(i + 1, engineJar.getAbsolutePath() + File.pathSeparator + jvm.get(i + 1));
-                        cp = jvm.get(i + 1); break;
-                    }
-                }
-            }
+            String cp = spec.optString("classpath", "");
+            if (engineJar.isFile() && !cp.contains(engineJar.getAbsolutePath())) cp = engineJar.getAbsolutePath() + File.pathSeparator + cp;
             File patchJar = new File(CapriEngine.engineDir(getApplicationContext()), "capri-lwjgl-android.jar");
-            if (cp != null && patchJar.isFile() && !cp.contains(patchJar.getAbsolutePath())) {
-                for (int i = 0; i < jvm.size() - 1; i++) {
-                    if ("-cp".equals(jvm.get(i)) || "-classpath".equals(jvm.get(i))) {
-                        jvm.set(i + 1, patchJar.getAbsolutePath() + File.pathSeparator + jvm.get(i + 1));
-                        cp = jvm.get(i + 1); break;
-                    }
-                }
-            }
-            boolean hasJavaCp = false;
-            for (int i = 0; i < jvm.size(); i++) {
-                if (jvm.get(i).startsWith("-Djava.class.path=")) { jvm.set(i, "-Djava.class.path=" + cp); hasJavaCp = true; break; }
-            }
-            if (!hasJavaCp && cp != null) jvm.add(0, "-Djava.class.path=" + cp);
+            if (patchJar.isFile() && !cp.contains(patchJar.getAbsolutePath())) cp = patchJar.getAbsolutePath() + File.pathSeparator + cp;
+            jvm.add("-Djava.class.path=" + cp);
 
             java.util.ArrayList<String> gameArgs = new java.util.ArrayList<>();
             org.json.JSONArray gArr = spec.optJSONArray("game");
@@ -221,9 +211,13 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             Log.i(TAG, "JVM exited rc=" + rc);
             File jvmLog = new File(workDir, "jvm.log");
             if (rc != 0) {
-                String detail = "JVM log: " + jvmLog.getAbsolutePath();
+                String detail = rc == -7
+                        ? "Restart Capri before switching Minecraft versions. JVM log: " + jvmLog.getAbsolutePath()
+                        : "JVM log: " + jvmLog.getAbsolutePath();
                 CapriCraft.gameFinished(rc, detail);
-                postStatus("Minecraft exited (" + rc + "). Log: " + jvmLog.getAbsolutePath());
+                postStatus(rc == -7
+                        ? "Restart Capri before switching Minecraft versions."
+                        : "Minecraft exited (" + rc + "). Log: " + jvmLog.getAbsolutePath());
             } else {
                 CapriCraft.gameFinished(0, "");
                 postStatus("Minecraft closed.");

@@ -499,15 +499,18 @@ final class CapriCraft {
 
         List<String> jvm = new ArrayList<>();
         List<String> game = new ArrayList<>();
-        boolean hasClasspathArg = false;
         boolean hasLibPathArg = false;
 
         if (v.has("arguments")) {
             JSONObject args = v.getJSONObject("arguments");
             JSONArray jarr = args.optJSONArray("jvm");
             if (jarr != null) {
-                for (String a : expandArgs(jarr, sub, false)) {
-                    if (a.equals("-cp") || a.equals("-classpath")) hasClasspathArg = true;
+                List<String> expanded = expandArgs(jarr, sub, false);
+                boolean skipClasspathValue = false;
+                for (String a : expanded) {
+                    if (skipClasspathValue) { skipClasspathValue = false; continue; }
+                    if (a.equals("-cp") || a.equals("-classpath")) { skipClasspathValue = true; continue; }
+                    if (a.startsWith("-Djava.class.path=")) continue;
                     if (a.startsWith("-Djava.library.path=")) hasLibPathArg = true;
                     jvm.add(a);
                 }
@@ -543,14 +546,6 @@ final class CapriCraft {
         jvm.add("--add-opens=java.base/java.nio=ALL-UNNAMED");
         jvm.add("--add-opens=java.base/sun.nio.ch=ALL-UNNAMED");
         jvm.add("--add-opens=java.base/java.lang.reflect=ALL-UNNAMED");
-        if (!hasClasspathArg) {
-            jvm.add("-cp");
-            jvm.add(cp.toString());
-        }
-        boolean hasJavaCp = false;
-        for (String a : jvm) { if (a.startsWith("-Djava.class.path=")) { hasJavaCp = true; break; } }
-        if (!hasJavaCp) jvm.add(0, "-Djava.class.path=" + cp.toString());
-
         String serverAddr = server == null ? "" : server.trim();
         if (!serverAddr.isEmpty()) {
             String host = serverAddr;
@@ -570,6 +565,7 @@ final class CapriCraft {
 
         JSONObject out = new JSONObject();
         out.put("mainClass", v.optString("mainClass", "net.minecraft.client.main.Main"));
+        out.put("classpath", cp.toString());
         out.put("jvm", new JSONArray(jvm));
         out.put("game", new JSONArray(game));
         out.put("version", id);

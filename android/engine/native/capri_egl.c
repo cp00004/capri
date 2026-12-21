@@ -16,7 +16,6 @@
 #include <stdlib.h>
 #include <setjmp.h>
 #include <signal.h>
-#include <sys/system_properties.h>
 
 #define TAG "CapriEgl"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -30,6 +29,9 @@ static EGLConfig g_config = NULL;
 static ANativeWindow *g_window = NULL;
 static int g_width = 0;
 static int g_height = 0;
+
+int capri_egl_width(void) { return g_width; }
+int capri_egl_height(void) { return g_height; }
 
 static void capri_get_main_fb_size(int *w, int *h) {
     if (w) *w = g_width > 0 ? g_width : 1280;
@@ -222,17 +224,6 @@ static sigjmp_buf g_swap_jmp;
 static volatile sig_atomic_t g_swap_guard = 0;
 static volatile int g_swap_disabled = -1;
 
-static int is_emulator(void) {
-    char v[PROP_VALUE_MAX];
-    int n = __system_property_get("ro.kernel.qemu", v);
-    if (n > 0 && v[0] == '1') return 1;
-    n = __system_property_get("ro.hardware", v);
-    if (n > 0 && (strstr(v, "ranchu") || strstr(v, "goldfish"))) return 1;
-    n = __system_property_get("ro.product.device", v);
-    if (n > 0 && (strstr(v, "generic") || strstr(v, "emu64"))) return 1;
-    return 0;
-}
-
 static void capri_swap_sigsegv(int sig) {
     (void) sig;
     if (g_swap_guard) {
@@ -262,8 +253,10 @@ Java_org_lwjgl_opengl_AndroidContextImplementation_nSwapBuffers(JNIEnv *env, jcl
     (void) clazz;
     if (g_display == EGL_NO_DISPLAY || g_surface == EGL_NO_SURFACE) return;
     if (g_swap_disabled < 0) {
-        g_swap_disabled = is_emulator() ? 1 : 0;
-        LOGI("swap policy: %s", g_swap_disabled ? "disabled (emulator EGL workaround)" : "enabled");
+        // Always present rendered frames. If an emulator driver crashes during
+        // swap, the guarded path below disables future swaps as a last resort.
+        g_swap_disabled = 0;
+        LOGI("swap policy: enabled with guarded emulator fallback");
     }
     if (g_swap_disabled) {
         capri_gl_finish();

@@ -28,6 +28,12 @@ Never change anything that already works. Keep `capri-desktop/` and
 `capri-desktop/public/` in sync for shared front-end files
 (`cut.js`, `cut.css`, `index.html`, `app.js`, `version.json`).
 
+## Update log rule
+
+Every Capri release must add an entry to `UPDATE_LOG` in `app.js` and keep
+`public/app.js` in sync. Label entries by platform. When a release changes both
+PC and Android, put the PC entry immediately above the Android entry.
+
 ## Storage rule (always)
 
 Keep this PC's storage lean. Anything regenerable or already safely on
