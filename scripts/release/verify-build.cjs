@@ -317,7 +317,16 @@ if (fs.existsSync(craftPath)) {
   const src = fs.readFileSync(craftPath, "utf8");
   ok("CapriCraft passes the version metadata Java requirement to the launcher",
     /optJSONObject\("javaVersion"\)/.test(src) && /javaMajorVersion/.test(src));
+  ok("CapriCraft explains LWJGL 3 versions unsupported by its Android renderer",
+    /org\.lwjgl:lwjgl-glfw/.test(src) && /Minecraft 1\.12\.2 and older/.test(src));
 }
+const updatePage = fs.readFileSync(path.join(process.cwd(), "app.js"), "utf8");
+const updateBridgePath = path.join(appJavaDir, "MainActivity.java");
+const updateBridge = fs.readFileSync(updateBridgePath, "utf8");
+ok("Android update flow resumes after Settings or a cancelled installer",
+  /resumeNativeInstall/.test(updatePage) && /nativeInstallPending/.test(updatePage));
+ok("Android update flow exposes install permission and download state",
+  /canInstallUpdate/.test(updateBridge) && /updateDownloadRunning/.test(updateBridge) && /requestUpdateInstallPermission/.test(updateBridge));
 const buildBatPath = path.join(process.cwd(), "scripts", "release", "build-apk.bat");
 if (fs.existsSync(buildBatPath)) {
   ok("APK build script builds the own engine before gradle",

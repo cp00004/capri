@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.64";
+const APP_VERSION = "6.4.65";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3747,6 +3747,14 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.65", date: "2026-12-21", platform: "android",
+    title: "Clear launch limits and resumable updates",
+    points: [
+      "Android: unsupported LWJGL 3 Minecraft versions now show a clear compatibility message before the engine starts",
+      "Android: Capri update prompts recover when returning from Settings or a cancelled installer instead of getting stuck",
+    ],
+  },
+  {
     version: "6.4.64", date: "2026-12-21", platform: "android",
     title: "Keep launch progress visible until Minecraft draws",
     points: [
@@ -5883,6 +5891,82 @@ function initUpdates() {
     return;
   }
   if (!IS_NATIVE) return;
+  const showNativePermissionPrompt = (feed, bridge) => {
+    updateUi.inProgress = false;
+    updateUi.waitingPermission = true;
+    updateUi.pendingFeed = feed;
+    showUpdateScreen({
+      kicker: `CAPRI v${feed.version} IS OUT`,
+      title: "ALLOW THE UPDATE",
+      note: "Android needs permission to install Capri. Allow it in Settings, then Capri will continue the update.",
+      percent: -1,
+      action: { label: "OPEN SETTINGS" },
+    });
+    el.updateAction.onclick = () => bridge.requestUpdateInstallPermission?.();
+  };
+  const startNativeInstall = (feed, bridge) => {
+    updateUi.pendingFeed = feed;
+    if (bridge.canInstallUpdate && !bridge.canInstallUpdate()) {
+      showNativePermissionPrompt(feed, bridge);
+      return;
+    }
+    const reply = String(bridge.installUpdate(feed.apk) || "");
+    if (reply === "err:permission") {
+      showNativePermissionPrompt(feed, bridge);
+      return;
+    }
+    if (reply && !reply.startsWith("ok")) {
+      updateUi.inProgress = false;
+      showNotice("Capri could not start the update. Open Updates and try again.", null, null, 10000);
+      return;
+    }
+    updateUi.inProgress = true;
+    updateUi.nativeInstallPending = true;
+    showUpdateScreen({
+      kicker: `CAPRI v${feed.version} IS OUT`,
+      title: "UPDATING CAPRI",
+      note: "Downloading the update. When Android opens the installer, tap Install to finish.",
+      percent: 0,
+    });
+    setTimeout(() => {
+      if (updateUi.nativeInstallPending && el.updateScreen) {
+        el.updateScreen.classList.add("hidden");
+        updateUi.shown = false;
+      }
+    }, 4000);
+  };
+  const resumeNativeInstall = () => {
+    const bridge = window.CapriDevice;
+    if (!bridge) return;
+    if (updateUi.waitingPermission) {
+      if (bridge.canInstallUpdate?.()) {
+        updateUi.waitingPermission = false;
+        startNativeInstall(updateUi.pendingFeed, bridge);
+      } else {
+        showNativePermissionPrompt(updateUi.pendingFeed, bridge);
+      }
+      return;
+    }
+    if (updateUi.nativeInstallPending) {
+      if (bridge.updateDownloadRunning?.()) return;
+      updateUi.nativeInstallPending = false;
+      updateUi.inProgress = false;
+      const feed = updateUi.pendingFeed;
+      showUpdateScreen({
+        kicker: `CAPRI v${feed.version} IS READY`,
+        title: "FINISH THE UPDATE",
+        note: "The installer was closed before Capri updated. Tap below to reopen the downloaded installer.",
+        percent: 100,
+        action: { label: "INSTALL UPDATE" },
+      });
+      el.updateAction.onclick = () => startNativeInstall(feed, bridge);
+      return;
+    }
+    if (!updateUi.inProgress) {
+      updateUi.lastCheckAt = 0;
+      runNativeUpdateCheck();
+    }
+  };
   const runNativeUpdateCheck = () => {
     if (updateUi.inProgress || (updateUi.lastCheckAt && Date.now() - updateUi.lastCheckAt < 60_000)) return;
     updateUi.lastCheckAt = Date.now();
@@ -5910,18 +5994,8 @@ function initUpdates() {
           action: bridge ? null : { label: "DOWNLOAD APK" },
         });
         if (bridge) {
-          // No download button on Android: ask the shell once and it downloads,
-          // verifies and opens the installer on its own.
           localStorage.setItem(`capri.apk.auto.${feed.version}`, "1");
-          const reply = String(bridge.installUpdate(feed.apk) || "");
-          if (reply && reply !== "ok") {
-            updateUi.inProgress = false;
-            showNotice("Allow Capri to install apps, then tap update again.", null, null, 10000);
-          } else {
-            // Download happens in the background via the native installer activity.
-            // Hide the update screen after a moment so the user can keep working.
-            setTimeout(() => { if (el.updateScreen) el.updateScreen.classList.add("hidden"); updateUi.shown = false; }, 4000);
-          }
+          startNativeInstall(feed, bridge);
           return;
         }
         el.updateAction.onclick = () => {
@@ -5935,8 +6009,8 @@ function initUpdates() {
   if (!updateUi.wired) {
     updateUi.wired = true;
     setInterval(runNativeUpdateCheck, 2 * 60_000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) runNativeUpdateCheck(); });
-    window.addEventListener("focus", runNativeUpdateCheck);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeNativeInstall(); });
+    window.addEventListener("focus", resumeNativeInstall);
   }
   runNativeUpdateCheck();
 }

@@ -426,6 +426,19 @@ final class CapriCraft {
     static JSONObject launchSpec(Context app, String id, String username, String server) throws Exception {
         File vdir = versionDir(app, id);
         JSONObject v = new JSONObject(readText(new File(vdir, id + ".json")));
+        JSONArray versionLibraries = v.optJSONArray("libraries");
+        if (versionLibraries != null) {
+            for (int i = 0; i < versionLibraries.length(); i++) {
+                String library = versionLibraries.optJSONObject(i) == null
+                        ? "" : versionLibraries.optJSONObject(i).optString("name", "");
+                if (library.startsWith("org.lwjgl:lwjgl-glfw:")
+                        || library.startsWith("org.lwjgl:lwjgl-opengl:")
+                        || library.startsWith("org.lwjgl:lwjgl-openal:")
+                        || library.startsWith("org.lwjgl:lwjgl-stb:")) {
+                    throw new IOException("Minecraft " + id + " uses LWJGL 3. Capri's Android renderer currently supports LWJGL 2 versions (Minecraft 1.12.2 and older).");
+                }
+            }
+        }
         File libDir = librariesDir(app);
         File assets = assetsDir(app);
         String nativesDir = app.getApplicationInfo().nativeLibraryDir;

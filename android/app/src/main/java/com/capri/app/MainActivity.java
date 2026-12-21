@@ -399,6 +399,8 @@ public class MainActivity extends BridgeActivity {
 		public String installUpdate(String url) {
 			final String link = String.valueOf(url == null ? "" : url).trim();
 			if (!link.startsWith("https://")) return "err:url";
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) return "err:permission";
+			if (UpdateDownloadService.isRunning()) return "ok:downloading";
 			runOnUiThread(() -> {
 				try {
 					startActivity(new Intent(MainActivity.this, UpdateInstallActivity.class)
@@ -409,6 +411,28 @@ public class MainActivity extends BridgeActivity {
 				}
 			});
 			return "ok";
+		}
+
+		@JavascriptInterface
+		public boolean canInstallUpdate() {
+			return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls();
+		}
+
+		@JavascriptInterface
+		public boolean updateDownloadRunning() {
+			return UpdateDownloadService.isRunning();
+		}
+
+		@JavascriptInterface
+		public void requestUpdateInstallPermission() {
+			runOnUiThread(() -> {
+				try {
+					startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+							Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+				} catch (Exception err) {
+					Alerts.show(MainActivity.this, "Capri update", "Open Android Settings and allow Capri to install apps.");
+				}
+			});
 		}
 	}
 
