@@ -943,25 +943,20 @@ final class CapriCraft {
             // LWJGL 2 liblwjgl.so shim, whose JNI_OnLoad crashes LWJGL 3 with
             // NoSuchMethodError: getPointer. Instead point it at lwjglNativesDir
             // containing the Android-bionic .so files extracted from Mojo's
-            // substitutions.json jars, and pass full paths for bundled GLFW/GL4ES.
+            // substitutions.json jars, and pass full paths for bundled GLFW/GL4ES/OpenAL/FreeType.
+            verifyLwjgl3Natives(new File(nativesDir), lwjglNativesDir, CapriEngine.abiTag());
             jvm.add("-Dorg.lwjgl.librarypath=" + lwjglNativesDir.getAbsolutePath());
             jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + tmpDir.getAbsolutePath());
             jvm.add("-Dorg.lwjgl.util.Debug=true");
             jvm.add("-Dorg.lwjgl.util.DebugLoader=true");
             File glfwSo = new File(nativesDir, "libglfw.so");
-            jvm.add("-Dorg.lwjgl.glfw.libname=" + (glfwSo.isFile() ? glfwSo.getAbsolutePath() : "libglfw.so"));
+            jvm.add("-Dorg.lwjgl.glfw.libname=" + glfwSo.getAbsolutePath());
             File gl4esSo = new File(nativesDir, "libgl4es_114.so");
-            if (gl4esSo.isFile()) {
-                jvm.add("-Dorg.lwjgl.opengl.libname=" + gl4esSo.getAbsolutePath());
-            }
+            jvm.add("-Dorg.lwjgl.opengl.libname=" + gl4esSo.getAbsolutePath());
             File openalSo = new File(nativesDir, "libopenal.so");
-            if (openalSo.isFile()) {
-                jvm.add("-Dorg.lwjgl.openal.libname=" + openalSo.getAbsolutePath());
-            }
+            jvm.add("-Dorg.lwjgl.openal.libname=" + openalSo.getAbsolutePath());
             File freetypeSo = new File(nativesDir, "libfreetype.so");
-            if (freetypeSo.isFile()) {
-                jvm.add("-Dorg.lwjgl.freetype.libname=" + freetypeSo.getAbsolutePath());
-            }
+            jvm.add("-Dorg.lwjgl.freetype.libname=" + freetypeSo.getAbsolutePath());
         } else {
             jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
             if (new File(nativesDir, "libgl4es_114.so").isFile()) {
@@ -1027,6 +1022,102 @@ final class CapriCraft {
         JSONObject javaVersion = v.optJSONObject("javaVersion");
         out.put("javaMajorVersion", javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21));
         return out;
+    }
+
+    private static void verifyLwjgl3Natives(File nativeDir, File lwjglNativesDir, String abiTag) throws IOException {
+        String[] requiredBundled = new String[] {
+            "libglfw.so",
+            "libopenal.so",
+            "libgl4es_114.so",
+            "libfreetype.so"
+        };
+        String[] requiredExtracted = new String[] {
+            "liblwjgl.so",
+            "liblwjgl_opengl.so",
+            "liblwjgl_stb.so",
+            "liblwjgl_tinyfd.so"
+        };
+        List<String> problems = new ArrayList<>();
+        StringBuilder diag = new StringBuilder();
+        diag.append("LWJGL3 native check | SDK=").append(Build.VERSION.SDK_INT)
+            .append(" ABI=").append(abiTag)
+            .append(" nativeDir=").append(nativeDir.getAbsolutePath())
+            .append(" (dir=").append(nativeDir.isDirectory()).append(", read=").append(nativeDir.canRead()).append(")")
+            .append(" lwjglDir=").append(lwjglNativesDir.getAbsolutePath())
+            .append(" (dir=").append(lwjglNativesDir.isDirectory()).append(", read=").append(lwjglNativesDir.canRead()).append(")");
+        if (!nativeDir.isDirectory() || !nativeDir.canRead()) {
+            problems.add("nativeLibraryDir inaccessible: " + nativeDir.getAbsolutePath());
+        }
+        if (!lwjglNativesDir.isDirectory() || !lwjglNativesDir.canRead()) {
+            problems.add("lwjglNativesDir inaccessible: " + lwjglNativesDir.getAbsolutePath());
+        }
+        for (String name : requiredBundled) {
+            File f = new File(nativeDir, name);
+            String err = verifyElfMatchesAbi(f, abiTag);
+            if (err != null) {
+                problems.add(name + " (bundled): " + err);
+                diag.append("\n  MISSING/BAD ").append(f.getAbsolutePath()).append(" -> ").append(err);
+            } else {
+                diag.append("\n  OK ").append(f.getAbsolutePath()).append(" (").append(f.length()).append(" bytes)");
+            }
+        }
+        for (String name : requiredExtracted) {
+            File f = new File(lwjglNativesDir, name);
+            String err = verifyElfMatchesAbi(f, abiTag);
+            if (err != null) {
+                problems.add(name + " (extracted): " + err);
+                diag.append("\n  MISSING/BAD ").append(f.getAbsolutePath()).append(" -> ").append(err);
+            } else {
+                diag.append("\n  OK ").append(f.getAbsolutePath()).append(" (").append(f.length()).append(" bytes)");
+            }
+        }
+        if (!problems.isEmpty()) {
+            Log.e(TAG, diag.toString());
+            StringBuilder msg = new StringBuilder("Missing or incompatible Android native libraries (ABI=")
+                .append(abiTag).append(", Android SDK=").append(Build.VERSION.SDK_INT).append("): ");
+            for (int i = 0; i < problems.size(); i++) {
+                if (i > 0) msg.append("; ");
+                msg.append(problems.get(i));
+            }
+            throw new IOException(msg.toString());
+        }
+        Log.i(TAG, diag.toString());
+    }
+
+    private static String verifyElfMatchesAbi(File soFile, String abiTag) {
+        if (!soFile.isFile()) return "file not found";
+        if (!soFile.canRead()) return "not readable";
+        if (soFile.length() < 20) return "file too small (" + soFile.length() + " bytes)";
+        byte[] hdr = new byte[20];
+        try (FileInputStream in = new FileInputStream(soFile)) {
+            int read = 0;
+            while (read < hdr.length) {
+                int n = in.read(hdr, read, hdr.length - read);
+                if (n < 0) break;
+                read += n;
+            }
+            if (read < hdr.length) return "truncated ELF header";
+        } catch (IOException e) {
+            return "read error: " + e.getMessage();
+        }
+        if (hdr[0] != 0x7f || hdr[1] != 'E' || hdr[2] != 'L' || hdr[3] != 'F') {
+            return "not an ELF binary";
+        }
+        int eiClass = hdr[4] & 0xff; // 1=ELF32, 2=ELF64
+        int eMachine = (hdr[18] & 0xff) | ((hdr[19] & 0xff) << 8);
+        if ("arm64".equals(abiTag) && (eiClass != 2 || eMachine != 0xb7)) {
+            return "ABI mismatch (expected ELF64 AArch64, got class=" + eiClass + " machine=0x" + Integer.toHexString(eMachine) + ")";
+        }
+        if ("arm".equals(abiTag) && (eiClass != 1 || eMachine != 0x28)) {
+            return "ABI mismatch (expected ELF32 ARM, got class=" + eiClass + " machine=0x" + Integer.toHexString(eMachine) + ")";
+        }
+        if ("x86".equals(abiTag) && (eiClass != 1 || eMachine != 0x03)) {
+            return "ABI mismatch (expected ELF32 x86, got class=" + eiClass + " machine=0x" + Integer.toHexString(eMachine) + ")";
+        }
+        if ("x86_64".equals(abiTag) && (eiClass != 2 || eMachine != 0x3e)) {
+            return "ABI mismatch (expected ELF64 x86_64, got class=" + eiClass + " machine=0x" + Integer.toHexString(eMachine) + ")";
+        }
+        return null;
     }
 
     private static List<String> expandArgs(JSONArray arr, java.util.Map<String, String> sub, boolean features) {

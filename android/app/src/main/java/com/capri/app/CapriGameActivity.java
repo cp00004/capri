@@ -203,11 +203,16 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             // Make sure both the app native libs (libcaprijvm/liblwjgl/libglshim)
             // and the version-specific natives dir are searchable.
             boolean hasLibPath = false;
+            boolean isLwjgl3 = spec.optBoolean("isLwjgl3", false);
             for (int i = 0; i < jvm.size(); i++) {
                 String a = jvm.get(i);
                 if (a.startsWith("-Djava.library.path=")) {
                     String v = a.substring("-Djava.library.path=".length());
-                    if (!v.contains(nativeDir)) jvm.set(i, "-Djava.library.path=" + nativeDir + File.pathSeparator + v);
+                    if (!isLwjgl3 && !v.contains(nativeDir)) {
+                        jvm.set(i, "-Djava.library.path=" + nativeDir + File.pathSeparator + v);
+                    } else if (isLwjgl3 && (v.isEmpty() || !new File(v).isDirectory())) {
+                        jvm.set(i, "-Djava.library.path=" + nativeDir);
+                    }
                     hasLibPath = true;
                     break;
                 }

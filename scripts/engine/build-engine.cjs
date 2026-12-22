@@ -144,29 +144,70 @@ function buildMojoGlfw(ndkDir) {
   }
 }
 
+function verifyElfAbi(filePath, abi) {
+  const buf = fs.readFileSync(filePath);
+  if (buf.length < 20) throw new Error(`ELF too small (${buf.length} bytes): ${filePath}`);
+  if (buf[0] !== 0x7f || buf[1] !== 0x45 || buf[2] !== 0x4c || buf[3] !== 0x46) {
+    throw new Error(`Invalid ELF magic header: ${filePath}`);
+  }
+  const eiClass = buf[4]; // 1 = 32-bit, 2 = 64-bit
+  const eMachine = buf.readUInt16LE(18);
+  const expected = {
+    "arm64-v8a": { cls: 2, machine: 0xb7, label: "ELF64 AArch64" },
+    "armeabi-v7a": { cls: 1, machine: 0x28, label: "ELF32 ARM" },
+    "x86": { cls: 1, machine: 0x03, label: "ELF32 x86" },
+    "x86_64": { cls: 2, machine: 0x3e, label: "ELF64 x86_64" },
+  }[abi];
+  if (expected && (eiClass !== expected.cls || eMachine !== expected.machine)) {
+    throw new Error(
+      `ELF ABI mismatch for ${abi} (${filePath}): expected ${expected.label}, got class=${eiClass} machine=0x${eMachine.toString(16)}`
+    );
+  }
+  const sha256 = require("crypto").createHash("sha256").update(buf).digest("hex");
+  return sha256;
+}
+
 function buildOpenAL(ndkDir) {
   const tools = findCmakeTools();
   if (!tools) {
     console.log("Skipping OpenAL build (CMake/Ninja not found)");
     return;
   }
+  const OPENAL_TAG = "1.23.1";
+  const OPENAL_COMMIT = "d3875f333fb6abe2f39d82caca329414871ae53b";
   const abis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
-  const missing = abis.filter(
-    (abi) => !fs.existsSync(path.join(root, "android", "app", "src", "main", "jniLibs", abi, "libopenal.so"))
-  );
+  const missing = abis.filter((abi) => {
+    const p = path.join(root, "android", "app", "src", "main", "jniLibs", abi, "libopenal.so");
+    if (!fs.existsSync(p)) return true;
+    try {
+      verifyElfAbi(p, abi);
+      return false;
+    } catch (err) {
+      console.warn(`Rebuilding invalid OpenAL for ${abi}: ${err.message}`);
+      return true;
+    }
+  });
   if (missing.length === 0) {
-    console.log("OpenAL already present for all ABIs");
+    console.log("OpenAL already present and ELF-verified for all ABIs");
     return;
   }
   const srcDir = path.join(root, "android", "engine", "build", "openal-soft-src");
   if (!fs.existsSync(path.join(srcDir, "CMakeLists.txt"))) {
     fs.mkdirSync(path.dirname(srcDir), { recursive: true });
-    console.log("Cloning openal-soft 1.23.1...");
+    console.log(`Cloning kcat/openal-soft ${OPENAL_TAG}...`);
     execFileSync("git", [
-      "clone", "--depth", "1", "--branch", "1.23.1",
+      "clone", "--depth", "1", "--branch", OPENAL_TAG,
       "https://github.com/kcat/openal-soft.git", srcDir,
     ], { stdio: "inherit" });
   }
+  const head = execFileSync("git", ["-C", srcDir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  if (head !== OPENAL_COMMIT) {
+    fs.rmSync(srcDir, { recursive: true, force: true });
+    throw new Error(
+      `openal-soft commit verification failed: expected ${OPENAL_COMMIT} (${OPENAL_TAG}), got ${head}`
+    );
+  }
+  console.log(`openal-soft source verified at commit ${head}`);
   const toolchain = path.join(ndkDir, "build", "cmake", "android.toolchain.cmake");
   for (const abi of missing) {
     const bld = path.join(root, "android", "engine", "build", "openal-" + abi);
@@ -194,10 +235,12 @@ function buildOpenAL(ndkDir) {
     if (!fs.existsSync(built)) {
       throw new Error(`OpenAL build finished without libopenal.so for ${abi}: ${built}`);
     }
+    const sha256 = verifyElfAbi(built, abi);
     const outDir = path.join(root, "android", "app", "src", "main", "jniLibs", abi);
     fs.mkdirSync(outDir, { recursive: true });
-    fs.copyFileSync(built, path.join(outDir, "libopenal.so"));
-    console.log(`openal native: ${path.relative(root, path.join(outDir, "libopenal.so"))} (${fs.statSync(built).size} bytes)`);
+    const dest = path.join(outDir, "libopenal.so");
+    fs.copyFileSync(built, dest);
+    console.log(`openal native: ${path.relative(root, dest)} (${fs.statSync(dest).size} bytes, sha256=${sha256})`);
   }
 }
 
