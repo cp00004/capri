@@ -475,17 +475,29 @@ final class CapriCraft {
                 int slash = name.lastIndexOf('/');
                 String base = slash >= 0 ? name.substring(slash + 1) : name;
                 File out = new File(destDir, base);
-                try (FileOutputStream fos = new FileOutputStream(out)) {
+                File tmp = new File(destDir, base + ".tmp");
+                try (FileOutputStream fos = new FileOutputStream(tmp)) {
                     int r;
                     while ((r = zis.read(buf)) != -1) fos.write(buf, 0, r);
                     fos.flush();
                 }
+                if (tmp.length() <= 0) {
+                    tmp.delete();
+                    Log.e(TAG, "extracted empty native " + base + " from " + jarFile.getName());
+                    continue;
+                }
+                if (out.exists()) out.delete();
+                if (!tmp.renameTo(out)) {
+                    tmp.delete();
+                    Log.e(TAG, "failed moving extracted native " + base + " into " + destDir.getAbsolutePath());
+                    continue;
+                }
                 out.setReadable(true, false);
                 out.setExecutable(true, false);
-                Log.i(TAG, "extracted LWJGL3 native " + base + " from " + jarFile.getName());
+                Log.i(TAG, "extracted LWJGL3 native " + base + " (" + out.length() + " bytes) from " + jarFile.getName());
             }
         } catch (Exception e) {
-            Log.w(TAG, "failed extracting natives from " + jarFile.getName() + ": " + e.getMessage());
+            Log.e(TAG, "failed extracting natives from " + jarFile.getName() + ": " + e.getMessage());
         }
     }
 
