@@ -760,11 +760,16 @@ final class CapriCraft {
         JSONObject subs = isLwjgl3 ? loadSubstitutions(app) : null;
         String nativeKey = androidNativeKey();
         JSONArray libs = v.optJSONArray("libraries");
+        String lwjglVersion = null;
         if (libs != null) {
             for (int i = 0; i < libs.length(); i++) {
                 JSONObject lib = libs.getJSONObject(i);
-                if (!rulesAllow(lib.optJSONArray("rules"))) continue;
                 String lname = lib.optString("name", "");
+                if (isLwjgl3 && lwjglVersion == null && lname.startsWith("org.lwjgl:lwjgl:")) {
+                    String[] parts = lname.split(":");
+                    if (parts.length >= 3 && !parts[2].isEmpty()) lwjglVersion = parts[2];
+                }
+                if (!rulesAllow(lib.optJSONArray("rules"))) continue;
                 // Desktop LWJGL2 jars conflict with Capri's Android LWJGL2 layer.
                 if (!isLwjgl3 && (lname.startsWith("org.lwjgl.lwjgl:lwjgl") || lname.startsWith("org.lwjgl.lwjgl:lwjgl_util") || lname.startsWith("org.lwjgl.lwjgl:lwjgl-platform"))) continue;
                 if (isLwjgl3 && subs != null && subs.has(lname)) {
@@ -820,6 +825,47 @@ final class CapriCraft {
                 if (path == null) continue;
                 File f = new File(libDir, path);
                 if (f.isFile()) cp.append(f.getAbsolutePath()).append(File.pathSeparator);
+            }
+        }
+        // Guarantee core Android-bionic liblwjgl.so is present in lwjglNativesDir
+        // even if Mojang's version JSON only listed it under a skipped classifier or rule.
+        if (isLwjgl3 && subs != null && !new File(lwjglNativesDir, "liblwjgl.so").isFile()) {
+            String coreKey = lwjglVersion != null ? ("org.lwjgl:lwjgl:" + lwjglVersion) : "org.lwjgl:lwjgl:3.4.1";
+            if (!subs.has(coreKey)) coreKey = "org.lwjgl:lwjgl:3.4.1";
+            JSONObject coreSub = subs.optJSONObject(coreKey);
+            if (coreSub != null) {
+                JSONObject sdl = coreSub.optJSONObject("downloads");
+                JSONObject snatives = coreSub.optJSONObject("natives");
+                JSONObject sclassifiers = sdl == null ? null : sdl.optJSONObject("classifiers");
+                if (sdl != null) {
+                    JSONObject sart = sdl.optJSONObject("artifact");
+                    if (sart != null && sart.optString("url", "").length() > 0) {
+                        String spath = sart.optString("path", mavenPath(coreKey));
+                        if (spath != null) {
+                            File sf = new File(libDir, spath);
+                            fetch(sart.getString("url"), sf, sart.optString("sha1", ""), sart.optLong("size", 0));
+                            if (sf.isFile()) cp.append(sf.getAbsolutePath()).append(File.pathSeparator);
+                        }
+                    }
+                }
+                if (snatives != null && sclassifiers != null) {
+                    String cls = snatives.optString(nativeKey, "");
+                    JSONObject nobj = cls.isEmpty() ? null : sclassifiers.optJSONObject(cls);
+                    if (nobj != null && nobj.optString("url", "").length() > 0) {
+                        String npath = nobj.optString("path", "");
+                        if (!npath.isEmpty()) {
+                            File nf = new File(libDir, npath);
+                            fetch(nobj.getString("url"), nf, nobj.optString("sha1", ""), nobj.optLong("size", 0));
+                            if (nf.isFile()) {
+                                cp.append(nf.getAbsolutePath()).append(File.pathSeparator);
+                                extractNativeSos(nf, lwjglNativesDir);
+                            }
+                        }
+                    }
+                }
+            }
+            if (!new File(lwjglNativesDir, "liblwjgl.so").isFile()) {
+                throw new IOException("Could not extract Android liblwjgl.so for " + coreKey + " (" + nativeKey + ") into " + lwjglNativesDir.getAbsolutePath());
             }
         }
         File clientJar = new File(vdir, id + ".jar");
