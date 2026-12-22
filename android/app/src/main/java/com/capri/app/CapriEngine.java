@@ -53,7 +53,16 @@ final class CapriEngine {
         return new File(engineDir(context), RUNTIME_NAME);
     }
 
+    // Capri ships two Android OpenJDK runtimes: Java 21 (for legacy/LWJGL2 and
+    // Java 8-21 Minecraft versions) and Java 25 (for modern Java 22+ versions).
+    // Mojang's version JSON declares the *required* Java version (e.g. 8 for
+    // 1.8.9), so map it to the closest Capri runtime that can run that version.
+    static int runtimeMajor(int required) {
+        return required > 21 ? 25 : 21;
+    }
+
     static File runtimeDir(Context context, int major) {
+        major = runtimeMajor(major);
         File container = new File(engineDir(context), "jre-" + major);
         return major == 25 ? new File(container, "java-25-openjdk") : container;
     }
@@ -102,6 +111,7 @@ final class CapriEngine {
     }
 
     static boolean isRuntimeReady(Context context, int major) {
+        major = runtimeMajor(major);
         File r = runtimeDir(context, major);
         return new File(r, ".capri-ready").isFile()
                 && new File(r, "release").isFile()
@@ -119,11 +129,9 @@ final class CapriEngine {
 
     static synchronized boolean ensureRuntime(Context context, int major, Progress progress) throws IOException {
         Context app = context.getApplicationContext();
-        if (major != 21 && major != 25) {
-            throw new IOException("Minecraft requires Java " + major + ", which Capri does not have an Android runtime for yet");
-        }
-        if (isRuntimeReady(app, major)) {
-            Log.i(TAG, "OpenJDK " + major + " runtime already ready at " + runtimeDir(app, major));
+        final int runtimeMajor = runtimeMajor(major);
+        if (isRuntimeReady(app, runtimeMajor)) {
+            Log.i(TAG, "OpenJDK " + runtimeMajor + " runtime already ready at " + runtimeDir(app, runtimeMajor));
             return true;
         }
         File engine = engineDir(app);
@@ -133,10 +141,10 @@ final class CapriEngine {
         }
         String abi = abiTag();
         String java25Abi = java25Abi(abi);
-        if (major == 25 && java25Abi == null) {
+        if (runtimeMajor == 25 && java25Abi == null) {
             throw new IOException("Java 25 runtime is unavailable for Android " + abi + "; Minecraft " + major + " cannot launch on this device yet");
         }
-        String[] archives = major == 21
+        String[] archives = runtimeMajor == 21
                 ? new String[] { "jre-21-universal.tar.xz", "jre-21-bin-" + abi + ".tar.xz" }
                 : new String[] { "jre-25-" + java25Abi + ".tar.xz" };
         final AtomicLongArray archiveDone = new AtomicLongArray(archives.length);
@@ -151,7 +159,7 @@ final class CapriEngine {
                 final String url = major == 21 ? ENGINE_ASSET_BASE + name : JAVA25_ASSET_BASE + name;
                 Log.i(TAG, "downloading " + url);
                 tasks.add(pool.submit(() -> {
-                    boolean ok = FastDownload.download(url, out, RUNTIME_TAG + "-" + major + "|" + name, 0,
+                    boolean ok = FastDownload.download(url, out, RUNTIME_TAG + "-" + runtimeMajor + "|" + name, 0,
                             (done, total, known) -> {
                                 if (known && total > 0) {
                                     archiveDone.set(index, done);
@@ -166,7 +174,7 @@ final class CapriEngine {
                                 if (progress != null) progress.onProgress("download runtime", sumDone, sumTotal, sumTotal > 0);
                             });
                     if (!ok || !out.isFile() || out.length() == 0) throw new IOException("download failed: " + url);
-                    if (major == 25 && !java25Sha256(name).equals(sha256(out))) {
+                    if (runtimeMajor == 25 && !java25Sha256(name).equals(sha256(out))) {
                         FastDownload.reset(out);
                         out.delete();
                         throw new IOException("Java 25 runtime checksum failed for " + name);
@@ -186,7 +194,7 @@ final class CapriEngine {
             pool.shutdownNow();
         }
 
-        File staging = new File(engine, "jre-" + major + ".tmp");
+        File staging = new File(engine, "jre-" + runtimeMajor + ".tmp");
         deleteTree(staging);
         if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
         try {
@@ -196,14 +204,14 @@ final class CapriEngine {
                 if (progress != null) progress.onProgress("unpack " + name, 0, 0, false);
                 extractTarXz(archive, staging);
             }
-            File stagedRuntime = major == 25 ? new File(staging, "java-25-openjdk") : staging;
+            File stagedRuntime = runtimeMajor == 25 ? new File(staging, "java-25-openjdk") : staging;
             if (!new File(stagedRuntime, "lib/server/libjvm.so").isFile()
                     || !new File(stagedRuntime, "lib/libjli.so").isFile()
                     || !new File(stagedRuntime, "lib/modules").isFile()) {
                 throw new IOException("runtime archive did not contain a complete OpenJDK runtime");
             }
-            writeText(new File(stagedRuntime, ".capri-ready"), RUNTIME_TAG + "-" + major + "\n");
-            File target = new File(engine, "jre-" + major);
+            writeText(new File(stagedRuntime, ".capri-ready"), RUNTIME_TAG + "-" + runtimeMajor + "\n");
+            File target = new File(engine, "jre-" + runtimeMajor);
             deleteTree(target);
             if (!staging.renameTo(target)) {
                 throw new IOException("cannot move runtime into place: " + target);

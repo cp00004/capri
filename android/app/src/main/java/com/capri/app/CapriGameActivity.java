@@ -54,6 +54,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             finish();
         });
         super.onCreate(savedInstanceState);
+        CapriCraft.attach(getApplicationContext());
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -159,6 +160,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private void runGame(String version, String username, String server) {
         try {
             postStatus("Checking runtime...");
+            CapriCraft.report(null, "starting", 1, "Preparing Minecraft " + version + "...");
             // Ensure engine bridge/patch jars exist on disk for the JVM classpath.
             CapriEngine.ensureEngineJars(getApplicationContext());
 
@@ -168,6 +170,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             }
 
             postStatus("Building launch...");
+            CapriCraft.report(null, "launch", 94, "Building launch for Minecraft " + version);
             JSONObject spec = CapriCraft.launchSpec(getApplicationContext(), version, username, server);
             int javaMajor = spec.optInt("javaMajorVersion", 21);
             CapriEngine.ensureRuntime(getApplicationContext(), javaMajor, (stage, done, total, known) -> {
@@ -175,8 +178,11 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                     String text = total > 0
                             ? "Downloading Java " + javaMajor + " runtime  " + (done / (1024 * 1024)) + " / " + (total / (1024 * 1024)) + " MB"
                             : "Downloading Java " + javaMajor + " runtime...";
+                    int pct = known && total > 0 ? 94 + (int) Math.min(4, done * 4 / total) : 94;
+                    CapriCraft.report(null, "runtime", pct, text);
                     postProgress(text, done, total, known);
                 } else {
+                    CapriCraft.report(null, "runtime", 98, "Installing Java " + javaMajor + " runtime...");
                     postProgress("Installing Java " + javaMajor + " runtime...", 0, 0, false);
                 }
             });
@@ -250,6 +256,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             // (Minecraft 1.8.9 reads display size from LWJGL; our AndroidDisplay uses windowWidth/windowHeight.)
 
             postStatus("Launching Minecraft...");
+            CapriCraft.report(null, "launch", 99, "Minecraft is starting");
 
             File runtimeDir = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
             File workDir = new File(CapriEngine.engineDir(getApplicationContext()), "work");
@@ -265,7 +272,10 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 String tail = readLogTail(jvmLog, 12);
                 String detail = rc == -7
                         ? "Restart Capri before switching Minecraft versions."
-                        : (tail.isEmpty() ? "JVM log: " + jvmLog.getAbsolutePath() : tail);
+                        : rc == -1
+                            ? "JVM did not start (rc=-1). Check jvm.log: " + jvmLog.getAbsolutePath()
+                                + (tail.isEmpty() ? "" : "\n" + tail)
+                            : (tail.isEmpty() ? "JVM log: " + jvmLog.getAbsolutePath() : tail);
                 CapriCraft.gameFinished(getApplicationContext(), rc, detail);
                 postStatus(rc == -7
                         ? "Restart Capri before switching Minecraft versions."
@@ -333,6 +343,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     // frame. Keep the progress screen visible until that point so JVM startup
     // cannot look like a frozen black screen.
     void onMinecraftFirstFrame() {
+        CapriCraft.report(null, "launched", 100, "Minecraft is running");
         ui.post(() -> {
             if (loadingOverlay != null && !isFinishing()) loadingOverlay.setVisibility(View.GONE);
             if (controlsOverlay != null && !isFinishing()) controlsOverlay.setVisibility(View.VISIBLE);

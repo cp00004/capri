@@ -269,11 +269,30 @@ if (fs.existsSync(engineNative)) {
   ok("own engine native glue present", false);
 }
 const engineAbis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+const elfAbi = {
+  "arm64-v8a": [2, 0xb7],
+  "armeabi-v7a": [1, 0x28],
+  "x86": [1, 0x03],
+  "x86_64": [2, 0x3e],
+};
+function validElf(file, abi) {
+  if (!fs.existsSync(file)) return false;
+  const buf = fs.readFileSync(file);
+  if (buf.length < 20 || buf[0] !== 0x7f || buf[1] !== 0x45 || buf[2] !== 0x4c || buf[3] !== 0x46) return false;
+  const want = elfAbi[abi];
+  return buf[4] === want[0] && buf.readUInt16LE(18) === want[1];
+}
 for (const abi of engineAbis) {
   const so = path.join(process.cwd(), "android", "app", "src", "main", "jniLibs", abi, "libcaprijvm.so");
   ok(`own engine native lib ${abi} present`, fs.existsSync(so) && fs.statSync(so).size > 0);
   const libcxx = path.join(process.cwd(), "android", "app", "src", "main", "jniLibs", abi, "libc++_shared.so");
   ok(`Android C++ runtime ${abi} present`, fs.existsSync(libcxx) && fs.statSync(libcxx).size > 0);
+  // LWJGL 3 bundled natives verified in CapriCraft.launchSpec; libopenal.so was
+  // missing from the APK and blocked modern Minecraft (Java 25 / LWJGL 3.4.1+).
+  for (const name of ["libopenal.so", "libglfw.so", "libgl4es_114.so", "libfreetype.so"]) {
+    const nativeSo = path.join(process.cwd(), "android", "app", "src", "main", "jniLibs", abi, name);
+    ok(`${name} ${abi} present with matching ELF ABI`, validElf(nativeSo, abi));
+  }
 }
 const engineBuild = fs.readFileSync(path.join(process.cwd(), "scripts", "engine", "build-engine.cjs"), "utf8");
 ok("engine build packages NDK libc++ for each Android ABI", /libc\+\+_shared\.so/.test(engineBuild) && /sysrootLib/.test(engineBuild));
@@ -322,6 +341,9 @@ if (fs.existsSync(craftPath)) {
     /optJSONObject\("javaVersion"\)/.test(src) && /javaMajorVersion/.test(src));
   ok("CapriCraft supports both LWJGL 2 and LWJGL 3 (all Minecraft versions)",
     /org\.lwjgl:lwjgl-glfw/.test(src) && /isLwjgl3/.test(src) && /libglfw\.so/.test(src));
+  ok("CapriCraft bundles a genuine libopenal.so for LWJGL 3", /libopenal\.so/.test(src));
+  ok("CapriCraft reports byte-based end-to-end install progress", /class Band/.test(src) && /FastDownload\.download/.test(src));
+  ok("CapriCraft downloads the runtime required by the version (no wasted Java 21)", /ensureRuntime\(app, major/.test(src) && /javaMajorVersion/.test(src));
 }
 const updatePage = fs.readFileSync(path.join(process.cwd(), "app.js"), "utf8");
 const updateBridgePath = path.join(appJavaDir, "MainActivity.java");
@@ -343,6 +365,9 @@ if (apk && fs.existsSync(apk)) {
     for (const abi of engineAbis) {
       ok(`APK contains libcaprijvm.so for ${abi}`, entries.includes(`lib/${abi}/libcaprijvm.so`));
       ok(`APK contains libc++_shared.so for ${abi}`, entries.includes(`lib/${abi}/libc++_shared.so`));
+      for (const name of ["libopenal.so", "libglfw.so", "libgl4es_114.so", "libfreetype.so"]) {
+        ok(`APK contains ${name} for ${abi}`, entries.includes(`lib/${abi}/${name}`));
+      }
     }
     ok("APK contains the own engine probe jar", entries.includes("assets/engine/capri-probe.jar"));
   } catch (e) {

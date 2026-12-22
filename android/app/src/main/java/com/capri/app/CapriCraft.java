@@ -34,8 +34,10 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -108,13 +110,29 @@ final class CapriCraft {
                     }
                 }
             }
-            o.put("running", running);
+            // CapriGameActivity runs in the :game process, so its progress and
+        // "launched" / error transitions are shared through this small status
+        // file rather than Java static fields, which are per-process.
+        if (currentApp != null) {
+            File shared = new File(CapriEngine.workDir(currentApp), "craft-status.json");
+            if (shared.isFile()) {
+                JSONObject f = new JSONObject(readText(shared));
+                if (f.optLong("ts", 0) >= lastReportTs) {
+                    curStage = f.optString("stage", curStage);
+                    curMsg = f.optString("message", curMsg);
+                    curErr = f.optString("error", curErr);
+                    percent = f.optInt("percent", percent);
+                    activeVersion = f.optString("version", activeVersion);
+                }
+            }
+        }
+                o.put("running", running);
             o.put("stage", curStage);
             o.put("message", curMsg);
             o.put("percent", percent);
             o.put("version", activeVersion);
             o.put("error", curErr);
-            o.put("runtime", CapriEngine.isRuntimeReady(currentApp));
+            o.put("runtime", currentApp != null && CapriEngine.isRuntimeReady(currentApp));
         } catch (Exception ignored) { /* never fails for strings */ }
         return o.toString();
     }
@@ -127,11 +145,87 @@ final class CapriCraft {
         if (context != null && currentApp == null) currentApp = context.getApplicationContext();
     }
 
-    private static void report(Progress p, String st, int pct, String msg) {
+    private static volatile long lastReportTs;
+
+    static void report(Progress p, String st, int pct, String msg) {
         stage = st;
         percent = Math.max(0, Math.min(100, pct));
         message = msg;
+        lastReportTs = System.currentTimeMillis();
+        // CapriGameActivity runs in the :game process, so its progress and
+        // "launched" / error transitions are shared through a small status file
+        // instead of Java static fields, which are per-process.
+        if (currentApp != null) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("stage", stage);
+                o.put("percent", percent);
+                o.put("message", message == null ? "" : message);
+                o.put("error", "error".equals(stage) ? (message == null ? "" : message) : lastError);
+                o.put("version", activeVersion == null ? "" : activeVersion);
+                o.put("ts", lastReportTs);
+                File work = CapriEngine.workDir(currentApp);
+                if (!work.exists()) work.mkdirs();
+                writeText(new File(work, "craft-status.json"), o.toString());
+            } catch (Exception ignored) { /* status is best effort */ }
+        }
         if (p != null) p.on(st, percent, msg);
+    }
+
+    // One slice of the end-to-end install bar. Progress inside a slice comes
+    // from real downloaded bytes (including parallel downloads), so the bar
+    // moves continuously across runtime, client, libraries and assets instead
+    // of jumping between coarse stage buckets.
+    private static final class Band {
+        private final String stage;
+        private final String label;
+        final double from;
+        final double to;
+        private final ConcurrentHashMap<String, long[]> items = new ConcurrentHashMap<>();
+        private final AtomicLong lastReport = new AtomicLong();
+
+        Band(String stage, String label, double from, double to) {
+            this.stage = stage;
+            this.label = label;
+            this.from = from;
+            this.to = to;
+        }
+
+        void update(String key, long done, long total) {
+            items.put(key, new long[] { Math.max(0, done), Math.max(0, total) });
+            tick(false);
+        }
+
+        void finish(String key) {
+            long[] item = items.get(key);
+            long total = item != null && item[1] > 0 ? item[1] : 0;
+            items.put(key, new long[] { total, total });
+            tick(true);
+        }
+
+        private void tick(boolean force) {
+            long now = System.currentTimeMillis();
+            long prev = lastReport.get();
+            if (!force && now - prev < 200) return;
+            if (!force && !lastReport.compareAndSet(prev, now)) return;
+            if (force) lastReport.set(now);
+            long done = 0;
+            long total = 0;
+            for (long[] item : items.values()) {
+                done += item[0];
+                total += item[1];
+            }
+            int pct = (int) Math.round(from + (to - from) * (total > 0 ? Math.min(1.0, (double) done / total) : 0));
+            String msg = label;
+            if (total > 0) {
+                msg += "  " + (done / (1024L * 1024L)) + " / " + (total / (1024L * 1024L)) + " MB";
+            }
+            report(null, stage, pct, msg);
+        }
+
+        void done(String message) {
+            report(null, stage, (int) Math.round(to), message);
+        }
     }
 
     static void gameFinished(int code, String detail) {
@@ -169,8 +263,11 @@ final class CapriCraft {
     static void clearLastLaunchStatus(Context context) {
         if (context == null) return;
         try {
-            File f = new File(CapriEngine.workDir(context), "last-launch-status.json");
+            File work = CapriEngine.workDir(context);
+            File f = new File(work, "last-launch-status.json");
             if (f.isFile()) f.delete();
+            File shared = new File(work, "craft-status.json");
+            if (shared.isFile()) shared.delete();
         } catch (Exception ignored) {}
     }
 
@@ -198,8 +295,15 @@ final class CapriCraft {
         report(null, "starting", 1, "Starting Capri engine");
         Thread t = new Thread(() -> {
             try {
-                ensureRuntime(app);
                 if (isInstalled(app, id)) {
+                    JSONObject v = new JSONObject(readText(new File(versionDir(app, id), id + ".json")));
+                    int major = v.optInt("javaVersion", 21);
+                    JSONObject jv = v.optJSONObject("javaVersion");
+                    if (jv != null) major = jv.optInt("majorVersion", major);
+                    major = CapriEngine.runtimeMajor(major);
+                    ensureRuntime(app, major,
+                            new Band("runtime", "Downloading Java " + major + " runtime", 2, 22),
+                            new Band("runtime", "Unpacking Java " + major + " runtime", 22, 26));
                     report(null, "installed", 94, "Minecraft " + id + " is already installed");
                 } else {
                     install(app, id, true);
@@ -232,7 +336,6 @@ final class CapriCraft {
         report(null, "starting", 1, "Starting install");
         Thread t = new Thread(() -> {
             try {
-                ensureRuntime(app);
                 if (isInstalled(app, id)) {
                     report(null, "installed", 100, "Minecraft " + id + " is already installed");
                 } else {
@@ -525,18 +628,27 @@ final class CapriCraft {
 
     // ---- install pipeline ----
 
-    private static void ensureRuntime(Context app) throws IOException {
-        report(null, "runtime", 2, "Preparing Java runtime");
-        CapriEngine.ensureRuntime(app, (st, done, total, known) -> {
-            int pct = 2;
-            if (known && total > 0) pct = 2 + (int) Math.min(20, done * 20 / total);
-            String label = st.startsWith("download") ? "Downloading Java runtime" : "Unpacking Java runtime";
-            report(null, "runtime", pct, label);
+    private static void ensureRuntime(Context app, int major, Band dlBand, Band unpackBand) throws IOException {
+        dlBand.done("Checking Java " + major + " runtime");
+        if (CapriEngine.isRuntimeReady(app, major)) {
+            dlBand.done("Java " + major + " runtime ready");
+            unpackBand.done("Java " + major + " runtime ready");
+            return;
+        }
+        CapriEngine.ensureRuntime(app, major, (st, done, total, known) -> {
+            if (st.startsWith("download")) {
+                if (known && total > 0) dlBand.update("runtime", done, total);
+                else report(null, "runtime", (int) dlBand.from, "Downloading Java " + major + " runtime...");
+            } else {
+                unpackBand.done("Unpacking Java " + major + " runtime");
+            }
         });
+        dlBand.finish("runtime");
+        unpackBand.done("Java " + major + " runtime ready");
     }
 
     static void install(Context app, String id, boolean forLaunch) throws Exception {
-        report(null, "manifest", 22, "Reading Minecraft " + id + " metadata");
+        report(null, "manifest", 1, "Reading Minecraft " + id + " metadata");
         JSONObject manifest = manifest(app);
         JSONArray versions = manifest.getJSONArray("versions");
         JSONObject entry = null;
@@ -548,26 +660,40 @@ final class CapriCraft {
 
         File vdir = versionDir(app, id);
         if (!vdir.exists() && !vdir.mkdirs()) throw new IOException("cannot create " + vdir);
+        final Band metaBand = new Band("manifest", "Reading Minecraft " + id + " metadata", 1, 3);
         File vjsonFile = new File(vdir, id + ".json");
-        fetch(entry.getString("url"), vjsonFile, entry.optString("sha1", ""), entry.optLong("size", 0));
+        final long vjsonSize = entry.optLong("size", 0);
+        metaBand.update("version", 0, vjsonSize);
+        fetch(entry.getString("url"), vjsonFile, entry.optString("sha1", ""), vjsonSize,
+                (done, total, known) -> metaBand.update("version", done, known && total > 0 ? total : vjsonSize));
+        metaBand.finish("version");
         JSONObject vjson = new JSONObject(readText(vjsonFile));
+        JSONObject javaVersion = vjson.optJSONObject("javaVersion");
+        int javaMajor = CapriEngine.runtimeMajor(javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21));
+        ensureRuntime(app, javaMajor,
+                new Band("runtime", "Downloading Java " + javaMajor + " runtime", 3, 22),
+                new Band("runtime", "Unpacking Java " + javaMajor + " runtime", 22, 26));
 
-        report(null, "client", 26, "Downloading Minecraft " + id + " client");
+        final Band clientBand = new Band("client", "Downloading Minecraft " + id + " client", 26, 48);
         JSONObject downloads = vjson.optJSONObject("downloads");
         JSONObject client = downloads == null ? null : downloads.optJSONObject("client");
         if (client == null) throw new IOException("version has no client download: " + id);
+        final long clientSize = client.optLong("size", 0);
+        clientBand.update("client", 0, clientSize);
         fetch(client.getString("url"), new File(vdir, id + ".jar"),
-                client.optString("sha1", ""), client.optLong("size", 0));
+                client.optString("sha1", ""), clientSize,
+                (done, total, known) -> clientBand.update("client", done, known && total > 0 ? total : clientSize));
+        clientBand.finish("client");
 
-        // Libraries: download every allowed artifact. Native jars are skipped on
-        // purpose - Capri supplies its own Android native runtime libraries.
-        report(null, "libraries", 34, "Downloading libraries");
+        // Libraries: download every allowed artifact in parallel. Native jars
+        // are skipped on purpose - Capri supplies its own Android native libs.
+        final Band libBand = new Band("libraries", "Downloading libraries", 48, 62);
         File libDir = librariesDir(app);
         JSONArray libs = vjson.optJSONArray("libraries");
         final AtomicInteger libCount = new AtomicInteger();
-        final AtomicInteger libDone = new AtomicInteger();
         List<Future<?>> libTasks = new ArrayList<>();
-        ExecutorService libPool = Executors.newFixedThreadPool(Math.min(6, Math.max(2, Runtime.getRuntime().availableProcessors())));
+        int threads = Math.min(8, Math.max(4, Runtime.getRuntime().availableProcessors()));
+        ExecutorService libPool = Executors.newFixedThreadPool(threads);
         if (libs != null) {
             for (int i = 0; i < libs.length(); i++) {
                 JSONObject lib = libs.getJSONObject(i);
@@ -592,17 +718,23 @@ final class CapriCraft {
                     continue;
                 }
                 if (path == null || path.isEmpty()) continue;
+                final String key = path;
+                final File dest = new File(libDir, path);
                 final String downloadUrl = url;
-                final String downloadPath = path;
                 final String downloadSha1 = sha1;
                 final long downloadSize = size;
+                if (verify(dest, downloadSha1, downloadSize)) {
+                    libBand.update(key, downloadSize, downloadSize);
+                    libCount.incrementAndGet();
+                    continue;
+                }
+                libBand.update(key, 0, downloadSize);
                 libTasks.add(libPool.submit(() -> {
                     try {
-                        fetch(downloadUrl, new File(libDir, downloadPath), downloadSha1, downloadSize);
-                        int n = libCount.incrementAndGet();
-                        int completed = libDone.incrementAndGet();
-                        int pct = 34 + (int) Math.min(16, completed * 16L / Math.max(1, libs.length()));
-                        report(null, "libraries", pct, "Downloading libraries (" + n + ")");
+                        fetch(downloadUrl, dest, downloadSha1, downloadSize,
+                                (done, total, known) -> libBand.update(key, done, known && total > 0 ? total : downloadSize));
+                        libBand.finish(key);
+                        libCount.incrementAndGet();
                     } catch (Exception err) {
                         throw new RuntimeException(err);
                     }
@@ -617,35 +749,38 @@ final class CapriCraft {
         } finally {
             libPool.shutdownNow();
         }
+        libBand.done("Libraries ready (" + libCount.get() + ")");
 
         // Assets index + objects.
-        report(null, "assets", 52, "Reading asset index");
+        final Band indexBand = new Band("assets", "Reading asset index", 62, 64);
         JSONObject assetIndex = vjson.optJSONObject("assetIndex");
         if (assetIndex != null) {
             String indexId = assetIndex.optString("id", id);
             File indexFile = new File(new File(assetsDir(app), "indexes"), indexId + ".json");
-            fetch(assetIndex.getString("url"), indexFile, assetIndex.optString("sha1", ""), assetIndex.optLong("size", 0));
+            final long indexSize = assetIndex.optLong("size", 0);
+            indexBand.update("index", 0, indexSize);
+            fetch(assetIndex.getString("url"), indexFile, assetIndex.optString("sha1", ""), indexSize,
+                    (done, total, known) -> indexBand.update("index", done, known && total > 0 ? total : indexSize));
+            indexBand.finish("index");
             JSONObject index = new JSONObject(readText(indexFile));
             JSONObject objects = index.optJSONObject("objects");
             if (objects != null && objects.length() > 0) {
-                downloadAssets(app, indexId, objects);
+                downloadAssets(app, objects, new Band("assets", "Downloading assets", 64, 92));
                 if (index.optBoolean("virtual", false)) {
                     populateVirtualAssets(app, indexId, objects);
                 }
             }
         }
-
-        writeText(new File(vdir, ".capri-installed"),
-                "version=" + id + "\ntime=" + System.currentTimeMillis() + "\n");
+        indexBand.done("Assets ready");
+        report(null, "installed", 94, "Installed Minecraft " + id);
         Log.i(TAG, "installed Minecraft " + id + " (" + libCount.get() + " libraries)");
     }
 
-    private static void downloadAssets(Context app, String indexId, JSONObject objects) throws Exception {
+    private static void downloadAssets(Context app, JSONObject objects, Band band) throws Exception {
         final File objectsDir = new File(assetsDir(app), "objects");
         final int total = objects.length();
-        final AtomicInteger done = new AtomicInteger();
         final AtomicBoolean failed = new AtomicBoolean(false);
-        int threads = Math.min(6, Math.max(2, Runtime.getRuntime().availableProcessors()));
+        int threads = Math.min(10, Math.max(4, Runtime.getRuntime().availableProcessors()));
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         List<Future<?>> futures = new ArrayList<>();
         try {
@@ -657,22 +792,20 @@ final class CapriCraft {
                 final long size = obj.optLong("size", 0);
                 if (hash.length() < 3) continue;
                 final File target = new File(new File(objectsDir, hash.substring(0, 2)), hash);
+                final String key = hash;
                 if (verify(target, hash, size)) {
-                    done.incrementAndGet();
+                    band.update(key, size, size);
                     continue;
                 }
+                band.update(key, 0, size);
                 futures.add(pool.submit(() -> {
                     try {
-                        fetch(RESOURCE_BASE + hash.substring(0, 2) + "/" + hash, target, hash, size);
+                        fetch(RESOURCE_BASE + hash.substring(0, 2) + "/" + hash, target, hash, size,
+                                (done, t, known) -> band.update(key, done, known && t > 0 ? t : size));
+                        band.finish(key);
                     } catch (Exception err) {
                         failed.set(true);
                         throw new RuntimeException(err);
-                    } finally {
-                        int n = done.incrementAndGet();
-                        if (n % 20 == 0 || n == total) {
-                            int pct = 52 + (int) Math.min(40, n * 40L / total);
-                            report(null, "assets", pct, "Downloading assets " + n + "/" + total);
-                        }
                     }
                 }));
             }
@@ -688,7 +821,7 @@ final class CapriCraft {
             pool.shutdownNow();
         }
         if (failed.get()) throw new IOException("some assets failed to download");
-        report(null, "assets", 92, "Assets ready (" + total + ")");
+        band.done("Assets ready (" + total + ")");
     }
 
     private static void populateVirtualAssets(Context app, String indexId, JSONObject objects) throws Exception {
@@ -1032,7 +1165,7 @@ final class CapriCraft {
         out.put("username", name);
         out.put("isLwjgl3", isLwjgl3);
         JSONObject javaVersion = v.optJSONObject("javaVersion");
-        out.put("javaMajorVersion", javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21));
+        out.put("javaMajorVersion", CapriEngine.runtimeMajor(javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21)));
         return out;
     }
 
@@ -1193,11 +1326,22 @@ final class CapriCraft {
                 }
                 // "os.version" regex is ignored (Android version is not a desktop kernel).
             }
-            JSONArray features = rule.optJSONArray("features");
-            if (features != null && features.length() > 0) {
-                // Demo user, custom resolution, quick play: not used by Capri.
-                for (int k = 0; k < features.length(); k++) {
-                    if (features.optBoolean(k, false)) match = false;
+            // Mojang version JSON stores "features" as a JSONObject, e.g.
+            // {"is_quick_play_singleplayer": true}. Capri enables no optional
+            // launcher features, so any rule requiring one must be skipped -
+            // otherwise modern versions receive multiple --quickPlay* flags and
+            // Minecraft aborts with "Only one quick play option can be specified".
+            Object features = rule.opt("features");
+            if (features instanceof JSONObject) {
+                JSONObject feats = (JSONObject) features;
+                java.util.Iterator<String> keys = feats.keys();
+                while (keys.hasNext()) {
+                    if (feats.optBoolean(keys.next(), false)) match = false;
+                }
+            } else if (features instanceof JSONArray) {
+                JSONArray feats = (JSONArray) features;
+                for (int k = 0; k < feats.length(); k++) {
+                    if (feats.optBoolean(k, false)) match = false;
                 }
             }
             if (!match) continue;
@@ -1251,49 +1395,102 @@ final class CapriCraft {
     // ---- downloads ----
 
     static void fetch(String url, File out, String sha1, long size) throws IOException {
-        if (verify(out, sha1, size)) return;
+        fetch(url, out, sha1, size, null);
+    }
+
+    static void fetch(String url, File out, String sha1, long size, FastDownload.Progress progress) throws IOException {
+        if (verify(out, sha1, size)) {
+            if (progress != null) progress.onProgress(size, size, true);
+            return;
+        }
         File parent = out.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new IOException("cannot create " + parent);
         }
+        boolean parallel = size > 1_000_000L;
+        try {
+            if (parallel) {
+                // Large files (client jar, big libraries) use Capri's resumable
+                // multi-connection range downloader to avoid a single slow stream.
+                String tag = "mc|" + (sha1 == null ? "" : sha1) + "|" + url;
+                if (!FastDownload.download(url, out, tag, size, progress)) {
+                    throw new IOException("HTTP download failed for " + url);
+                }
+            } else {
+                fetchSmall(url, out, size, progress);
+            }
+            if (size > 0 && out.length() != size) {
+                throw new IOException("size mismatch for " + out.getName() + " (" + out.length() + " != " + size + ")");
+            }
+            if (sha1 != null && !sha1.isEmpty()) {
+                String got;
+                try {
+                    got = sha1(out);
+                } catch (Exception err) {
+                    throw new IOException("checksum failed for " + out.getName(), err);
+                }
+                if (!sha1.equalsIgnoreCase(got)) {
+                    throw new IOException("checksum mismatch for " + out.getName());
+                }
+            }
+        } catch (IOException err) {
+            FastDownload.reset(out);
+            new File(out.getPath() + ".part").delete();
+            throw err;
+        }
+    }
+
+    private static void fetchSmall(String url, File out, long size, FastDownload.Progress progress) throws IOException {
         File part = new File(out.getPath() + ".part");
         IOException last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < 4; attempt++) {
+            HttpURLConnection c = null;
             try {
-                if (part.exists()) part.delete();
-                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                long have = part.exists() ? part.length() : 0;
+                if (size > 0 && have > size) {
+                    part.delete();
+                    have = 0;
+                }
+                c = (HttpURLConnection) new URL(url).openConnection();
                 c.setConnectTimeout(20000);
                 c.setReadTimeout(30000);
                 c.setInstanceFollowRedirects(true);
                 c.setRequestProperty("User-Agent", USER_AGENT);
+                c.setRequestProperty("Accept-Encoding", "identity");
+                if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
                 int code = c.getResponseCode();
-                if (code != 200) {
-                    c.disconnect();
+                boolean resumed = code == 206 && have > 0;
+                if (code != 200 && !resumed) {
                     throw new IOException("HTTP " + code + " for " + url);
                 }
-                long expected = c.getContentLengthLong();
-                try (InputStream in = new BufferedInputStream(c.getInputStream());
-                     OutputStream os = new FileOutputStream(part)) {
-                    copy(in, os);
-                }
-                c.disconnect();
-                if (size > 0 && part.length() != size) {
-                    throw new IOException("size mismatch for " + out.getName() + " (" + part.length() + " != " + size + ")");
-                }
-                if (sha1 != null && !sha1.isEmpty()) {
-                    String got;
-                    try {
-                        got = sha1(part);
-                    } catch (Exception err) {
-                        throw new IOException("checksum failed for " + out.getName(), err);
+                if (!resumed) have = 0;
+                long declared = c.getContentLengthLong();
+                long target = size > 0 ? size : (declared > 0 ? have + declared : 0);
+                long total = have;
+                long lastNotify = 0;
+                try (InputStream in = new BufferedInputStream(c.getInputStream(), 131_072);
+                     OutputStream os = new FileOutputStream(part, resumed)) {
+                    byte[] buf = new byte[131_072];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        os.write(buf, 0, n);
+                        total += n;
+                        if (progress != null && System.currentTimeMillis() - lastNotify > 200) {
+                            lastNotify = System.currentTimeMillis();
+                            progress.onProgress(total, target > 0 ? target : total, target > 0);
+                        }
                     }
-                    if (!sha1.equalsIgnoreCase(got)) {
-                        throw new IOException("checksum mismatch for " + out.getName());
-                    }
+                    os.flush();
                 }
+                if (declared > 0 && total != have + declared) {
+                    throw new IOException("truncated download for " + out.getName());
+                }
+                if (size > 0 && total != size) {
+                    throw new IOException("size mismatch for " + out.getName() + " (" + total + " != " + size + ")");
+                }
+                if (progress != null) progress.onProgress(total, target > 0 ? target : total, target > 0);
                 if (out.exists()) out.delete();
                 if (!part.renameTo(out)) {
-                    // Fall back to a copy when rename is not supported.
                     try (InputStream in = new FileInputStream(part); OutputStream os = new FileOutputStream(out)) {
                         copy(in, os);
                     }
@@ -1302,8 +1499,9 @@ final class CapriCraft {
                 return;
             } catch (IOException err) {
                 last = err;
-                part.delete();
-                try { Thread.sleep(800L * (attempt + 1)); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                try { Thread.sleep(600L * (attempt + 1)); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+            } finally {
+                if (c != null) c.disconnect();
             }
         }
         throw last != null ? last : new IOException("download failed: " + url);

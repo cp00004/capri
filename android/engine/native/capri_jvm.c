@@ -544,12 +544,40 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         LOGI("JNI_CreateJavaVM returned %d", (int) rc);
         if (rc != JNI_OK || !jenv) {
             log_output_file(work_dir, "create");
-            free(options);
-            free_c_strings(jvm_argv, jvm_argc);
-            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
-            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
-            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
-            return rc == JNI_OK ? -6 : rc;
+            // Some Android OpenJDK builds reject newer HotSpot flags or cannot
+            // reserve the requested heap under memory pressure (JNI_ERR = -1).
+            // Retry once with unsupported options ignored and a smaller heap;
+            // the original failure stays in jvm.log for diagnosis.
+            LOGE("first JNI_CreateJavaVM failed (rc=%d); retrying with compatible JVM options", (int) rc);
+            vm_args.ignoreUnrecognized = JNI_TRUE;
+            vm_args.nOptions = 0;
+            for (int i = 0; i < option_count; i++) {
+                char *opt = options[i].optionString;
+                if (strncmp(opt, "-Xmx", 4) == 0) {
+                    options[vm_args.nOptions].optionString = "-Xmx512m";
+                } else if (strncmp(opt, "--sun-misc-unsafe-memory-access=", 32) == 0
+                        || strncmp(opt, "--enable-native-access=", 23) == 0) {
+                    continue;
+                } else {
+                    options[vm_args.nOptions].optionString = opt;
+                }
+                options[vm_args.nOptions].extraInfo = NULL;
+                vm_args.nOptions++;
+            }
+            jenv = NULL;
+            jvm = NULL;
+            jint retry = create_vm(&jvm, (void **) &jenv, &vm_args);
+            LOGI("JNI_CreateJavaVM retry returned %d", (int) retry);
+            rc = retry;
+            if (rc != JNI_OK || !jenv) {
+                log_output_file(work_dir, "create-retry");
+                free(options);
+                free_c_strings(jvm_argv, jvm_argc);
+                (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+                (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+                (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+                return rc == JNI_OK ? -6 : rc;
+            }
         }
         g_jvm = jvm;
         g_classpath = strdup(classpath ? classpath : "");
