@@ -5848,6 +5848,7 @@ function initUpdates() {
       if (evt.phase === "updated") {
         updateUi.dismissed = false;
         if (el.updateScreen) el.updateScreen.classList.add("hidden");
+        updateUi.shown = false;
         showNotice(`Capri updated itself to v${evt.version}. Nothing for you to install.`, null, null, 12000);
         return;
       }
@@ -5940,6 +5941,7 @@ function initUpdates() {
       if (updateUi.nativeInstallPending && el.updateScreen) {
         el.updateScreen.classList.add("hidden");
         updateUi.shown = false;
+        updateUi.inProgress = false;
       }
     }, 4000);
   };
