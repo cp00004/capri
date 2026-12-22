@@ -954,6 +954,14 @@ final class CapriCraft {
             if (gl4esSo.isFile()) {
                 jvm.add("-Dorg.lwjgl.opengl.libname=" + gl4esSo.getAbsolutePath());
             }
+            File openalSo = new File(nativesDir, "libopenal.so");
+            if (openalSo.isFile()) {
+                jvm.add("-Dorg.lwjgl.openal.libname=" + openalSo.getAbsolutePath());
+            }
+            File freetypeSo = new File(nativesDir, "libfreetype.so");
+            if (freetypeSo.isFile()) {
+                jvm.add("-Dorg.lwjgl.freetype.libname=" + freetypeSo.getAbsolutePath());
+            }
         } else {
             jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
             if (new File(nativesDir, "libgl4es_114.so").isFile()) {

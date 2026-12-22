@@ -144,7 +144,66 @@ function buildMojoGlfw(ndkDir) {
   }
 }
 
+function buildOpenAL(ndkDir) {
+  const tools = findCmakeTools();
+  if (!tools) {
+    console.log("Skipping OpenAL build (CMake/Ninja not found)");
+    return;
+  }
+  const abis = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+  const missing = abis.filter(
+    (abi) => !fs.existsSync(path.join(root, "android", "app", "src", "main", "jniLibs", abi, "libopenal.so"))
+  );
+  if (missing.length === 0) {
+    console.log("OpenAL already present for all ABIs");
+    return;
+  }
+  const srcDir = path.join(root, "android", "engine", "build", "openal-soft-src");
+  if (!fs.existsSync(path.join(srcDir, "CMakeLists.txt"))) {
+    fs.mkdirSync(path.dirname(srcDir), { recursive: true });
+    console.log("Cloning openal-soft 1.23.1...");
+    execFileSync("git", [
+      "clone", "--depth", "1", "--branch", "1.23.1",
+      "https://github.com/kcat/openal-soft.git", srcDir,
+    ], { stdio: "inherit" });
+  }
+  const toolchain = path.join(ndkDir, "build", "cmake", "android.toolchain.cmake");
+  for (const abi of missing) {
+    const bld = path.join(root, "android", "engine", "build", "openal-" + abi);
+    fs.mkdirSync(bld, { recursive: true });
+    execFileSync(tools.cmake, [
+      "-S", srcDir, "-B", bld, "-G", "Ninja",
+      `-DCMAKE_MAKE_PROGRAM=${tools.ninja}`,
+      `-DCMAKE_TOOLCHAIN_FILE=${toolchain}`,
+      `-DANDROID_ABI=${abi}`,
+      "-DANDROID_PLATFORM=android-24",
+      "-DANDROID_STL=c++_shared",
+      "-DCMAKE_BUILD_TYPE=Release",
+      "-DLIBTYPE=SHARED",
+      "-DALSOFT_UTILS=OFF",
+      "-DALSOFT_EXAMPLES=OFF",
+      "-DALSOFT_TESTS=OFF",
+      "-DALSOFT_INSTALL=OFF",
+      "-DALSOFT_BACKEND_OPENSL=ON",
+      "-DALSOFT_BACKEND_OBOE=OFF",
+      "-DALSOFT_BACKEND_WAVE=OFF",
+      "-DALSOFT_REQUIRE_OPENSL=ON",
+    ], { stdio: "inherit" });
+    execFileSync(tools.cmake, ["--build", bld, "--target", "OpenAL"], { stdio: "inherit" });
+    const built = path.join(bld, "libopenal.so");
+    if (!fs.existsSync(built)) {
+      throw new Error(`OpenAL build finished without libopenal.so for ${abi}: ${built}`);
+    }
+    const outDir = path.join(root, "android", "app", "src", "main", "jniLibs", abi);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.copyFileSync(built, path.join(outDir, "libopenal.so"));
+    console.log(`openal native: ${path.relative(root, path.join(outDir, "libopenal.so"))} (${fs.statSync(built).size} bytes)`);
+  }
+}
+
 buildProbeJar();
 buildNative();
-buildMojoGlfw(findNdk().dir);
+const _ndkDir = findNdk().dir;
+buildMojoGlfw(_ndkDir);
+buildOpenAL(_ndkDir);
 console.log("engine build complete");
