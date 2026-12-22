@@ -208,6 +208,15 @@ function buildOpenAL(ndkDir) {
     );
   }
   console.log(`openal-soft source verified at commit ${head}`);
+  // Quote libopenal.version so paths containing spaces (e.g. "CAPRI AI") don't break ld.lld.
+  const cmakeListsPath = path.join(srcDir, "CMakeLists.txt");
+  const cmakeLists = fs.readFileSync(cmakeListsPath, "utf8");
+  const unquotedFlag = "LINK_FLAGS \" -Wl,--version-script=${OpenAL_SOURCE_DIR}/libopenal.version\")";
+  const quotedFlag = "LINK_FLAGS \" -Wl,--version-script=\\\"${OpenAL_SOURCE_DIR}/libopenal.version\\\"\")";
+  if (cmakeLists.includes(unquotedFlag)) {
+    fs.writeFileSync(cmakeListsPath, cmakeLists.replace(unquotedFlag, quotedFlag), "utf8");
+    console.log("Patched openal-soft CMakeLists.txt to quote libopenal.version path");
+  }
   const toolchain = path.join(ndkDir, "build", "cmake", "android.toolchain.cmake");
   for (const abi of missing) {
     const bld = path.join(root, "android", "engine", "build", "openal-" + abi);
