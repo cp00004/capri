@@ -855,6 +855,49 @@
         }
       }
     },
+    "org.lwjgl:lwjgl:3.4.1+2": {
+      "name": "org.lwjgl:lwjgl:3.4.1+2",
+      "natives": {
+        "android-arm": "natives-linux-arm32",
+        "android-x86_64": "natives-linux",
+        "android-arm64": "natives-linux-arm64",
+        "android-x86": "natives-linux-x86"
+      },
+      "downloads": {
+        "artifact": {
+          "path": "org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1.jar",
+          "sha1": "c3d3eac0fde1ac319c01bc36f66fd6d28b5799d3",
+          "size": 881435,
+          "url": "https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.4.1-r6/lwjgl-3.4.1.jar"
+        },
+        "classifiers": {
+          "natives-linux-arm32": {
+            "path": "org/lwjgl/lwjgl/3.4.1/lwjgl-natives-linux-arm32-3.4.1.jar",
+            "sha1": "4eda6ff32f32bca8c3adcbeb6ef0fad9af353a2b",
+            "size": 91971,
+            "url": "https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.4.1-r6/lwjgl-natives-linux-arm32-3.4.1.jar"
+          },
+          "natives-linux-arm64": {
+            "path": "org/lwjgl/lwjgl/3.4.1/lwjgl-natives-linux-arm64-3.4.1.jar",
+            "sha1": "3c32c800a64c9110f980072b08b9bb6e4c02fe03",
+            "size": 112596,
+            "url": "https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.4.1-r6/lwjgl-natives-linux-arm64-3.4.1.jar"
+          },
+          "natives-linux-x86": {
+            "path": "org/lwjgl/lwjgl/3.4.1/lwjgl-natives-linux-x86-3.4.1.jar",
+            "sha1": "44b4ac0c813522e86458933867c9c21876adfc4e",
+            "size": 131608,
+            "url": "https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.4.1-r6/lwjgl-natives-linux-x86-3.4.1.jar"
+          },
+          "natives-linux": {
+            "path": "org/lwjgl/lwjgl/3.4.1/lwjgl-natives-linux-3.4.1.jar",
+            "sha1": "73c9e6b0f243b8faaf42e578dfe8687de0299fe3",
+            "size": 118401,
+            "url": "https://github.com/MojoLauncher/unilwjgl3-builder/releases/download/v3.4.1-r6/lwjgl-natives-linux-3.4.1.jar"
+          }
+        }
+      }
+    },
     "org.lwjgl:lwjgl-vma:3.4.2:natives-linux": {
       "skip": true
     },

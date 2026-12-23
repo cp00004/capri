@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.89";
+const APP_VERSION = "6.4.90";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3747,17 +3747,19 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
-    version: "6.4.89", date: "2026-12-23", platform: "pc",
-    title: "Minecraft launch fix",
+    version: "6.4.90", date: "2026-12-23", platform: "pc",
+    title: "Android Minecraft launch fix",
     points: [
       "PC: Windows installer rebuilt and published to the capri-v4 release",
     ],
   },
   {
-    version: "6.4.89", date: "2026-12-23", platform: "android",
-    title: "Minecraft launch fix",
+    version: "6.4.90", date: "2026-12-23", platform: "android",
+    title: "Android Minecraft launch fix",
     points: [
-      "Android: APK now records .capri-installed after a successful Minecraft install so re-opening does not re-download the full version",
+      "Android: Added LWJGL 3.4.1+2 (Minecraft 26.2) to Android native substitutions so Mojang's desktop Linux .so files are no longer downloaded",
+      "Android: Fixed org.lwjgl.librarypath to include app native libs so bundled libopenal/libglfw/libgl4es load correctly",
+      "Android: Changed LWJGL3 libname properties from full paths to library names (libopenal.so, libglfw.so, etc.) so LWJGL3 resolves them from java.library.path",
       "Android: APK rebuilt and published to the capri-v4 release",
     ],
   },

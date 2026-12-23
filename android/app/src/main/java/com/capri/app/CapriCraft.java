@@ -1097,14 +1097,10 @@ final class CapriCraft {
             jvm.add("-Dorg.lwjgl.system.SharedLibraryExtractPath=" + tmpDir.getAbsolutePath());
             jvm.add("-Dorg.lwjgl.util.Debug=true");
             jvm.add("-Dorg.lwjgl.util.DebugLoader=true");
-            File glfwSo = new File(nativesDir, "libglfw.so");
-            jvm.add("-Dorg.lwjgl.glfw.libname=" + glfwSo.getAbsolutePath());
-            File gl4esSo = new File(nativesDir, "libgl4es_114.so");
-            jvm.add("-Dorg.lwjgl.opengl.libname=" + gl4esSo.getAbsolutePath());
-            File openalSo = new File(nativesDir, "libopenal.so");
-            jvm.add("-Dorg.lwjgl.openal.libname=" + openalSo.getAbsolutePath());
-            File freetypeSo = new File(nativesDir, "libfreetype.so");
-            jvm.add("-Dorg.lwjgl.freetype.libname=" + freetypeSo.getAbsolutePath());
+            jvm.add("-Dorg.lwjgl.glfw.libname=libglfw.so");
+            jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
+            jvm.add("-Dorg.lwjgl.openal.libname=libopenal.so");
+            jvm.add("-Dorg.lwjgl.freetype.libname=libfreetype.so");
         } else {
             jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
             if (new File(nativesDir, "libgl4es_114.so").isFile()) {

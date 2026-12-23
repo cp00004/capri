@@ -236,6 +236,20 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                     }
                 }
                 if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
+            } else {
+                // LWJGL3: ensure app native libs (libopenal/libglfw/libgl4es/libfreetype)
+                // are on the LWJGL library path alongside extracted natives.
+                boolean hasLwjglPath = false;
+                for (int i = 0; i < jvm.size(); i++) {
+                    String a = jvm.get(i);
+                    if (a.startsWith("-Dorg.lwjgl.librarypath=")) {
+                        String v = a.substring("-Dorg.lwjgl.librarypath=".length());
+                        if (!v.contains(nativeDir)) jvm.set(i, "-Dorg.lwjgl.librarypath=" + nativeDir + File.pathSeparator + v);
+                        hasLwjglPath = true;
+                        break;
+                    }
+                }
+                if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
             }
 
             // Pass one compact classpath value to JNI. Mojang's metadata can
