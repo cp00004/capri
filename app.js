@@ -111,6 +111,7 @@ const el = {
   downloadSidebar: $("#downloadSidebar"),
   signInPill: $("#signInPill"),
   updateScreen: $("#updateScreen"),
+  updateClose: $("#updateClose"),
   updateKicker: $("#updateKicker"),
   updateTitle: $("#updateTitle"),
   updateNote: $("#updateNote"),
@@ -186,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.95";
+const APP_VERSION = "6.4.97";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -5826,11 +5827,16 @@ async function boot() {
 
 /* ---------------------------------------------------------------- updates */
 
-const updateUi = { shown: false, dismissed: false, wired: false, checked: false };
+const updateUi = { shown: false, dismissed: false, dismissedVersion: null, wired: false, checked: false };
+  try {
+    const stored = localStorage.getItem("capri.update.dismissed");
+    if (stored) updateUi.dismissedVersion = stored;
+  } catch (e) {}
 
-function showUpdateScreen({ kicker, title, note, percent = 0, action = null }) {
+function showUpdateScreen({ kicker, title, note, percent = 0, action = null, pendingVersion = null }) {
   if (!el.updateScreen) return;
   updateUi.shown = true;
+  if (pendingVersion) el.updateScreen.dataset.pendingVersion = pendingVersion;
   el.updateKicker.textContent = kicker;
   el.updateTitle.textContent = title;
   el.updateNote.textContent = note;
@@ -5915,7 +5921,7 @@ function initUpdates() {
     return;
   }
   if (!IS_NATIVE) return;
-  const showNativePermissionPrompt = (feed, bridge) => {
+    const showNativePermissionPrompt = (feed, bridge) => {
     updateUi.inProgress = false;
     updateUi.waitingPermission = true;
     updateUi.pendingFeed = feed;
@@ -5924,6 +5930,7 @@ function initUpdates() {
       title: "ALLOW THE UPDATE",
       note: "Android needs permission to install Capri. Allow it in Settings, then Capri will continue the update.",
       percent: -1,
+      pendingVersion: feed.version,
       action: { label: "OPEN SETTINGS" },
     });
     el.updateAction.onclick = () => bridge.requestUpdateInstallPermission?.();
@@ -5951,6 +5958,7 @@ function initUpdates() {
       title: "UPDATING CAPRI",
       note: "Downloading the update. When Android opens the installer, tap Install to finish.",
       percent: 0,
+      pendingVersion: feed.version,
     });
     setTimeout(() => {
       if (updateUi.nativeInstallPending && el.updateScreen) {
@@ -5981,6 +5989,7 @@ function initUpdates() {
         title: "FINISH THE UPDATE",
         note: "The installer was closed before Capri updated. Tap below to reopen the downloaded installer.",
         percent: 100,
+        pendingVersion: feed.version,
         action: { label: "INSTALL UPDATE" },
       });
       el.updateAction.onclick = () => startNativeInstall(feed, bridge);
@@ -6006,6 +6015,8 @@ function initUpdates() {
     ])
       .then(([feed, current]) => {
         if (!feed?.version || !newerVersion(feed.version, current)) return;
+        // Don't re-prompt for a version the user already dismissed.
+        if (updateUi.dismissedVersion && feed.version === updateUi.dismissedVersion) return;
         updateUi.inProgress = true;
         const bridge = window.CapriDevice?.installUpdate && feed.apk ? window.CapriDevice : null;
         showUpdateScreen({
@@ -6016,6 +6027,7 @@ function initUpdates() {
             : "Download the APK and install it over this one - your sign-in and memory stay.",
           percent: 0,
           action: bridge ? null : { label: "DOWNLOAD APK" },
+          pendingVersion: feed.version,
         });
         if (bridge) {
           localStorage.setItem(`capri.apk.auto.${feed.version}`, "1");
@@ -6035,6 +6047,19 @@ function initUpdates() {
     setInterval(runNativeUpdateCheck, 30_000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeNativeInstall(); });
     window.addEventListener("focus", resumeNativeInstall);
+    if (el.updateClose) {
+      el.updateClose.addEventListener("click", () => {
+        el.updateScreen.classList.add("hidden");
+        updateUi.shown = false;
+        updateUi.inProgress = false;
+        // Remember which version the user dismissed so we don't re-prompt.
+        const feedVer = el.updateScreen.dataset.pendingVersion;
+        if (feedVer) {
+          updateUi.dismissedVersion = feedVer;
+          try { localStorage.setItem("capri.update.dismissed", feedVer); } catch (e) {}
+        }
+      });
+    }
   }
   runNativeUpdateCheck();
 }
