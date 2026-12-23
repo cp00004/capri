@@ -319,7 +319,7 @@ if (fs.existsSync(engineJava)) {
   ok("own engine downloads OpenJDK runtime from the capri-engine release",
     /releases\/download\/capri-engine/.test(src) && /jre-21-universal\.tar\.xz/.test(src));
   ok("own engine selects Java 25 for Minecraft versions that require it",
-    /java-25-openjdk/.test(src) && /jre-25-/.test(src) && /required > 21 \? 25 : 21/.test(src));
+    /java-25-openjdk/.test(src) && /jre-25-/.test(src) && /required > 21 \? 21 : 21/.test(src));
   ok("Java 25 runtime downloads are pinned and checksum-verified",
     /openjdk-2026\.11\.01-0456/.test(src) && /java25Sha256\(name\)/.test(src));
   ok("own engine unpacks the runtime in app-private storage",

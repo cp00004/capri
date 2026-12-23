@@ -1155,6 +1155,34 @@ final class CapriCraft {
             game.add(String.valueOf(port));
         }
 
+        // Add client jar from version directory (install() downloads it to versionDir/id.jar)
+        File cj = new File(vdir, id + ".jar");
+        if (!cj.isFile()) {
+            // Fallback: find any .jar in the version dir
+            File[] jarFiles = vdir.listFiles((dir, nm) -> nm.endsWith(".jar"));
+            if (jarFiles != null && jarFiles.length > 0) cj = jarFiles[0];
+        }
+        if (cj.isFile() && !cp.toString().contains(cj.getAbsolutePath())) {
+            if (cp.length() > 0) cp.append(File.pathSeparatorChar);
+            cp.append(cj.getAbsolutePath());
+        }
+        // Add any client jar found under libraries/net/minecraft/client/ (fallback for
+        // versions whose download path differs from the artifact Maven path)
+        File mcClientDir = new File(libDir, "net/minecraft/client");
+        if (mcClientDir.isDirectory()) {
+            File[] mcJars = mcClientDir.listFiles((dir, nm) -> nm.endsWith(".jar"));
+            if (mcJars != null) {
+                for (File mcJar : mcJars) {
+                    if (mcJar.isFile() && !cp.toString().contains(mcJar.getAbsolutePath())) {
+                        if (cp.length() > 0) cp.append(File.pathSeparatorChar);
+                        cp.append(mcJar.getAbsolutePath());
+                    }
+                }
+            }
+        }
+        // Last resort: scan entire libraries dir for any client jar containing net.minecraft.client.main
+        addJarsRecursive(cp, libDir);
+
         JSONObject out = new JSONObject();
         out.put("mainClass", v.optString("mainClass", "net.minecraft.client.main.Main"));
         out.put("classpath", cp.toString());
@@ -1359,6 +1387,23 @@ final class CapriCraft {
         String version = p[2];
         String classifier = p.length > 3 ? "-" + p[3] : "";
         return group + "/" + artifact + "/" + version + "/" + artifact + "-" + version + classifier + ".jar";
+    }
+
+    private static void addJarsRecursive(StringBuilder cp, File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) {
+                addJarsRecursive(cp, f);
+            } else if (f.getName().endsWith(".jar") && f.isFile()) {
+                String path = f.getAbsolutePath();
+                if (!cp.toString().contains(path)) {
+                    if (cp.length() > 0) cp.append(File.pathSeparatorChar);
+                    cp.append(path);
+                }
+            }
+        }
     }
 
     private static String sanitizeUsername(String name) {
