@@ -262,6 +262,8 @@ final class CapriEngine {
                 });
                 File probeJar = extractAsset(app, "engine/capri-probe.jar",
                         new File(engineDir(app), "capri-probe.jar"));
+                File bridgeJar = extractAsset(app, "engine/capri-glfw-bridge.jar",
+                        new File(engineDir(app), "capri-glfw-bridge.jar"));
                 extractAsset(app, "engine/capri-lwjgl-android.jar",
                         new File(engineDir(app), "capri-lwjgl-android.jar"));
                 Log.i(TAG, "probe jar: " + probeJar.getAbsolutePath() + " (" + probeJar.length() + " bytes)");
@@ -278,7 +280,7 @@ final class CapriEngine {
                         "-Djava.home=" + runtime.getAbsolutePath(),
                         "-Djava.io.tmpdir=" + tmp.getAbsolutePath(),
                         "-Duser.home=" + work.getAbsolutePath(),
-                        "-Djava.class.path=" + probeJar.getAbsolutePath(),
+                        "-Djava.class.path=" + probeJar.getAbsolutePath() + File.pathSeparator + bridgeJar.getAbsolutePath(),
                         "-Xmx256m",
                         "-Xrs"
                 };
@@ -313,6 +315,7 @@ final class CapriEngine {
         File eng = engineDir(context);
         if (!eng.exists()) eng.mkdirs();
         extractAsset(context, "engine/capri-probe.jar", new File(eng, "capri-probe.jar"));
+        extractAsset(context, "engine/capri-glfw-bridge.jar", new File(eng, "capri-glfw-bridge.jar"));
         extractAsset(context, "engine/capri-lwjgl-android.jar", new File(eng, "capri-lwjgl-android.jar"));
     }
 

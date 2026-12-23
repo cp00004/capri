@@ -86,6 +86,46 @@ static void cache_input_bridge(JNIEnv *jenv) {
     LOGI("input bridge ready");
 }
 
+// libglfw.so's glfwInit() calls android_notify_init(), which dereferences the
+// JavaVM/global refs cached by GLFW_initialize(). Call that JNI entry point
+// once after the game JVM is up so modern LWJGL 3 / GLFW versions do not crash
+// with a null JavaVM dereference on the Render thread.
+static void init_glfw_jni_bridge(JNIEnv *jenv) {
+    void *gh = dlopen("libglfw.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!gh) {
+        LOGE("GLFW initialize skipped: libglfw.so unavailable (%s)", dlerror());
+        return;
+    }
+    typedef void (*glfw_init_fn)(JNIEnv *, jclass);
+    glfw_init_fn init_fn = (glfw_init_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_initialize");
+    if (!init_fn) {
+        LOGE("GLFW initialize skipped: JNI entry point missing");
+        return;
+    }
+    jclass class_cls = (*jenv)->FindClass(jenv, "java/lang/Class");
+    jclass loader_cls = (*jenv)->FindClass(jenv, "java/lang/ClassLoader");
+    if (!class_cls || !loader_cls) {
+        (*jenv)->ExceptionClear(jenv);
+        return;
+    }
+    jmethodID get_system_loader = (*jenv)->GetStaticMethodID(jenv, loader_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    jmethodID for_name = (*jenv)->GetStaticMethodID(jenv, class_cls, "forName",
+            "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+    if (!get_system_loader || !for_name) return;
+    jobject loader = (*jenv)->CallStaticObjectMethod(jenv, loader_cls, get_system_loader);
+    jstring name = (*jenv)->NewStringUTF(jenv, "git.artdeell.dnbootstrap.glfw.GLFW");
+    jclass glfw_cls = (jclass) (*jenv)->CallStaticObjectMethod(jenv, class_cls, for_name,
+            name, JNI_TRUE, loader);
+    if (!glfw_cls) {
+        (*jenv)->ExceptionClear(jenv);
+        LOGE("GLFW initialize skipped: bridge class not found on game classpath");
+        return;
+    }
+    init_fn(jenv, glfw_cls);
+    if ((*jenv)->ExceptionCheck(jenv)) (*jenv)->ExceptionClear(jenv);
+    LOGI("GLFW JNI bridge initialized");
+}
+
 JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_inputKey(JNIEnv *env, jclass clazz, jint code, jboolean down) {
     (void) env;
@@ -590,6 +630,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         g_jvm = jvm;
         g_classpath = strdup(classpath ? classpath : "");
         cache_input_bridge(jenv);
+        init_glfw_jni_bridge(jenv);
     }
 
     // Call main(String[]) on the requested class.

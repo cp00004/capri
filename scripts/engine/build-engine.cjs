@@ -48,7 +48,8 @@ function findNdk() {
 function buildProbeJar() {
   const javac = findJdkTool("javac");
   const jar = findJdkTool("jar");
-  const srcDir = path.join(root, "android", "engine", "java", "com", "capri", "engine");
+  const javaDir = path.join(root, "android", "engine", "java");
+  const srcDir = path.join(javaDir, "com", "capri", "engine");
   const srcs = ["CapriProbe.java", "CapriInput.java"].map((f) => path.join(srcDir, f));
   const classes = path.join(root, "android", "engine", "build", "classes");
   fs.rmSync(classes, { recursive: true, force: true });
@@ -59,6 +60,19 @@ function buildProbeJar() {
   const out = path.join(assetDir, "capri-probe.jar");
   execFileSync(jar, ["--create", "--file", out, "-C", classes, "."], { stdio: "inherit" });
   console.log(`engine jar: ${path.relative(root, out)} (${fs.statSync(out).size} bytes)`);
+
+  // Minimal JNI callback bridge required by the bundled Android libglfw.so.
+  const bridgeSrcs = [
+    path.join(javaDir, "git", "artdeell", "dnbootstrap", "glfw", "GLFW.java"),
+    path.join(javaDir, "git", "artdeell", "dnbootstrap", "glfw", "GLFWCursor.java"),
+  ];
+  const bridgeClasses = path.join(root, "android", "engine", "build", "glfw-bridge-classes");
+  fs.rmSync(bridgeClasses, { recursive: true, force: true });
+  fs.mkdirSync(bridgeClasses, { recursive: true });
+  execFileSync(javac, ["-encoding", "UTF-8", "-d", bridgeClasses, ...bridgeSrcs], { stdio: "inherit" });
+  const bridgeOut = path.join(assetDir, "capri-glfw-bridge.jar");
+  execFileSync(jar, ["--create", "--file", bridgeOut, "-C", bridgeClasses, "."], { stdio: "inherit" });
+  console.log(`engine jar: ${path.relative(root, bridgeOut)} (${fs.statSync(bridgeOut).size} bytes)`);
 }
 
 function buildNative() {
@@ -255,7 +269,9 @@ function buildOpenAL(ndkDir) {
 
 buildProbeJar();
 buildNative();
-const _ndkDir = findNdk().dir;
-buildMojoGlfw(_ndkDir);
-buildOpenAL(_ndkDir);
+if (!process.argv.includes("--jvm-only")) {
+  const _ndkDir = findNdk().dir;
+  buildMojoGlfw(_ndkDir);
+  buildOpenAL(_ndkDir);
+}
 console.log("engine build complete");

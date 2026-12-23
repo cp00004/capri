@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.101";
+const APP_VERSION = "6.4.102";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3747,6 +3747,21 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.102", date: "2026-12-23", platform: "pc",
+    title: "Windows installer refresh",
+    points: [
+      "PC: Windows installer rebuilt and published to all devices",
+    ],
+  },
+  {
+    version: "6.4.102", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 GLFW startup fix",
+    points: [
+      "Android: Initialize the GLFW JNI bridge before glfwInit to fix the Render thread crash on modern Minecraft versions",
+      "Android: APK rebuilt and published to all devices",
+    ],
+  },
   {
     version: "6.4.101", date: "2026-12-23", platform: "pc",
     title: "Reliable update feed and Windows build",

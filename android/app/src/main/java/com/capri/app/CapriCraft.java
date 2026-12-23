@@ -916,6 +916,8 @@ final class CapriCraft {
         StringBuilder cp = new StringBuilder();
         File engineJar = new File(CapriEngine.engineDir(app), "capri-probe.jar");
         if (engineJar.isFile()) cp.append(engineJar.getAbsolutePath()).append(File.pathSeparator);
+        File glfwBridgeJar = new File(CapriEngine.engineDir(app), "capri-glfw-bridge.jar");
+        if (glfwBridgeJar.isFile()) cp.append(glfwBridgeJar.getAbsolutePath()).append(File.pathSeparator);
         if (!isLwjgl3) {
             File patchJar = new File(CapriEngine.engineDir(app), "capri-lwjgl-android.jar");
             if (patchJar.isFile()) cp.append(patchJar.getAbsolutePath()).append(File.pathSeparator);

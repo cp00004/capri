@@ -311,6 +311,11 @@ ok("launch failures hide the progress bar and show the status message",
     && /statusView\.setText\(msg\)/.test(gameActivity));
 const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
 ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
+const bridgeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-glfw-bridge.jar");
+ok("own engine GLFW JNI bridge jar present", fs.existsSync(bridgeJar) && fs.statSync(bridgeJar).size > 0);
+const glfwJvmNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c"), "utf8");
+ok("own engine initializes GLFW JNI bridge before Minecraft starts",
+  glfwJvmNative.includes("Java_git_artdeell_dnbootstrap_glfw_GLFW_initialize"));
 const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");
 ok("own engine can unpack xz runtime archives", /org\.tukaani:xz:/.test(gradleText));
 const engineJava = path.join(appJavaDir, "CapriEngine.java");
@@ -370,6 +375,7 @@ if (apk && fs.existsSync(apk)) {
       }
     }
     ok("APK contains the own engine probe jar", entries.includes("assets/engine/capri-probe.jar"));
+    ok("APK contains the own engine GLFW JNI bridge jar", entries.includes("assets/engine/capri-glfw-bridge.jar"));
   } catch (e) {
     ok("APK own engine entries readable", false, e.message);
   }
