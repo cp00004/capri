@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: capri-backend
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: node server.js
+    disk:
+      name: capri-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: PORT
+        value: "3000"
+      - key: CAPRI_DATA_DIR
+        value: /var/data
+      - key: CAPRI_PC
+        value: "off"
+      - key: CAPRI_AUTOPUBLISH
+        value: "1"
+      - key: CAPRI_ALLOW_ORIGINS
+        value: https://cp00004.github.io,https://capricorn.de.deplexo.com,capacitor://localhost,https://localhost,http://localhost,https://localhost:4174
+      - key: CAPRI_CHAT_PROVIDER
+        value: groq
+      - key: CAPRI_MODEL
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: CAPRI_PROXY_TOKEN
+        sync: false

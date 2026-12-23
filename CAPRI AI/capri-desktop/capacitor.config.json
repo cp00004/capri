@@ -1,0 +1,19 @@
+{
+  "appId": "com.capri.app",
+  "appName": "Capri",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": true,
+      "androidSplashResourceName": "capri_blank",
+      "showSpinner": false
+    }
+  }
+}

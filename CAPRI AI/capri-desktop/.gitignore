@@ -1,0 +1,49 @@
+.env
+agent.env
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# local state: paired devices, profiles, memory, publish logs, phone certificate
+.capri-devices.json
+.capri-users.json
+.capri-publish.json
+.capri-publish.log
+.capri-*.json
+capri-actions.log
+voice-samples/
+*.pem
+*.key
+*.crt
+*.pfx
+
+dist-electron/
+shots/
+
+dist-electron/
+dist-electron-next/
+
+
+electron-dist-clean/
+dist-v3/
+build-out*/
+
+# ad render output (frames, chrome profile, stills)
+ad/out/
+
+# voice cloning models + generated narration (too large for GitHub)
+ad/voice/checkpoints_v2/
+ad/voice/long/
+ad/voice/*.wav
+ad/voice/*.npy
+ad/voice/*.log
+ad/*.log
+
+# Android build output
+android/app/build/
+android/engine/build/
+ad/voice/*.pth
+ad/voice/*.mp3
+
+.capri-dev/

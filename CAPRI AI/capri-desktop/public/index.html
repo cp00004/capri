@@ -1,0 +1,1930 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#05070a" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Capri" />
+<script>
+  (function(){
+    if (location.hostname.includes('github.io')) {
+      var b = document.createElement('base');
+      b.href = '/capri/';
+      document.head.appendChild(b);
+    } else if (location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      if (!document.querySelector('base')) {
+        var b2 = document.createElement('base');
+        b2.href = './';
+        document.head.appendChild(b2);
+      }
+    } else if (window.Capacitor) {
+      if (!document.querySelector('base')) {
+        var b3 = document.createElement('base');
+        b3.href = './';
+        document.head.appendChild(b3);
+      }
+    } else {
+      if (!document.querySelector('base')) {
+        var b4 = document.createElement('base');
+        b4.href = './';
+        document.head.appendChild(b4);
+      }
+    }
+  })();
+</script>
+<script>
+  // Boot watchdog: a failed boot must never leave a dead black screen.
+  (function () {
+    function snagScreen() {
+      if (document.getElementById('capri-snag')) return;
+      var d = document.createElement('div');
+      d.id = 'capri-snag';
+      d.setAttribute('style', 'position:fixed;inset:0;background:#05070a;color:#d9ffe9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:16px system-ui,sans-serif;z-index:99999;padding:24px;text-align:center;');
+      var t = document.createElement('div');
+      t.textContent = 'CAPRI HIT A SNAG';
+      t.setAttribute('style', 'font-size:20px;letter-spacing:.2em;');
+      var n = document.createElement('div');
+      n.textContent = 'She stumbled while loading. Reload her and she comes right back - your sign-in and memory are safe.';
+      n.setAttribute('style', 'color:#7f9087;max-width:320px;line-height:1.5;');
+      var b = document.createElement('button');
+      b.textContent = 'RELOAD CAPRI';
+      b.setAttribute('style', 'background:#3dff9e;color:#04130a;border:0;border-radius:2px;padding:13px 30px;font:700 14px system-ui,sans-serif;letter-spacing:.15em;cursor:pointer;');
+      b.addEventListener('click', function () { location.reload(); });
+      d.appendChild(t); d.appendChild(n); d.appendChild(b);
+      (document.body || document.documentElement).appendChild(d);
+    }
+    window.addEventListener('error', function (e) {
+      if (window.__capriBootOk) return;
+      if (document.readyState !== 'complete') return;
+      snagScreen();
+    }, true);
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        if (window.__capriBootOk) return;
+        var mic = document.querySelector('.mic');
+        var stage = document.querySelector('.stage');
+        var ok = mic && mic.offsetWidth > 0 && stage && stage.offsetWidth > 0;
+        if (!ok) snagScreen();
+      }, 6000);
+    });
+  })();
+</script>
+<meta name="mobile-web-app-capable" content="yes" />
+<title>CAPRI // Project Capricorn</title>
+<link rel="canonical" href="https://cp00004.github.io/capri/" />
+<link rel="privacy-policy" href="https://cp00004.github.io/capri/privacy.html" />
+<link rel="icon" href="assets/favicon.png" type="image/png" />
+<link rel="apple-touch-icon" href="assets/icon-192.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css?v=6.4.102" />
+<link rel="stylesheet" href="cut.css?v=6.4.102" />
+<link rel="stylesheet" href="live.css?v=6.4.102" />
+<link rel="stylesheet" href="craft.css?v=6.4.102" />
+<link rel="stylesheet" href="ui-refresh.css?v=1" />
+</head>
+<body data-state="idle">
+<script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
+<div class="grain" aria-hidden="true"></div>
+<div class="glow" aria-hidden="true"></div>
+<div class="os-chrome" aria-hidden="true">
+  <span class="chrome-corner tl"></span>
+  <span class="chrome-corner tr"></span>
+  <span class="chrome-corner bl"></span>
+  <span class="chrome-corner br"></span>
+  <span class="chrome-wing l"></span>
+  <span class="chrome-wing r"></span>
+</div>
+
+<div class="os-titlebar" aria-hidden="true">
+  <span class="tb-mark">
+    <svg viewBox="0 0 24 24"><path d="M16.4 8.2a5.4 5.4 0 1 0 0 7.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </span>
+  <span class="tb-title"><b>CAPRI</b> // Project Capricorn</span>
+  <span class="tb-spacer"></span>
+  <span class="tb-right">OS // CAPRICORN</span>
+</div>
+
+<header class="top">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="13.2" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".35"/>
+        <path d="M21.2 11.4a6.6 6.6 0 1 0 0 9.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+        <circle cx="16" cy="16" r="1.6" fill="currentColor"/>
+      </svg>
+    </span>
+    <span class="brand-copy">
+      <span class="brand-name">CAPRI</span>
+      <span class="brand-sub">OS // PROJECT CAPRICORN</span>
+    </span>
+  </div>
+  <div class="top-status">
+    <span class="status-chip">
+      <span class="dot" id="stateDot" aria-hidden="true"></span>
+      <span class="tag" id="stateTag">online</span>
+    </span>
+    <button id="nnnBadge" class="nnn-badge hidden" type="button" title="No Nut November">NNN</button>
+  </div>
+  <div class="top-right">
+    <div class="os-clock" aria-hidden="true">
+      <span id="osDate" class="os-date">-- --- ----</span>
+      <span id="osTime" class="os-time">--:--</span>
+    </div>
+    <span class="top-sep" aria-hidden="true"></span>
+    <button id="recBtn" class="icon rec-btn hidden" type="button" aria-label="My side recorder" title="Record my side">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/>
+        <circle class="rec-dot" cx="12" cy="12" r="3.2" fill="currentColor"/>
+      </svg>
+    </button>
+    <button id="downloadBtn" class="icon" type="button" aria-label="Download Capri" title="Download Capri" data-open="downloadSidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v10M7.8 11.4 12 15.6l4.2-4.2M5 19h14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="updatesBtn" class="icon" type="button" aria-label="Update log" title="Update log">
+      <svg class="scroll-svg" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 4h9a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <path class="scroll-roll" d="M7 4a2 2 0 0 0-2 2v1h4V4H7Zm0 13v3h9a3 3 0 0 0 3-3h-12Z" fill="currentColor" opacity="0.8"/>
+        <path d="M9 9h6M9 12.5h4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" class="scroll-lines"/>
+      </svg>
+    </button>
+    <button id="settingsBtn" class="icon gear-icon" type="button" aria-label="Settings" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g class="gear-spin">
+          <path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.4 3.4c0-.5 0-1-.1-1.5l2-1.5-2-3.4-2.3 1a8 8 0 0 0-2.6-1.5L14.9 2h-4l-.5 2.6a8 8 0 0 0-2.6 1.5l-2.3-1-2 3.4 2 1.5a8.3 8.3 0 0 0 0 3l-2 1.5 2 3.4 2.3-1a8 8 0 0 0 2.6 1.5l.5 2.6h4l.5-2.6a8 8 0 0 0 2.6-1.5l2.3 1 2-3.4-2-1.5c.1-.5.1-1 .1-1.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+        </g>
+      </svg>
+    </button>
+  </div>
+</header>
+<div class="os-frame" id="osFrame">
+  <aside class="rail" aria-label="Capri OS modules">
+    <nav class="rail-nav" aria-label="Modules">
+      <button class="rail-item is-active" type="button" data-os-nav="home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.4 10.6 12 4.2l7.6 6.4V20h-5.2v-5.4H9.6V20H4.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <span>HOME</span>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+      <button class="rail-item" type="button" data-os-nav="assistant">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v2M8 7.4v9.2M12 4.4v15.2M16 8.6v6.8M20 11v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span>AI ASSISTANT</span>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+      <button class="rail-item" type="button" data-os-nav="apps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span>APPS</span>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+      <button class="rail-item" type="button" data-os-nav="ecosystem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3.2v3M12 17.8v3M3.2 12h3M17.8 12h3M5.8 5.8l2.1 2.1M16.1 16.1l2.1 2.1M18.2 5.8l-2.1 2.1M7.9 16.1l-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span>ECOSYSTEM</span>
+        <em class="eco-nav-new">NEW</em>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+      <button class="rail-item" type="button" data-os-nav="memory">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx=".8" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="10.2" y="10.2" width="3.6" height="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.6 7V4.6M14.4 7V4.6M9.6 19.4V17M14.4 19.4V17M7 9.6H4.6M7 14.4H4.6M19.4 9.6H17M19.4 14.4H17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span>MEMORY</span>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+      <button class="rail-item" type="button" data-os-nav="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3.4v2.3M12 18.3v2.3M3.4 12h2.3M18.3 12h2.3M5.9 5.9l1.6 1.6M16.5 16.5l1.6 1.6M18.1 5.9l-1.6 1.6M7.5 16.5l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span>SETTINGS</span>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+      <button class="rail-item" type="button" data-os-nav="system">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v7.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7.3 7.1a7 7 0 1 0 9.4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span>SYSTEM</span>
+        <i class="rail-tick" aria-hidden="true"></i>
+      </button>
+    </nav>
+
+    <section class="sysmon" aria-label="System status">
+      <header class="sysmon-head">
+        <span>SYSTEM STATUS</span><span class="slashes">///</span>
+        <span class="hatch" aria-hidden="true"></span>
+      </header>
+      <div class="sys-row">
+        <span class="sys-key">CPU</span>
+        <svg class="sys-spark" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><polyline id="cpuSpark" points="0,14 100,14"/></svg>
+        <span class="sys-val" id="statCpu">--%</span>
+      </div>
+      <div class="sys-row">
+        <span class="sys-key">RAM</span>
+        <svg class="sys-spark" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><polyline id="ramSpark" points="0,14 100,14"/></svg>
+        <span class="sys-val" id="statRam">--%</span>
+      </div>
+      <div class="sys-row">
+        <span class="sys-key">DISK</span>
+        <svg class="sys-spark" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><polyline id="diskSpark" points="0,14 100,14"/></svg>
+        <span class="sys-val" id="statDisk">--%</span>
+      </div>
+      <div class="sys-row sys-row-net">
+        <span class="sys-key">NETWORK</span>
+        <span class="sys-net">
+          <b>↑ <span id="statUp">--</span></b>
+          <b>↓ <span id="statDown">--</span></b>
+        </span>
+      </div>
+      <div class="sys-bars" id="sysBars" aria-hidden="true"></div>
+    </section>
+    <section class="ecosystem" id="ecosystem" aria-label="Capri Ecosystem">
+      <header class="sysmon-head">
+        <span>CAPRI ECOSYSTEM</span><span class="slashes">///</span>
+        <span class="hatch" aria-hidden="true"></span>
+      </header>
+      <button class="eco-card" type="button" data-eco-app="ai">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11v2M8 7.4v9.2M12 4.4v15.2M16 8.6v6.8M20 11v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI AI</span><span class="eco-desc">Personal AI assistant</span></span>
+        <span class="eco-chip">READY</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="cut">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.6v14.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7 12h10.5M7 8.6h6.4M7 15.4h6.4M17.5 12h2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI CUT</span><span class="eco-desc">Professional video editing</span></span>
+        <span class="eco-chip">READY</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="live">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.4" y="5.6" width="13" height="12.8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16.4 10.4 21 7.6v8.8l-4.6-2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI LIVE</span><span class="eco-desc">Recording &amp; AI clipping</span></span>
+        <span class="eco-chip eco-chip-new">NEW</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="craft">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CAPRI CRAFT</span><span class="eco-desc">Minecraft launcher &amp; mods</span></span>
+        <span class="eco-chip eco-chip-new">NEW</span>
+      </button>
+      <button class="eco-card" type="button" data-eco-app="dev" id="ecoDevCard">
+<span class="eco-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m8 8-4.2 4L8 16m8-8 4.2 4L16 16M13.4 4.8l-2.8 14.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="eco-body"><span class="eco-name">CLIPPING / AI VIDEOS</span><span class="eco-desc">AI cuts the good parts, names &amp; tags them</span></span>
+        <span class="eco-chip eco-chip-exp">NEW</span>
+      </button>
+      <label class="eco-dev-toggle" for="ecoDevToggle">
+        <span>CLIPPING / AI VIDEOS</span>
+        <input type="checkbox" id="ecoDevToggle" role="switch" checked />
+        <i class="eco-switch" aria-hidden="true"></i>
+      </label>
+      <p class="eco-note">One application. Four environments.</p>
+    </section>
+    <span class="rail-foot" aria-hidden="true">CORE // CAPRICORN</span>
+  </aside>
+
+  <div class="os-center">
+<main class="stage">
+  <div class="stage-cadre">
+    <span class="stage-tag" aria-hidden="true"><i></i>SUBJECT // CAPRI-01</span>
+    <span class="stage-link" aria-hidden="true">LINK <b id="stageLink">STABLE</b></span>
+    <div class="portrait" id="portraitWrap">
+      <div class="hex-glow" aria-hidden="true"></div>
+      <div class="hex-frame">
+        <div class="hex-inner">
+          <img id="portraitImg" src="assets/capri-portrait.png" alt="Capri" />
+          <img class="ghost ghost-a" id="ghostA" src="assets/capri-portrait.png" alt="" aria-hidden="true" />
+          <img class="ghost ghost-b" id="ghostB" src="assets/capri-portrait.png" alt="" aria-hidden="true" />
+          <canvas class="arcs" id="arcCanvas" aria-hidden="true"></canvas>
+          <div class="hex-tint" aria-hidden="true"></div>
+          <div class="hex-scan" aria-hidden="true"></div>
+          <div class="tear" id="tearA" aria-hidden="true"></div>
+          <div class="tear" id="tearB" aria-hidden="true"></div>
+          <div class="act" id="act" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+    <div class="idplate" aria-hidden="true">
+      <div class="idplate-row"><span class="idplate-key">UNIT</span><span class="idplate-val">CAPRI-01</span></div>
+      <div class="idplate-row"><span class="idplate-key">CORE</span><span class="idplate-val">CAPRICORN</span></div>
+      <div class="idplate-row"><span class="idplate-key">STATE</span><span class="idplate-val lit" id="idplateState">STANDBY</span></div>
+    </div>
+    <span class="cadre-corner tl" aria-hidden="true"></span>
+    <span class="cadre-corner tr" aria-hidden="true"></span>
+    <span class="cadre-corner bl" aria-hidden="true"></span>
+    <span class="cadre-corner br" aria-hidden="true"></span>
+  </div>
+</main>
+
+<footer class="dock">
+  <div class="dock-text">
+    <div class="heard" id="heard"></div>
+    <div class="subtitle" id="subtitle" aria-live="polite"></div>
+  </div>
+  <div class="console">
+    <div class="console-head" aria-hidden="true">
+      <span class="console-title">COMMAND</span>
+      <span class="console-ticks"><i></i><i></i><i></i></span>
+      <span class="console-mode" id="consoleMode">STANDBY</span>
+    </div>
+    <div class="deck-core">
+      <div class="wave wave-l" aria-hidden="true"></div>
+      <button id="micBtn" class="mic" type="button" aria-label="Tap to talk">
+        <span class="mic-rings" aria-hidden="true"></span>
+        <span class="mic-core">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3.2a2.9 2.9 0 0 0-2.9 2.9v5.6a2.9 2.9 0 0 0 5.8 0V6.1A2.9 2.9 0 0 0 12 3.2Z"/>
+            <path d="M6 10.8a6 6 0 0 0 12 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            <path d="M12 16.8v3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </span>
+      </button>
+      <div class="wave wave-r" aria-hidden="true"></div>
+    </div>
+    <div class="dock-row">
+      <button id="signInPill" class="pill accent hidden" type="button">Continue with Google</button>
+      <button id="kbBtn" class="pill" type="button">Keyboard</button>
+    </div>
+    <div class="console-meta" aria-hidden="true">
+      <span class="console-hint">TAP TO TALK</span>
+      <span class="console-sep"></span>
+      <span class="console-hint dim">HOLD SPACE</span>
+    </div>
+  </div>
+</footer>
+  </div>
+
+  <aside class="os-chat" aria-label="Conversation with Capri">
+    <div class="chat-head">
+      <span>CAPRI AI</span><span class="slashes">///</span>
+      <span class="chat-hatch" aria-hidden="true"></span>
+    </div>
+    <div class="chat-log" id="chatLog" role="log" aria-live="polite" aria-label="Chat history"></div>
+    <form class="chat-form" id="chatForm" autocomplete="off">
+      <input id="chatInput" type="text" placeholder="Type a message…" enterkeyhint="send" aria-label="Message Capri" spellcheck="false" />
+      <button class="chat-send" type="submit" aria-label="Send message">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.6 19.4 12 7 19.4Z"/></svg>
+      </button>
+    </form>
+  </aside>
+</div>
+
+<form id="kbForm" class="kb-sheet hidden" autocomplete="off">
+  <input id="kbInput" type="text" placeholder="Message Capri…" enterkeyhint="send" />
+  <button class="pill accent" type="submit">Send</button>
+</form>
+
+<!-- ================================================= settings -->
+<section id="settings" class="sheet hidden" aria-label="Settings">
+  <div class="sheet-head">
+    <h2>SETTINGS</h2>
+    <button class="icon" type="button" data-close="settings" aria-label="Close">&times;</button>
+  </div>
+
+  <nav class="sheet-tabs" aria-label="Settings sections">
+    <button type="button" class="sheet-tab active" data-sheet-tab="appearance">APPEARANCE</button>
+    <button type="button" class="sheet-tab" data-sheet-tab="features">CAPRI</button>
+    <button type="button" class="sheet-tab" data-sheet-tab="access">FULL ACCESS</button>
+    <button type="button" class="sheet-tab" data-sheet-tab="account">ACCOUNT</button>
+    <button type="button" class="sheet-tab" data-sheet-tab="links">LINKS</button>
+  </nav>
+
+  <div class="sheet-body">
+    <div class="field" data-sheet-tab="links">
+      <span class="label">chatgpt</span>
+      <div class="row wrap">
+        <button id="chatgptLinkBtn" class="pill" type="button">LINK CHATGPT</button>
+        <button id="chatgptUnlinkBtn" class="pill hidden" type="button">UNLINK</button>
+        <span class="value" id="chatgptLinkStatus">not linked</span>
+      </div>
+      <p class="hint">Link your own ChatGPT account and Capri's brain — the main chat plus the clipping planner and reviewer — runs on your subscription instead of the free relays. A browser window opens to sign in with OpenAI; the tokens stay encrypted on this PC and are only ever sent to OpenAI.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="account">
+      <span class="label">account</span>
+      <div class="row wrap">
+        <img id="accountAvatar" class="account-avatar hidden" alt="account icon" />
+        <button id="avatarBtn" class="pill" type="button">CHANGE ICON</button>
+        <input id="avatarInput" type="file" accept="image/*" class="hidden" />
+      </div>
+      <div class="row wrap" id="accountRow">
+        <span class="value" id="accountName">this pc</span>
+        <button id="googleBtn" class="pill accent" type="button">SIGN IN WITH GOOGLE</button>
+        <button id="signOutBtn" class="pill hidden" type="button">SIGN OUT</button>
+      </div>
+      <div id="googleButton" class="google-slot"></div>
+      <button id="googleFallbackBtn" class="pill accent hidden" type="button">SIGN IN WITH GOOGLE (FALLBACK)</button>
+      <p class="hint" id="accountHint">Sign in once and your memory follows you to any device.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="account">
+      <span class="label">your model key</span>
+      <div class="row">
+        <input id="userKeyInput" class="text" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_... AIza... ftai_... mstrl_..." />
+        <button id="userKeySave" class="pill" type="button">SAVE</button>
+      </div>
+      <p class="hint" id="userKeyHint">Optional. Bring your own free key — console.groq.com/keys or aistudio.google.com/apikey — and your questions stop sharing this server’s quota. Kept on this device only.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="account">
+      <span class="label">what she calls you</span>
+      <div class="row">
+        <input id="prefName" class="text" type="text" maxlength="48" placeholder="your name" autocomplete="nickname" />
+        <button id="prefNameSave" class="pill" type="button">SET</button>
+      </div>
+      <p class="hint">Say "call me ..." out loud, or set it here. It is remembered.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="features">
+      <span class="label">voice</span>
+      <p class="hint" id="voiceHint">One voice, everywhere. Capri's own. Nothing to pick.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="features">
+      <span class="label">voice output</span>
+      <div class="row">
+        <button id="voiceBtn" class="pill is-on" type="button"><span class="led"></span><span id="voiceLabel">ON</span></button>
+        <span class="value" id="ttsEngine">neural</span>
+      </div>
+    </div>
+
+    <div class="field" data-sheet-tab="features">
+      <span class="label">wake word</span>
+      <div class="row">
+        <button id="wakeWordBtn" class="pill" type="button" aria-pressed="false">OFF</button>
+        <span class="value" id="wakeWordState">tap to enable</span>
+      </div>
+      <p class="hint" id="wakeWordHint">When enabled, say “Capri” while this page is open and visible. Background listening needs native app support.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="appearance">
+      <span class="label">clock</span>
+      <div class="row">
+        <select id="timeFormat" aria-label="Clock format">
+          <option value="auto">PC SETTING</option>
+          <option value="12">12-HOUR</option>
+          <option value="24">24-HOUR</option>
+        </select>
+        <span class="value mono" id="clockNow">--:--</span>
+      </div>
+      <p class="hint">PC SETTING follows the Windows taskbar clock. She reads it like a person, never military time.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="appearance">
+      <span class="label">glitch</span>
+      <div class="row">
+        <select id="glitchLevel" aria-label="Glitch level">
+          <option value="show">SHOW</option>
+          <option value="subtle">SUBTLE</option>
+          <option value="off">OFF</option>
+        </select>
+        <button id="glitchTest" class="pill" type="button">SURGE</button>
+      </div>
+      <p class="hint">A soft frame jolt when her signal slips. Off keeps her completely still.</p>
+    </div>
+
+    <div class="field mobile-only" data-sheet-tab="appearance">
+      <span class="label">accent color</span>
+      <div class="row wrap">
+        <input id="accentWheel" type="color" class="color-wheel" aria-label="Pick an accent color" />
+        <input id="accentHex" class="text hex" type="text" maxlength="7" spellcheck="false" placeholder="#3dff9e" />
+        <button id="accentApply" class="pill" type="button">APPLY</button>
+        <button id="accentReset" class="pill" type="button">DEFAULT</button>
+      </div>
+      <p class="hint">Phone only. Pick any color - red, dark red, navy blue, anything - or paste a hex code, and her whole look shifts to it. DEFAULT brings back signature green.</p>
+    </div>
+
+    <div class="field mobile-only" data-sheet-tab="appearance">
+      <span class="label">holiday themed icons</span>
+      <div class="row wrap">
+        <select id="holidayTheme" aria-label="Holiday theme">
+          <option value="none">OFF</option>
+          <option value="christmas">CHRISTMAS</option>
+          <option value="halloween">HALLOWEEN</option>
+          <option value="easter">EASTER</option>
+          <option value="valentine">VALENTINE</option>
+          <option value="patrick">ST. PATRICK</option>
+        </select>
+      </div>
+      <p class="hint">Phone only. Dressed-up neon icon frames in the holiday's colors - Santa hats and snow for Christmas, webs and pumpkins for Halloween, bunnies and eggs for Easter, hearts and roses for Valentine, clovers and gold for St. Patrick. Off is the classic Capri pink.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="account">
+      <span class="label">reset</span>
+      <div class="row wrap">
+        <button id="settingsResetBtn" class="pill" type="button">RESET SETTINGS</button>
+      </div>
+      <p class="hint">Clears the look choices on this device - accent color, holiday theme, icon - and reloads. Memory and your account stay untouched.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="account">
+      <span class="label">memory</span>
+      <div class="row wrap">
+        <span class="value" id="memoryCount">0 saved</span>
+        <button id="memoryVaultBtn" class="pill accent" type="button">OPEN VAULT</button>
+        <button id="memoryForget" class="pill" type="button">FORGET IT ALL</button>
+      </div>
+      <p class="hint">Everything you tell her - facts, notes, favourites and every conversation turn - stays in your profile on your Google account, not in the repo. The vault searches all of it, forgets single items, and exports a copy. Sign in on the PC or the phone and she remembers the same you.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="features">
+      <span class="label">app banter</span>
+      <div class="row">
+        <button id="appBanterBtn" class="pill is-on" type="button"><span class="led"></span><span id="appBanterLabel">ON</span></button>
+      </div>
+      <p class="hint">She reads the window in front - the site, the video title, the track on Spotify, who you are messaging, the game - and comments on that instead of the browser. An app she has never seen gets the third degree. Off means no comments and no peeking.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="features">
+      <span class="label">eye spy</span>
+      <div class="row">
+        <button id="eyeSpyBtn" class="pill is-on" type="button"><span class="led"></span><span id="eyeSpyLabel">ON</span></button>
+        <span class="value" id="eyeSpyState">watching</span>
+      </div>
+      <p class="hint">When Capri is out of the way she keeps watch. On the PC that is a floating eye: it drifts, trails your cursor, drags anywhere, and answers when you say “Capri …”. On the phone there is no eye - she replies as a notification about the exact thing you are doing. Off means no watching.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="access"  id="phoneField" style="display:none">
+      <span class="label">phone access</span>
+      <div class="row wrap">
+        <span class="value" id="phoneState">checking…</span>
+        <button id="phoneAllBtn" class="pill" type="button">GIVE FULL ACCESS</button>
+      </div>
+      <div class="row wrap">
+        <button id="phoneMicBtn" class="pill" type="button"><span class="led"></span><span id="phoneMicLabel">MIC</span></button>
+        <button id="phoneNotesBtn" class="pill" type="button"><span class="led"></span><span id="phoneNotesLabel">NOTIFICATIONS</span></button>
+        <button id="phoneEyeBtn" class="pill" type="button"><span class="led"></span><span id="phoneEyeLabel">WHAT'S PLAYING</span></button>
+      </div>
+      <div class="row wrap">
+        <button id="phoneUsageBtn" class="pill" type="button"><span class="led"></span><span id="phoneUsageLabel">APP WATCHING</span></button>
+        <button id="phoneAlarmBtn" class="pill" type="button"><span class="led"></span><span id="phoneAlarmLabel">ALARMS</span></button>
+        <button id="phoneBatteryBtn" class="pill" type="button"><span class="led"></span><span id="phoneBatteryLabel">BATTERY</span></button>
+      </div>
+      <p class="hint" id="phoneHint">Android asks for these one screen at a time. Tap a chip to open its screen.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="features" id="nnnField">
+      <span class="label">no nut november</span>
+      <div class="row wrap">
+        <span class="value bad" id="nnnState">checking…</span>
+        <span class="value" id="nnnBlocked">0 blocked attempts</span>
+        <span class="value" id="nnnGuard">browser guard: checking</span>
+      </div>
+      <div class="nnn-board">
+        <strong id="nnnHeadline">NNN MODE</strong>
+        <span class="nnn-timer" id="nnnTimer">--</span>
+        <p class="nnn-detail" id="nnnDetail">Reading the calendar…</p>
+      </div>
+      <div class="row wrap" id="nnnArmRow">
+        <button id="nnnArmBtn" class="pill" type="button">SEAL EVERY DEVICE</button>
+      </div>
+      <div class="row wrap hidden" id="nnnRecoveryRow">
+        <input id="nnnCode" class="text" type="password" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="16" placeholder="recovery code" />
+        <button id="nnnReleaseBtn" class="pill" type="button">UNLOCK WITH CODE</button>
+      </div>
+      <p class="hint" id="nnnHint">Runs by itself from November 1st to December 1st on your local clock, on this PC and every phone signed to Capri, even while Capri is closed. It closes the offending tab (never the whole browser), blocks the site list, and emails a loss report. There is no pause button while the season is live; the only way out is the recovery code, which is the one you use to cancel by voice.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="access">
+      <span class="label">auto-publish</span>
+      <div class="row wrap">
+        <span class="value" id="publishState">on</span>
+        <button id="publishNow" class="pill" type="button">PUBLISH NOW</button>
+      </div>
+      <p class="hint" id="publishHint">Every tracked update is committed and pushed to GitHub automatically.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="access">
+      <span class="label">her hands</span>
+      <div class="row">
+        <span class="value" id="pcState">voice only</span>
+        <button id="accessBtn" class="pill hidden" type="button">REQUEST FULL ACCESS</button>
+        <button id="pcLockBtn" class="pill hidden" type="button">LOCK HER OUT</button>
+      </div>
+      <p class="hint" id="pcHint">PC control is off for this device.</p>
+    </div>
+
+    <div class="field hidden" id="handsField">
+      <span class="label">hands permissions</span>
+      <div class="row wrap">
+        <button id="handsStrictBtn" class="pill" type="button" aria-pressed="false"><span class="led"></span><span id="handsStrictLabel">STRICT</span></button>
+        <button id="handsDryBtn" class="pill" type="button" aria-pressed="false"><span class="led"></span><span id="handsDryLabel">DRY RUN</span></button>
+      </div>
+      <div class="row wrap">
+        <button id="handsUndoBtn" class="pill accent hidden" type="button">UNDO LAST</button>
+        <button id="handsClearBtn" class="pill" type="button">CLEAR ALLOW-LIST</button>
+      </div>
+      <p class="hint" id="handsHint">Anything that changes this PC asks first in a native strip with ALLOW ONCE, ALWAYS ALLOW or DENY. Always-allow is remembered per action and target, and never for shell commands, deletes, force-kills or typed keys. Strict ignores the remembered list. Dry run lets her plan but runs nothing.</p>
+      <p class="hint mono" id="handsUndoHint"></p>
+      <div id="handsTrusted" class="trusted-list"><p class="hint">nothing allowed by default</p></div>
+      <div id="handsRecent" class="decision-list"></div>
+    </div>
+
+    <div class="field" data-sheet-tab="account">
+      <span class="label">link</span>
+      <div class="row wrap">
+        <button id="stopBtn" class="pill" type="button">CUT VOICE</button>
+        <button id="resetBtn" class="pill" type="button">RESET CONVERSATION</button>
+      </div>
+    </div>
+
+    <div class="field" data-sheet-tab="access"  id="backendField" style="display:none">
+      <span class="label">pc address / backend</span>
+      <div class="row">
+        <input id="apiBase" class="text" type="url" inputmode="url" spellcheck="false" placeholder="https://YOUR-PC-IP:4174 or http://192.168.1.10:4173" />
+        <button id="apiSave" class="pill" type="button">SAVE</button>
+      </div>
+      <p class="hint">Required for the Android app. Point to your running Capri server on your PC (LAN or tunnel). Keep keys on the server only.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="access" id="auditField">
+      <span class="label">last actions</span>
+      <div id="auditList" class="audit"><p class="hint">nothing yet</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================= update log -->
+<section id="updates" class="sheet hidden" aria-label="Update log">
+  <div class="sheet-head">
+    <h2>UPDATE LOG</h2>
+    <button class="icon" type="button" data-close="updates" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <div id="updatesList" class="updates-list"></div>
+  </div>
+</section>
+
+<!-- ================================================= my side recorder (owner only) -->
+<section id="recorder" class="sheet rec-sheet hidden" aria-label="My side recorder">
+  <div class="sheet-head">
+    <h2>MY SIDE</h2>
+    <button class="icon" type="button" data-close="recorder" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <div class="rec-hero" id="recHero">
+      <span class="rec-live" id="recPulse" aria-hidden="true"></span>
+      <span class="rec-time" id="recTimer">00:00</span>
+      <span class="rec-state" id="recStatus">Ready · microphone + PC audio</span>
+    </div>
+    <div class="rec-meters" aria-hidden="true">
+      <div class="rec-meter">
+        <span>MIC</span>
+        <div class="rec-bar"><i id="recMicBar"></i></div>
+      </div>
+      <div class="rec-meter">
+        <span>PC AUDIO</span>
+        <div class="rec-bar"><i id="recSysBar"></i></div>
+      </div>
+    </div>
+    <div class="row wrap rec-actions">
+      <button id="recStart" class="pill accent" type="button">Start recording</button>
+      <button id="recPause" class="pill hidden" type="button">Pause</button>
+      <button id="recStop" class="pill hidden" type="button">Stop &amp; save</button>
+      <button id="recFolder" class="pill" type="button">Open folder</button>
+    </div>
+    <div class="field">
+      <span class="label">recordings on this PC</span>
+      <div id="recList" class="rec-list"><p class="hint">No recordings yet.</p></div>
+    </div>
+    <p class="hint">Your microphone and everything playing on this PC are mixed into one file and saved to <span class="mono">Videos\Capri</span>. Only this machine's owner sees this panel.</p>
+  </div>
+</section>
+
+<!-- ================================================= memory vault -->
+<section id="memoryVault" class="sheet hidden" aria-label="Memory vault">
+  <div class="sheet-head">
+    <h2>MEMORY VAULT</h2>
+    <button class="icon" type="button" data-close="memoryVault" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <div class="field">
+      <span class="label">everything she keeps about this account</span>
+      <div class="row">
+        <input id="vaultSearch" class="text" type="search" placeholder="deploy pipeline, music, name…" autocomplete="off" spellcheck="false" />
+        <button id="vaultExport" class="pill" type="button">EXPORT</button>
+      </div>
+      <p class="hint" id="vaultStats">reading the vault…</p>
+    </div>
+    <div id="vaultList" class="vault-list"></div>
+  </div>
+</section>
+
+
+
+<!-- ================================================= desktop approval -->
+<section id="accessPrompt" class="sheet center prompt hidden" aria-label="Access request">
+  <div class="sheet-head">
+    <h2>CHROME REQUEST</h2>
+  </div>
+  <div class="sheet-body">
+    <p class="hint"><strong id="accessWho">A device</strong> wants Capri to have full access to this PC: files, commands, apps, screen.</p>
+    <div class="row">
+      <button id="accessAllow" class="pill accent" type="button">GIVE HER THE KEYS</button>
+      <button id="accessDeny" class="pill" type="button">DENY</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================= download sidebar -->
+<section id="downloadSidebar" class="sheet download-sheet hidden" aria-label="Download Capri">
+  <div class="sheet-head">
+    <h2>DOWNLOAD</h2>
+    <button class="icon" type="button" data-close="downloadSidebar" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <p class="dl-intro">Take her off the browser. Same voice, same memory, hands on the device.</p>
+
+    <a class="dl-card" href="https://github.com/cp00004/capri/releases/download/capri-v4/Capri-v4.apk" download>
+      <span class="dl-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 18h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </span>
+      <span class="dl-copy">
+        <span class="dl-name">Capri v4 · Android</span>
+        <span class="dl-meta">APK · downloads straight from this page</span>
+      </span>
+      <span class="dl-cta">GET APK</span>
+    </a>
+
+    <a class="dl-card" href="https://github.com/cp00004/capri/releases/download/capri-v4/Capri-v4-Setup.exe">
+      <span class="dl-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 20h6M12 17v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </span>
+      <span class="dl-copy">
+        <span class="dl-name">Capri v4 · Windows</span>
+        <span class="dl-meta">Setup .exe · downloads directly, no detours</span>
+      </span>
+      <span class="dl-cta">GET EXE</span>
+    </a>
+
+    <a class="dl-card" href="https://github.com/cp00004/capri/releases/download/capri-v4/Capri-Ad-30s.mp4" target="_blank" rel="noopener">
+      <span class="dl-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 8.5v7l6-3.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="dl-copy">
+        <span class="dl-name">Capri · 30s ad</span>
+        <span class="dl-meta">1080p · every feature in thirty seconds</span>
+      </span>
+      <span class="dl-cta">WATCH</span>
+    </a>
+
+    <p class="dl-note">Google is the memory bank. Sign in on the phone, the PC or the browser and she remembers the same you everywhere.</p>
+  </div>
+</section>
+
+<!-- ================================================= update overlay -->
+<section id="updateScreen" class="update-screen hidden" aria-label="Updating Capri">
+  <div class="update-card">
+    <button id="updateClose" class="icon quiet" type="button" aria-label="Close update">&times;</button>
+    <p class="update-kicker" id="updateKicker">NEW BUILD DETECTED</p>
+    <h2 class="update-title" id="updateTitle">UPDATING CAPRI</h2>
+    <p class="update-note" id="updateNote">Pulling v4 down the wire. Hold still.</p>
+    <div class="update-track"><span class="update-fill" id="updateFill"></span></div>
+    <p class="update-pct" id="updatePct">0%</p>
+    <button id="updateAction" class="pill accent hidden" type="button">GET THE NEW BUILD</button>
+  </div>
+</section>
+
+<!-- ================================================= developer mode -->
+<section id="devScreen" class="dev-screen hidden" aria-label="Capri developer mode">
+  <header class="dev-top">
+    <div class="dev-brand"><span class="dev-pulse"></span> CAPRI <b>//</b> DEV MODE <em id="devWsLabel">no workspace</em></div>
+    <div class="dev-top-actions">
+      <button id="devOpenFolder" class="dev-btn" type="button">OPEN FOLDER</button>
+      <button id="devAddImages" class="dev-btn" type="button">ADD IMAGES</button>
+      <button id="devClose" class="dev-btn quiet" type="button" aria-label="Close developer mode">&times;</button>
+    </div>
+  </header>
+  <div class="dev-body">
+    <aside class="dev-rail">
+      <nav class="dev-tabs">
+        <button type="button" class="dev-tab active" data-dev-tab="explorer">WORKSPACE</button>
+        <button type="button" class="dev-tab" data-dev-tab="content">CONTENT</button>
+      </nav>
+      <div id="devExplorer" class="dev-pane">
+        <div class="dev-tree" id="devTree"><p class="dev-empty">Open a folder to give her a desk.</p></div>
+        <form id="devNameForm" class="dev-name hidden" autocomplete="off">
+          <input id="devNameInput" type="text" placeholder="name it, e.g. script.py" />
+          <button id="devNameOk" class="dev-mini" type="submit">CREATE</button>
+          <button id="devNameCancel" class="dev-mini quiet" type="button" aria-label="Cancel">&times;</button>
+        </form>
+        <div class="dev-rail-actions">
+          <button id="devNewFile" class="dev-mini wide" type="button">+ NEW FILE</button>
+          <button id="devNewFolder" class="dev-mini wide" type="button">+ NEW FOLDER</button>
+          <button id="devRefresh" class="dev-mini wide" type="button">↻ REFRESH</button>
+        </div>
+      </div>
+      <div id="devContent" class="dev-pane hidden">
+        <p class="dev-kicker">STUDIO</p>
+        <div class="dev-platforms">
+          <button type="button" class="dev-platform active" data-content-mode="shorts">▶ Shorts</button>
+          <button type="button" class="dev-platform" data-content-mode="story">▣ Stories</button>
+          <button type="button" class="dev-platform" data-content-mode="toon">✎ Toon</button>
+        </div>
+        <div id="devContentShorts" class="dev-subpane">
+          <p class="dev-kicker">PLATFORM</p>
+          <div class="dev-platforms">
+            <button type="button" class="dev-platform active" data-platform="youtube">▶ YouTube</button>
+            <button type="button" class="dev-platform" data-platform="both">⇄ Both</button>
+            <button type="button" class="dev-platform" data-platform="tiktok">♪ TikTok</button>
+          </div>
+          <button id="shortsPick" class="dev-btn wide" type="button">PICK VIDEOS</button>
+          <div id="shortsFiles" class="dev-files hidden"></div>
+          <p class="dev-hint">Pick one or several downloaded videos. The studio opens on the right: each video, its context, and every cut with its caption file.</p>
+        </div>
+        <div id="devContentStory" class="dev-subpane hidden">
+          <p class="dev-kicker">FORMAT</p>
+          <div class="dev-platforms dev-cams">
+            <button type="button" class="dev-platform active" data-story-type="whatif">What If</button>
+            <button type="button" class="dev-platform" data-story-type="how">How It Works</button>
+            <button type="button" class="dev-platform" data-story-type="truestory">True Story</button>
+          </div>
+          <p class="dev-kicker">TOPIC</p>
+          <textarea id="storyTopic" rows="4" placeholder="e.g. what if the ocean went still for 60 seconds"></textarea>
+          <p class="dev-kicker">FRAME</p>
+          <div class="dev-platforms">
+            <button type="button" class="dev-platform active" data-story-aspect="vertical">▯ 9:16</button>
+            <button type="button" class="dev-platform" data-story-aspect="wide">▭ 16:9</button>
+          </div>
+          <p class="dev-kicker">LENGTH</p>
+          <div class="dev-platforms">
+            <button type="button" class="dev-platform" data-story-secs="15">15s</button>
+            <button type="button" class="dev-platform active" data-story-secs="20">20s</button>
+            <button type="button" class="dev-platform" data-story-secs="30">30s</button>
+            <button type="button" class="dev-platform" data-story-secs="60">1m</button>
+            <button type="button" class="dev-platform" data-story-secs="120">2m</button>
+            <button type="button" class="dev-platform" data-story-secs="180">3m</button>
+          </div>
+          <p class="dev-hint">She writes the hook, the beats and the payoff, then renders every frame here: miniature CGI scenes, slow dolly moves, volumetric light, film grain, documentary subtitles and a real MP4. Type any "what if", mechanism or true event. Films render in real time, so a 3-minute film takes 3 minutes.</p>
+        </div>
+        <div id="devContentToon" class="dev-subpane hidden">
+          <p class="dev-kicker">IDEA</p>
+          <textarea id="toonPrompt" rows="4" placeholder="e.g. luffy punches zoro off the ship, or a cat races a dog through the city"></textarea>
+          <p class="dev-kicker">STYLE</p>
+          <div class="dev-platforms dev-cams">
+            <button type="button" class="dev-platform active" data-toon-style="cocomelon">Toddler 3D</button>
+            <button type="button" class="dev-platform" data-toon-style="flat">Flat 2D</button>
+            <button type="button" class="dev-platform" data-toon-style="chibi">Chibi</button>
+            <button type="button" class="dev-platform" data-toon-style="sticker">Sticker</button>
+          </div>
+          <p class="dev-kicker">FRAME</p>
+          <div class="dev-platforms">
+            <button type="button" class="dev-platform active" data-toon-aspect="vertical">▯ 9:16</button>
+            <button type="button" class="dev-platform" data-toon-aspect="wide">▭ 16:9</button>
+          </div>
+          <p class="dev-kicker">LENGTH</p>
+          <div class="dev-platforms">
+            <button type="button" class="dev-platform" data-toon-secs="10">10s</button>
+            <button type="button" class="dev-platform active" data-toon-secs="15">15s</button>
+            <button type="button" class="dev-platform" data-toon-secs="20">20s</button>
+            <button type="button" class="dev-platform" data-toon-secs="30">30s</button>
+            <button type="button" class="dev-platform" data-toon-secs="60">1m</button>
+            <button type="button" class="dev-platform" data-toon-secs="120">2m</button>
+            <button type="button" class="dev-platform" data-toon-secs="180">3m</button>
+            <button type="button" class="dev-platform" data-toon-secs="240">4m</button>
+            <button type="button" class="dev-platform" data-toon-secs="300">5m</button>
+            <button type="button" class="dev-platform" data-toon-secs="360">6m</button>
+            <button type="button" class="dev-platform" data-toon-secs="420">7m</button>
+            <button type="button" class="dev-platform" data-toon-secs="480">8m</button>
+          </div>
+          <button id="toonMusic" class="dev-mini wide" type="button" aria-pressed="true">MUSIC: ON</button>
+          <button id="toonPick" class="dev-btn wide" type="button">ADD CHARACTER PHOTO</button>
+          <div id="toonFiles" class="dev-files hidden"></div>
+          <p class="dev-hint">Type any idea - a fight, a race, a joke, a rescue. She casts the characters, writes the beats, animates every frame, scores it and cuts a real MP4. Each photo becomes a character's face, in order: add one per character (Luffy, then Zoro) and they fight as themselves. Poses now come in sequences - anticipation, action, follow-through - and she remembers your cast between renders. Name any place or prop (flooded library, gustav's trophy, neon subway) and she draws it. Long toons render in real time, so an 8-minute toon takes 8 minutes; keep the window open.</p>
+        </div>
+      </div>
+      <button id="devExit" class="dev-btn quiet wide dev-exit" type="button">&times; CLOSE DEV MODE</button>
+    </aside>
+    <main class="dev-main">
+      <nav class="dev-viewtabs">
+        <button type="button" class="dev-viewtab active" data-dev-view="chat">AGENT</button>
+        <button type="button" class="dev-viewtab" data-dev-view="editor">EDITOR</button>
+        <button type="button" class="dev-viewtab" data-dev-view="terminal">TERMINAL</button>
+      </nav>
+      <div id="devYoutubeView" class="dev-view hidden">
+        <div class="yt-scroll">
+          <header class="yt-head">
+            <div class="yt-head-text">
+              <p class="dev-kicker">SHORTS STUDIO</p>
+              <h3 id="ytVideoTitle">No video selected</h3>
+              <p id="ytVideoMeta" class="yt-meta">Pick a downloaded video in the rail. She watches the whole thing, keeps the moments people can't scroll past, and edits each one.</p>
+            </div>
+            <div class="yt-head-actions">
+              <button id="shortsRun" class="dev-btn accent" type="button" disabled>ANALYZE &amp; CUT</button>
+              <button id="shortsContinue" class="dev-btn wide hidden" type="button">CONTINUE</button>
+            </div>
+          </header>
+          <div class="yt-tools">
+            <button id="shortsFolder" class="dev-btn quiet" type="button">CHANGE OUTPUT FOLDER</button>
+            <label class="yt-check"><input id="shortsFresh" type="checkbox" /> <span>Fresh transcription (ignore the saved one)</span></label>
+          </div>
+          <div id="ytContext" class="yt-context hidden">
+            <video id="ytPreview" class="yt-preview" controls preload="metadata"></video>
+            <dl class="yt-facts">
+              <div><dt>LENGTH</dt><dd id="ytFactLength">-</dd></div>
+              <div><dt>FRAME</dt><dd id="ytFactFrame">-</dd></div>
+              <div><dt>PLATFORM</dt><dd id="ytFactPlatform">-</dd></div>
+              <div><dt>SOURCE</dt><dd id="ytFactSource">-</dd></div>
+              <div><dt>SHORTS LAND IN</dt><dd id="ytFactOutput">-</dd></div>
+            </dl>
+          </div>
+          <div id="shortsProgress" class="dev-progress hidden"></div>
+          <div id="shortsResult" class="yt-results hidden"></div>
+        </div>
+      </div>
+      <div id="devStoryView" class="dev-view hidden">
+        <div class="yt-scroll">
+          <header class="yt-head">
+            <div class="yt-head-text">
+              <p class="dev-kicker">STORIES // CINEMATIC ENGINE</p>
+              <h3 id="storyTitle">No topic yet</h3>
+              <p id="storyMeta" class="yt-meta">Pick What If, How It Works or True Story in the rail, type the topic, and she renders the whole explainer short with miniature CGI scenes and documentary captions.</p>
+            </div>
+            <button id="storyRun" class="dev-btn accent" type="button" disabled>MAKE FILM</button>
+          </header>
+          <div id="storyStage" class="toon-stage hidden"></div>
+          <div id="storyProgress" class="dev-progress hidden"></div>
+          <div id="storyResult" class="yt-results hidden"></div>
+        </div>
+      </div>
+      <div id="devToonView" class="dev-view hidden">
+        <div class="yt-scroll">
+          <header class="yt-head">
+            <div class="yt-head-text">
+              <p class="dev-kicker">TOON // CARTOON ENGINE</p>
+              <h3 id="toonTitle">No idea yet</h3>
+              <p id="toonMeta" class="yt-meta">Type an idea in the rail. She writes the story beats, animates a rigged toon with a painted world, scores it, and hands back a real MP4.</p>
+            </div>
+            <div class="toon-head-actions">
+              <button id="toonThumbRun" class="dev-btn" type="button" disabled>THUMBNAIL</button>
+              <button id="toonRun" class="dev-btn accent" type="button" disabled>ANIMATE SHORT</button>
+            </div>
+          </header>
+          <div id="toonStage" class="toon-stage hidden"></div>
+          <div id="toonProgress" class="dev-progress hidden"></div>
+          <div id="toonResult" class="yt-results hidden"></div>
+        </div>
+      </div>
+      <div id="devChat" class="dev-view">
+        <div id="devLog" class="dev-log"></div>
+        <div id="devAttach" class="dev-attach hidden"></div>
+        <form id="devForm" class="dev-composer">
+          <textarea id="devInput" rows="2" placeholder="Tell her what to build. Enter sends, Shift+Enter breaks the line."></textarea>
+          <button id="devSend" class="dev-btn accent" type="submit">RUN</button>
+        </form>
+      </div>
+      <div id="devEditorView" class="dev-view hidden">
+        <div class="dev-editor-bar">
+          <span id="devFileLabel">no file</span>
+          <span id="devDirty" class="dev-dirty"></span>
+          <span class="dev-grow"></span>
+          <button id="devSave" class="dev-mini" type="button">SAVE</button>
+        </div>
+        <textarea id="devEditor" spellcheck="false" placeholder="Open a file from the workspace."></textarea>
+      </div>
+      <div id="devTerminalView" class="dev-view hidden"><pre id="devTerminal">// commands and their output land here</pre></div>
+    </main>
+  </div>
+  <div id="devPerm" class="dev-perm hidden">
+    <div class="dev-perm-card">
+      <p class="dev-kicker">SHE WANTS TO TOUCH THE MACHINE</p>
+      <pre id="devPermCmd"></pre>
+      <div class="dev-perm-actions">
+        <button id="devPermOnce" class="dev-btn accent" type="button">RUN ONCE</button>
+        <button id="devPermAlways" class="dev-btn" type="button">ALWAYS THIS SESSION</button>
+        <button id="devPermDeny" class="dev-btn quiet" type="button">DENY</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================= capri cut -->
+<section id="liveScreen" class="live-screen hidden" aria-label="Capri Live recording and streaming studio">
+  <header class="live-topbar">
+    <button id="liveClose" class="live-icon-btn" type="button" title="Close Capri Live" aria-label="Close Capri Live">←</button>
+    <div class="live-title">CAPRI <span>LIVE</span></div>
+    <div id="liveRecBadge" class="live-rec-badge hidden"><i></i> REC <span id="liveRecTime">00:00</span></div>
+    <div id="liveLiveBadge" class="live-live-badge hidden">LIVE <span id="liveLiveTime"></span></div>
+    <div class="live-top-actions">
+      <button id="liveRecordBtn" class="live-btn" type="button" disabled>● Record</button>
+      <button id="livePauseBtn" class="live-btn quiet" type="button" disabled>Pause</button>
+      <button id="liveReplayBtn" class="live-btn" type="button" disabled>↺ Instant Replay</button>
+      <select id="livePlatform" class="live-select" aria-label="Stream platform">
+        <option value="twitch">Twitch</option>
+        <option value="youtube">YouTube</option>
+      </select>
+      <input id="liveKey" type="password" class="live-input" placeholder="Stream key (this session only)" autocomplete="off" aria-label="Stream key" />
+      <button id="liveKeySave" class="live-btn quiet" type="button">Save key</button>
+      <button id="liveStreamBtn" class="live-btn live-go" type="button" disabled>Go Live</button>
+    </div>
+  </header>
+  <div class="live-main">
+    <aside class="live-rail">
+      <div class="live-block">
+        <p class="live-kicker">SOURCE</p>
+        <div id="liveSources" class="live-sources"><p class="live-note">Loading sources…</p></div>
+        <div class="live-row">
+          <button id="liveRefreshSources" class="live-btn quiet" type="button">Refresh</button>
+          <button id="liveCaptureBtn" class="live-btn accent" type="button">Capture</button>
+        </div>
+        <p class="live-note" id="liveSourceName">Nothing captured yet</p>
+      </div>
+      <div class="live-block">
+        <p class="live-kicker">AUDIO MIXER</p>
+        <label class="live-check"><input type="checkbox" id="liveMicToggle" checked /> Microphone</label>
+        <div class="live-meter"><i id="liveMicMeter"></i></div>
+        <label class="live-range"><span>Mic level</span><input type="range" id="liveMicGain" min="0" max="2" step="0.05" value="1" /></label>
+        <label class="live-check"><input type="checkbox" id="liveSysToggle" checked /> System audio</label>
+        <div class="live-meter"><i id="liveSysMeter"></i></div>
+        <label class="live-range"><span>System level</span><input type="range" id="liveSysGain" min="0" max="2" step="0.05" value="1" /></label>
+      </div>
+      <div class="live-block">
+        <p class="live-kicker">RECORDING</p>
+        <label class="live-field">Quality<select id="liveQuality" class="live-select"></select></label>
+        <label class="live-field">Replay buffer<select id="liveBuffer" class="live-select">
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="120">2 minutes</option>
+          <option value="300">5 minutes (uses more RAM)</option>
+        </select></label>
+        <label class="live-check"><input type="checkbox" id="liveGameToggle" checked /> Detect foreground game / app</label>
+        <label class="live-field">Your games (comma separated)<input id="liveGames" type="text" class="live-input" placeholder="cs2, valorant, minecraft…" /></label>
+        <p class="live-note">Highlights come from real signals in your capture — audio spikes, scene changes and motion. Capri never sees inside the game itself.</p>
+      </div>
+    </aside>
+    <div class="live-stage">
+      <div class="live-preview-wrap">
+        <video id="livePreview" autoplay playsinline></video>
+        <div class="live-preview-empty" id="livePreviewEmpty">Pick a screen or window on the left, then press Capture</div>
+        <div class="live-preview-stats">
+          <span id="liveStatRes">—</span><span id="liveStatFps">— fps</span><span id="liveStatBitrate">— Mbps</span>
+        </div>
+      </div>
+      <div id="liveReviewWrap" class="live-review-wrap hidden">
+        <video id="liveReview" controls playsinline></video>
+        <button id="liveReviewClose" class="live-btn quiet" type="button">Close replay</button>
+      </div>
+      <div class="live-nowplaying"><span id="liveNowPlaying">Foreground app detection off</span></div>
+    </div>
+    <aside class="live-side">
+      <div class="live-side-head">
+        <p class="live-kicker" style="margin:0">HIGHLIGHTS</p>
+        <label class="live-field inline">Personality<select id="livePersonality" class="live-select"></select></label>
+      </div>
+      <div id="liveHighlights" class="live-highlights">
+        <p class="live-note">No highlights yet. Capture something loud, fast or sudden and Capri Live will clip the moment around it for your review.</p>
+      </div>
+    </aside>
+  </div>
+  <footer class="live-statusbar">
+    <span id="liveStatus">Ready</span>
+    <span id="liveDirPath"></span>
+    <button id="livePickDir" class="live-btn quiet" type="button">Folder…</button>
+    <button id="liveOpenDir" class="live-btn quiet" type="button">Open folder</button>
+  </footer>
+</section>
+<section id="cutScreen" class="cut-screen hidden" aria-label="Capri Cut video editor">
+  <header class="cut-top">
+    <div class="cut-brand"><span class="cut-brand-mark"></span><b>CAPRI CUT</b><span class="cut-version">LOCAL STUDIO</span></div>
+    <input id="cutProjectName" class="cut-project-name" aria-label="Project name" value="Untitled edit" maxlength="80" />
+    <div class="cut-top-actions">
+      <button id="cutMenuOpen" class="cut-btn quiet cut-menu-trigger" type="button" aria-controls="cutProjectMenu" aria-expanded="false"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Projects</button>
+      <button id="cutUndo" class="cut-btn cut-icon-btn" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+      <button id="cutRedo" class="cut-btn cut-icon-btn" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+      <button id="cutInspectorToggle" class="cut-btn quiet cut-inspector-toggle" type="button" aria-controls="cutInspectorBody" aria-expanded="false">Inspector</button>
+      <span class="cut-top-sep"></span>
+      <button id="cutOutput" class="cut-btn quiet" type="button">Output Folder</button>
+      <button id="cutExportOpen" class="cut-btn accent" type="button"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Export</button>
+      <button id="cutClose" class="cut-btn quiet cut-icon-btn" type="button" aria-label="Return to Capri" title="Return to Capri"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    </div>
+  </header>
+
+  <div class="cut-workspace">
+    <aside class="cut-library">
+      <nav class="cut-tools" aria-label="Editing tools">
+        <button class="cut-tool active" type="button" data-cut-tool="media">MEDIA</button>
+        <button class="cut-tool" type="button" data-cut-tool="text">TEXT</button>
+        <button class="cut-tool" type="button" data-cut-tool="audio">AUDIO</button>
+        <button class="cut-tool" type="button" data-cut-tool="effects">EFFECTS</button>
+        <button class="cut-tool" type="button" data-cut-tool="transitions">TRANSITIONS</button>
+        <button class="cut-tool" type="button" data-cut-tool="filters">FILTERS</button>
+      </nav>
+
+      <div class="cut-tool-pane active" data-cut-pane="media">
+        <button id="cutImport" class="cut-btn wide accent" type="button">IMPORT MEDIA</button>
+        <div class="cut-media-toolbar">
+          <input id="cutMediaSearch" class="cut-preset-search" type="search" placeholder="Search media..." aria-label="Search media" />
+          <select id="cutMediaSort" class="cut-field cut-media-sort" aria-label="Sort media">
+            <option value="recent">Recent</option>
+            <option value="name">Name</option>
+            <option value="duration">Duration</option>
+            <option value="type">Type</option>
+          </select>
+        </div>
+        <p class="cut-hint">Video, images and audio. Files stay on this PC.</p>
+        <div id="cutMediaList" class="cut-media-list"><p class="cut-empty">Your media bin is empty.</p></div>
+        <p class="cut-kicker">GENERATORS</p>
+        <div id="cutGeneratorGrid" class="cut-preset-grid"></div>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="text">
+        <p class="cut-kicker">ADD TEXT</p>
+        <div id="cutTextPresetGrid" class="cut-preset-grid"></div>
+        <p class="cut-kicker">FONT STYLE</p>
+        <select id="cutQuickFont" class="cut-field" aria-label="Quick font">
+          <option>Inter</option><option>Chakra Petch</option><option>JetBrains Mono</option><option>Montserrat</option><option>Bebas Neue</option><option>Oswald</option><option>Poppins</option><option>Roboto</option><option>Arial Black</option><option>Arial</option><option>Bahnschrift</option><option>Calibri</option><option>Cambria</option><option>Cascadia Code</option><option>Comic Sans MS</option><option>Consolas</option><option>Georgia</option><option>Impact</option><option>Segoe Print</option><option>Segoe UI</option><option>Tahoma</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option>
+        </select>
+        <div class="cut-preset-grid three">
+          <button class="cut-preset" type="button" data-text-style="bold">BOLD</button>
+          <button class="cut-preset" type="button" data-text-style="italic">ITALIC</button>
+          <button class="cut-preset" type="button" data-text-style="shadow">SHADOW</button>
+          <button class="cut-preset" type="button" data-text-style="outline">OUTLINE</button>
+          <button class="cut-preset" type="button" data-text-style="neon">NEON</button>
+          <button class="cut-preset" type="button" data-text-style="glitch">GLITCH</button>
+          <button class="cut-preset" type="button" data-text-style="nobg">NO BG</button>
+        </div>
+        <p class="cut-hint">Select text on the timeline to change wording, timing, colour and animation.</p>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="audio">
+        <button id="cutImportAudio" class="cut-btn wide accent" type="button">ADD MUSIC / AUDIO</button>
+        <p class="cut-kicker">AUDIO TOOLS</p>
+        <div id="cutAudioToolGrid" class="cut-preset-grid"></div>
+        <p class="cut-hint">Reverse, volume, fades and finishing are available in the inspector. MP3 export extracts the finished mix.</p>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="effects">
+        <p class="cut-kicker">EFFECTS &amp; GRADING</p>
+        <input class="cut-preset-search" type="search" data-preset-search placeholder="Search effects" aria-label="Search effects" />
+        <div class="cut-cat-bar" data-cat-bar="effects">
+          <button class="cut-cat-pill active" type="button" data-cat="all">OpenScene</button>
+          <button class="cut-cat-pill" type="button" data-cat="kadro">Kadro</button>
+          <button class="cut-cat-pill" type="button" data-cat="color">Color</button>
+          <button class="cut-cat-pill" type="button" data-cat="blur">Blur &amp; Glow</button>
+          <button class="cut-cat-pill" type="button" data-cat="stylize">Stylize</button>
+          <button class="cut-cat-pill" type="button" data-cat="fav">Favs</button>
+        </div>
+        <div id="cutEffectsGrid" class="cut-preset-grid effects"></div>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="transitions">
+        <p class="cut-kicker">TRANSITIONS</p>
+        <input class="cut-preset-search" type="search" data-preset-search placeholder="Search transitions" aria-label="Search transitions" />
+        <div class="cut-cat-bar" data-cat-bar="transitions">
+          <button class="cut-cat-pill active" type="button" data-cat="all">OpenScene</button>
+          <button class="cut-cat-pill" type="button" data-cat="kadro">Kadro</button>
+          <button class="cut-cat-pill" type="button" data-cat="basic">Basic</button>
+          <button class="cut-cat-pill" type="button" data-cat="wipe">Wipe</button>
+          <button class="cut-cat-pill" type="button" data-cat="slide">Slide</button>
+          <button class="cut-cat-pill" type="button" data-cat="zoom">Zoom &amp; FX</button>
+          <button class="cut-cat-pill" type="button" data-cat="fav">Favs</button>
+        </div>
+        <div id="cutTransitionsGrid" class="cut-preset-grid effects"></div>
+      </div>
+      <div class="cut-tool-pane" data-cut-pane="filters">
+        <p class="cut-kicker">COLOUR &amp; LUT PRESETS</p>
+        <input class="cut-preset-search" type="search" data-preset-search placeholder="Search filters" aria-label="Search filters" />
+        <div class="cut-cat-bar" data-cat-bar="filters">
+          <button class="cut-cat-pill active" type="button" data-cat="all">OpenScene</button>
+          <button class="cut-cat-pill" type="button" data-cat="kadro">Kadro</button>
+          <button class="cut-cat-pill" type="button" data-cat="color">Grading</button>
+          <button class="cut-cat-pill" type="button" data-cat="blur">Soft &amp; Glow</button>
+          <button class="cut-cat-pill" type="button" data-cat="fav">Favs</button>
+        </div>
+        <div id="cutFiltersGrid" class="cut-preset-grid effects"></div>
+        <p class="cut-hint">Fine-tune brightness, contrast and saturation in the inspector.</p>
+      </div>
+    </aside>
+    <div class="cut-resizer" data-resize="library" role="separator" tabindex="0" aria-label="Resize media and effects panel" aria-orientation="vertical" aria-valuemin="112" aria-valuemax="480" aria-valuenow="218"></div>
+
+    <main class="cut-center">
+      <div class="cut-preview-shell">
+        <div class="cut-preview-stack">
+          <video id="cutPreview" class="cut-preview" playsinline preload="metadata" title="Click to play or pause"></video>
+          <img id="cutPreviewImg" class="cut-preview-img hidden" alt="" />
+          <canvas id="cutFxCanvas" class="cut-fx-canvas hidden" aria-hidden="true"></canvas>
+          <div id="cutTextLayer" class="cut-text-layer hidden"><span id="cutTextSpan"></span></div>
+          <audio id="cutAudioPreview" preload="metadata"></audio>
+          <div id="cutGuidesOverlay" class="cut-guides-overlay hidden" aria-hidden="true"></div>
+          <div id="cutCanvasOverlay" class="cut-canvas-overlay hidden">
+            <div id="cutTransformBox" class="cut-transform-box">
+              <span class="cut-transform-label" id="cutTransformLabel"></span>
+              <button class="cut-transform-handle nw" type="button" data-canvas-handle="nw" aria-label="Resize top-left"></button>
+              <button class="cut-transform-handle n" type="button" data-canvas-handle="n" aria-label="Resize top edge"></button>
+              <button class="cut-transform-handle ne" type="button" data-canvas-handle="ne" aria-label="Resize top-right"></button>
+              <button class="cut-transform-handle e" type="button" data-canvas-handle="e" aria-label="Resize right side"></button>
+              <button class="cut-transform-handle se" type="button" data-canvas-handle="se" aria-label="Resize bottom-right"></button>
+              <button class="cut-transform-handle s" type="button" data-canvas-handle="s" aria-label="Resize bottom edge"></button>
+              <button class="cut-transform-handle sw" type="button" data-canvas-handle="sw" aria-label="Resize bottom-left"></button>
+              <button class="cut-transform-handle w" type="button" data-canvas-handle="w" aria-label="Resize left side"></button>
+            </div>
+          </div>
+        </div>
+        <div id="cutPreviewEmpty" class="cut-preview-empty"><b>DROP IN A STORY</b><span>Import media to start your edit.</span></div>
+        <div id="cutRenderState" class="cut-render-state hidden">RENDERING PREVIEW</div>
+        <div id="cutEffectDrop" class="cut-effect-drop hidden" aria-hidden="true"><b>DROP EFFECT HERE</b><span>Applies to the selected video or image clip</span></div>
+      </div>
+      <div id="cutActiveLook" class="cut-active-look hidden" aria-label="Active video look">
+        <span class="cut-active-look-icon" aria-hidden="true">✦</span>
+        <b id="cutActiveLookName">CLEAN</b>
+        <label class="cut-look-strength"><span>STRENGTH</span><input id="cutLookAmount" type="range" min="0" max="100" step="1" value="100" aria-label="Look strength" /></label>
+        <button id="cutLookRemove" class="cut-active-look-remove" type="button" aria-label="Remove active look" title="Remove look">&times;</button>
+      </div>
+      <div class="cut-playbar">
+        <div class="cut-transport" role="group" aria-label="Transport controls">
+          <button id="cutJumpStart" class="cut-mini quiet" type="button" title="Jump to start (Home)" aria-label="Jump to start"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-9 7 9 7V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="cutStepBack" class="cut-mini quiet" type="button" title="Step back (Left Arrow)" aria-label="Step back"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="cutPlayToggle2" class="cut-mini accent" type="button" data-playback="toggle" title="Play / Pause (Space)" aria-label="Play or pause"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor"/></svg></button>
+          <button id="cutStepFwd" class="cut-mini quiet" type="button" title="Step forward (Right Arrow)" aria-label="Step forward"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="cutJumpEnd" class="cut-mini quiet" type="button" title="Jump to end (End)" aria-label="Jump to end"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <span id="cutTime" class="cut-time">00:00.0 / 00:00.0</span>
+        <input id="cutSeek" class="cut-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek video" />
+        <button id="cutGuidesToggle" class="cut-mini quiet" type="button" aria-pressed="false" title="Toggle safe-zone & grid guides"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18" fill="none" stroke="currentColor" stroke-width="1.35"/></svg></button>
+        <button id="cutMuteToggle" class="cut-mini quiet" type="button" title="Mute / Unmute preview" aria-label="Mute preview"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></button>
+        <div class="cut-ratio-picker" id="cutRatioPicker">
+          <button id="cutRatioBtn" class="cut-mini cut-ratio-trigger" type="button" aria-haspopup="true" aria-expanded="false" title="Change canvas aspect ratio">
+            <span class="cut-ratio-shape" id="cutRatioShape" aria-hidden="true"></span>
+            <span id="cutRatioLabel" class="cut-ratio-label">16:9</span>
+            <svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="cutRatioMenu" class="cut-ratio-menu hidden" role="menu" aria-label="Aspect ratio options"></div>
+        </div>
+      </div>
+      <section id="cutCoach" class="cut-coach collapsed" aria-label="AI editing suggestions">
+        <div class="cut-coach-head">
+          <div><span class="cut-live-dot"></span><b>Capri Edit Read</b></div>
+          <div class="cut-coach-actions">
+            <button id="cutAnalyse" class="cut-mini" type="button">Analyze Video</button>
+            <button id="cutCoachToggle" class="cut-mini quiet" type="button" aria-expanded="false" title="Expand or collapse AI coach"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+        </div>
+        <p id="cutAnalysisText" class="cut-analysis">Import a video and I'll read the picture, pacing and sound, then suggest effects, transitions, fonts and audio finishing.</p>
+        <div id="cutSuggestions" class="cut-suggestions"></div>
+      </section>
+    </main>
+    <div class="cut-resizer" data-resize="inspector" role="separator" tabindex="0" aria-label="Resize inspector panel" aria-orientation="vertical" aria-valuemin="220" aria-valuemax="480" aria-valuenow="262"></div>
+
+    <aside class="cut-inspector">
+      <div class="cut-inspector-head"><b id="cutInspectorTitle">PROJECT</b><span id="cutInspectorKind">CANVAS</span></div>
+      <div id="cutInspectorBody" class="cut-inspector-body"></div>
+    </aside>
+  </div>
+
+  <section class="cut-timeline" aria-label="Timeline">
+    <div class="cut-timeline-tools">
+      <button id="cutAddTrack" class="cut-mini" type="button" title="Add a video track above the main track">+ Video track</button>
+      <button id="cutSplit" class="cut-mini" type="button" title="Split at playhead (Ctrl+B / S)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M20 4 8.2 15.8M14.5 14.5 20 20M8.2 8.2 12 12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Split</button>
+      <button id="cutReverse" class="cut-mini" type="button" disabled><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg> Reverse</button>
+      <button id="cutDuplicate" class="cut-mini" type="button" title="Duplicate selected (Ctrl+D)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Duplicate</button>
+      <button id="cutDelete" class="cut-mini quiet cut-delete-btn" type="button" aria-label="Delete selected item" title="Delete (Del)"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m-9 0 1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span class="cut-top-sep"></span>
+      <button id="cutSnapToggle" class="cut-mini active" type="button" aria-pressed="true" title="Snap playhead & clips"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15-4-4 7-7 4 4M14 7l4 4-7 7-4-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12a3 3 0 1 0 0-4.2" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg> Snap</button>
+      <button id="cutResizeToggle" class="cut-mini" type="button" aria-haspopup="dialog" aria-expanded="false" title="Resize canvas / aspect ratio"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg> Resize</button>
+      <span class="cut-timeline-status" id="cutTimelineStatus">0 CLIPS</span>
+      <div class="cut-zoom-cluster" role="group" aria-label="Timeline zoom">
+        <button id="cutZoomOut" class="cut-mini quiet" type="button" title="Zoom out (-)" aria-label="Zoom out"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <input id="cutZoom" class="cut-zoom-slider" type="range" min="10" max="120" step="2" value="26" aria-label="Timeline zoom" />
+        <button id="cutZoomIn" class="cut-mini quiet" type="button" title="Zoom in (+)" aria-label="Zoom in"><svg class="cut-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+        <button id="cutZoomFit" class="cut-mini quiet" type="button" title="Fit timeline to window">Fit</button>
+      </div>
+    </div>
+    <div id="cutResizePop" class="cut-context-menu cut-resize-pop hidden" role="dialog" aria-label="Resize canvas">
+      <p class="cut-kicker">CANVAS SIZE</p>
+      <div class="cut-resize-ratios">
+        <button type="button" data-resize-ratio="16:9">16:9<span>1280×720</span></button>
+        <button type="button" data-resize-ratio="9:16">9:16<span>720×1280</span></button>
+        <button type="button" data-resize-ratio="1:1">1:1<span>960×960</span></button>
+        <button type="button" data-resize-ratio="4:5">4:5<span>864×1080</span></button>
+        <button type="button" data-resize-ratio="4:3">4:3<span>1440×1080</span></button>
+        <button type="button" data-resize-ratio="3:4">3:4<span>810×1080</span></button>
+        <button type="button" data-resize-ratio="21:9">21:9<span>1680×720</span></button>
+      </div>
+      <div class="cut-resize-custom">
+        <label>WIDTH<input id="cutResizeW" class="cut-field" type="number" min="320" max="3840" step="2" /></label>
+        <label>HEIGHT<input id="cutResizeH" class="cut-field" type="number" min="180" max="2160" step="2" /></label>
+        <button id="cutResizeApply" type="button" class="cut-mini">APPLY</button>
+      </div>
+      <div class="cut-resize-fitrow">
+        <button type="button" class="cut-mini quiet" data-resize-fit="contain">FIT</button>
+        <button type="button" class="cut-mini quiet" data-resize-fit="cover">FILL</button>
+        <button type="button" class="cut-mini quiet" data-resize-matchsize>ORIGINAL SIZE</button>
+      </div>
+      <p class="cut-inspector-note" id="cutResizeNote">Ratios resize the canvas instantly. Fit/Fill and Original Size use the selected clip, or the clip at the playhead.</p>
+    </div>
+    <div class="cut-timeline-scroll">
+      <div id="cutTimelineInner" class="cut-timeline-inner">
+        <div id="cutRuler" class="cut-ruler"></div>
+        <div class="cut-track-label cut-look-label">LOOK</div><div id="cutLookTrack" class="cut-track look-track"></div>
+        <div class="cut-track-label">VIDEO</div><div id="cutVideoTrack" class="cut-track video-track"></div>
+        <div class="cut-track-label">TEXT</div><div id="cutTextTrack" class="cut-track text-track"></div>
+        <div class="cut-track-label">AUDIO</div><div id="cutAudioTrack" class="cut-track audio-track"></div>
+        <div id="cutPlayhead" class="cut-playhead" role="slider" tabindex="0" aria-label="Timeline position" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="cutProjectMenu" class="cut-project-menu hidden" role="dialog" aria-modal="true" aria-labelledby="cutProjectMenuTitle">
+    <div class="cut-project-menu-glow" aria-hidden="true"></div>
+    <div class="cut-project-menu-head">
+      <div><p class="cut-kicker">YOUR LOCAL WORKSPACE</p><h2 id="cutProjectMenuTitle">PROJECTS</h2></div>
+      <button id="cutMenuClose" class="cut-btn quiet cut-icon-btn" type="button" aria-label="Back to editor">&times;</button>
+    </div>
+    <button id="cutNewProject" class="cut-new-project" type="button"><span aria-hidden="true">＋</span><b>MAKE NEW PROJECT</b><small>Start with a clean canvas</small></button>
+    <div class="cut-project-list-head"><b>PREVIOUS PROJECTS</b><span id="cutProjectCount">0 SAVED</span></div>
+    <div id="cutProjectList" class="cut-project-list"></div>
+    <div class="cut-project-menu-actions">
+      <button id="cutMenuReturn" class="cut-btn quiet" type="button">RETURN TO MENU</button>
+      <button id="cutMenuCapri" class="cut-btn accent" type="button">RETURN BACK TO CAPRI</button>
+    </div>
+  </section>
+
+  <div id="cutExportSheet" class="cut-modal hidden" role="dialog" aria-modal="true" aria-label="Export video">
+    <div class="cut-modal-card">
+      <p class="cut-kicker">FINISH YOUR EDIT</p>
+      <h2>EXPORT</h2>
+      <label class="cut-field-label">FORMAT</label>
+      <div class="cut-export-formats">
+        <button class="cut-format active" type="button" data-export-format="mp4"><b>MP4</b><span>H.264 VIDEO + AAC AUDIO</span></button>
+        <button class="cut-format" type="button" data-export-format="mp3"><b>MP3</b><span>AUDIO ONLY</span></button>
+      </div>
+      <label class="cut-field-label" for="cutExportRatio">ASPECT RATIO</label>
+      <select id="cutExportRatio" class="cut-field">
+        <option value="CUSTOM">CURRENT — Custom canvas</option><option value="16:9">16:9 — Landscape</option><option value="9:16">9:16 — Vertical</option><option value="1:1">1:1 — Square</option><option value="4:5">4:5 — Social portrait</option><option value="3:4">3:4 — Classic portrait</option><option value="21:9">21:9 — Cinematic</option>
+      </select>
+      <p id="cutExportNote" class="cut-hint">Exports are saved to your Capri Cut output folder.</p>
+      <div class="cut-modal-actions"><button id="cutExportCancel" class="cut-btn quiet" type="button">CANCEL</button><button id="cutExportRun" class="cut-btn accent" type="button">EXPORT MP4</button></div>
+      <div id="cutExportProgress" class="cut-export-progress hidden"><span></span><b>RENDERING LOCALLY</b></div>
+      <div id="cutExportResult" class="cut-export-result hidden"><p id="cutExportResultText"></p><button id="cutExportOpenFile" class="cut-mini" type="button">OPEN FILE</button><button id="cutExportRevealFile" class="cut-mini" type="button">SHOW IN FOLDER</button></div>
+    </div>
+  </div>
+  <div id="cutContextMenu" class="cut-context-menu hidden" role="menu" aria-label="Clip actions"></div>
+</section>
+
+<section id="osApps" class="sheet hidden" aria-label="Capri apps">
+  <div class="sheet-head">
+    <h2>APPS</h2>
+    <button class="icon" type="button" data-close="osApps" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <p class="hint">Every module she carries, one click from the rail.</p>
+    <div class="os-app-grid">
+      <button class="os-app" type="button" data-app="memory">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx=".8" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="10.2" y="10.2" width="3.6" height="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M9.6 7V4.6M14.4 7V4.6M9.6 19.4V17M14.4 19.4V17M7 9.6H4.6M7 14.4H4.6M19.4 9.6H17M19.4 14.4H17" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span>
+        <span class="os-app-name">MEMORY VAULT</span>
+        <span class="os-app-desc">Search everything she remembers.</span>
+      </button>
+      <button class="os-app" type="button" data-app="recorder">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".55"/><circle cx="12" cy="12" r="3.4" fill="currentColor"/></svg></span>
+        <span class="os-app-name">SIDE RECORDER</span>
+        <span class="os-app-desc">Capture your side of the room.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="ai">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI AI</span>
+        <span class="os-app-desc">Personal AI assistant.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="cut">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI CUT</span>
+        <span class="os-app-desc">Professional video editing.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="live">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI LIVE</span>
+        <span class="os-app-desc">Recording &amp; AI clipping.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="craft">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CAPRI CRAFT</span>
+        <span class="os-app-desc">Minecraft launcher &amp; mods.</span>
+      </button>
+      <button class="os-app" type="button" data-eco-app="dev" id="ecoDevCardSheet">
+        <span class="os-app-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="4" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13.7" y="13.7" width="6.3" height="6.3" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+        <span class="os-app-name">CLIPPING / AI VIDEOS</span>
+        <span class="os-app-desc">AI cuts the good parts, names &amp; tags them.</span>
+      </button>
+</div>
+</section>
+
+<section id="osSystem" class="sheet hidden" aria-label="System monitor">
+  <div class="sheet-head">
+    <h2>SYSTEM</h2>
+    <button class="icon" type="button" data-close="osSystem" aria-label="Close">&times;</button>
+  </div>
+  <div class="sheet-body">
+    <div class="os-sys-spec">
+      <div class="os-sys-row"><span>UNIT</span><b>CAPRI-01</b></div>
+      <div class="os-sys-row"><span>HOST</span><b id="osSysHost">--</b></div>
+      <div class="os-sys-row"><span>CORE</span><b>CAPRICORN</b></div>
+      <div class="os-sys-row"><span>VERSION</span><b id="osSysVersion">--</b></div>
+      <div class="os-sys-row"><span>UPTIME</span><b id="osSysUptime">--</b></div>
+      <div class="os-sys-row"><span>STATE</span><b id="osSysState" class="lit">STANDBY</b></div>
+    </div>
+    <div class="os-sys-meters">
+      <div class="os-meter"><span class="os-meter-key">CPU</span><span class="os-meter-track"><i id="osMeterCpu"></i></span><span class="os-meter-val" id="osMeterCpuVal">--%</span></div>
+      <div class="os-meter"><span class="os-meter-key">RAM</span><span class="os-meter-track"><i id="osMeterRam"></i></span><span class="os-meter-val" id="osMeterRamVal">--%</span></div>
+      <div class="os-meter"><span class="os-meter-key">DISK</span><span class="os-meter-track"><i id="osMeterDisk"></i></span><span class="os-meter-val" id="osMeterDiskVal">--%</span></div>
+      <div class="os-meter"><span class="os-meter-key">NET</span><span class="os-meter-track wide"><i id="osMeterNet"></i></span><span class="os-meter-val" id="osMeterNetVal">--</span></div>
+    </div>
+    <div class="row wrap">
+      <button id="osSystemReload" class="pill accent" type="button">RELOAD INTERFACE</button>
+      <button id="osSystemUpdates" class="pill" type="button">UPDATE LOG</button>
+      <button id="osSystemQuit" class="pill" type="button">QUIT CAPRI</button>
+    </div>
+    <p class="hint">Live figures come straight from this machine. Nothing leaves it.</p>
+  </div>
+</section>
+
+<section id="craftScreen" aria-label="Capri Craft">
+  <aside class="craft-sidebar">
+    <div class="craft-brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>
+      </div>
+      <div class="craft-brand-text">
+        <div class="name">CAPRI CRAFT</div>
+        <div class="sub" id="craftBrandSub">Launcher &amp; Mods</div>
+      </div>
+    </div>
+    <div class="craft-brand-rule"></div>
+
+    <nav class="craft-nav">
+      <button class="craft-navbtn active" data-page="home" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+        <span>Play</span>
+      </button>
+      <button class="craft-navbtn" data-page="mods" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.42 1.15H21a2 2 0 1 1 0 4h-.09c-.65.13-1.16.55-1.51 1.15Z"/></svg></span>
+        <span>Mods &amp; Packs</span>
+      </button>
+      <button class="craft-navbtn" data-page="servers" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span>
+        <span>Servers</span>
+      </button>
+      <button class="craft-navbtn" data-page="settings" type="button">
+        <span class="ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg></span>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <div class="craft-account-card" id="craftAccountCard">
+      <div class="craft-skin" id="craftSkinPreview">
+        <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true">
+          <rect width="32" height="32" rx="6" fill="#1e293b"/>
+          <rect x="6" y="6" width="20" height="20" rx="2" fill="#d49b72"/>
+          <rect x="6" y="6" width="20" height="6" fill="#3b2618"/>
+          <rect x="9" y="14" width="4" height="3" fill="#fff"/>
+          <rect x="11" y="14" width="2" height="3" fill="#2563eb"/>
+          <rect x="19" y="14" width="4" height="3" fill="#fff"/>
+          <rect x="19" y="14" width="2" height="3" fill="#2563eb"/>
+          <rect x="13" y="20" width="6" height="2" fill="#7c4a2d"/>
+        </svg>
+      </div>
+      <div class="craft-account-meta">
+        <div class="craft-account-name" id="craftAccountName">Not Signed In</div>
+        <div class="craft-account-status" id="craftAccountStatus">Click to sign in</div>
+      </div>
+      <button class="craft-btn secondary craft-account-switch" id="craftSwitchAccount" type="button">
+        <span>Switch Account</span>
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <div class="craft-main">
+    <div class="craft-topbar">
+      <h2 id="craftPageTitle">Play</h2>
+      <span class="craft-pill" id="craftSelVersion">No version selected</span>
+      <span class="spacer"></span>
+      <button class="craft-close" id="craftCloseBtn" type="button" aria-label="Close Capri Craft">&times;</button>
+    </div>
+
+    <div class="craft-content">
+      <!-- PLAY / HOME PAGE -->
+      <div id="craftPage-home" class="craft-page active">
+        <div class="craft-banner" id="craftBanner">
+          <div class="craft-banner-art" aria-hidden="true"></div>
+          <div class="craft-banner-badges">
+            <span class="craft-banner-label" id="craftBannerVersion">MINECRAFT —</span>
+            <span class="craft-banner-label accent" id="craftBannerLoader">VANILLA • 0 MODS</span>
+          </div>
+          <div class="craft-banner-title">
+            <div class="craft-banner-heading" id="craftBannerTitle">Ready to Launch</div>
+            <div class="craft-banner-sub" id="craftBannerSub">Select a Minecraft version, mod, or modpack below</div>
+          </div>
+        </div>
+
+        <div class="craft-playbar">
+          <button class="craft-btn play" id="craftPlayBtn" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <span id="craftPlayLabel">PLAY</span>
+          </button>
+          <button class="craft-btn danger hidden" id="craftCancelBtn" type="button">Cancel</button>
+
+          <div class="craft-picker-wrap" id="craftLaunchPickerWrap">
+            <button class="craft-picker-btn" id="craftLaunchPickerBtn" type="button" aria-expanded="false">
+              <span class="craft-picker-icon">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="M12 22V12"/><path d="m21 7-9 5-9-5"/></svg>
+              </span>
+              <span class="craft-picker-text" id="craftLaunchPickerText">Select Version / Modpack</span>
+              <svg class="craft-picker-chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+
+            <div class="craft-dropdown hidden" id="craftLaunchDropdown">
+              <div class="craft-dropdown-head">
+                <input class="craft-input" id="craftPickerSearch" placeholder="Search versions, mods, modpacks..." />
+                <div class="craft-dropdown-tabs" id="craftPickerTabs">
+                  <button type="button" class="craft-chip active" data-tab="all">All</button>
+                  <button type="button" class="craft-chip" data-tab="installed">Installed</button>
+                  <button type="button" class="craft-chip" data-tab="versions">Versions</button>
+                  <button type="button" class="craft-chip" data-tab="mods">Mods</button>
+                  <button type="button" class="craft-chip" data-tab="modpacks">Modpacks</button>
+                </div>
+              </div>
+              <div class="craft-dropdown-list" id="craftPickerList"></div>
+            </div>
+          </div>
+
+          <button class="craft-btn secondary icon-only" id="craftInstanceSettingsBtn" type="button" title="Launch Settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+          </button>
+          <button class="craft-btn secondary" id="craftTouchHudBtn" type="button" title="Mobile Touch Controls">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
+            <span>Touch Controls</span>
+          </button>
+
+          <div class="craft-launch-meta">
+            <span id="craftLaunchStatus">Ready to Launch</span>
+            <div class="craft-progress hidden" id="craftProgressWrap">
+              <div class="craft-progress-fill" id="craftProgressBar"></div>
+              <span class="craft-progress-txt" id="craftProgressText">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="craft-glass" style="margin-bottom:12px">
+          <div class="craft-card-head">
+            <h3>Instances</h3>
+            <button class="craft-btn" id="craftNewInstanceBtn" type="button">+ New Folder</button>
+          </div>
+          <div id="craftNewInstanceForm" style="display:none;margin-top:10px">
+            <div class="craft-row"><input class="craft-input" id="craftNewInstanceName" placeholder="Instance name" style="flex:1"></div>
+            <div class="craft-row">
+              <select class="craft-select" id="craftNewInstanceVersion" style="flex:1"></select>
+              <select class="craft-select" id="craftNewInstanceLoader"><option value="vanilla">Vanilla</option><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="quilt">Quilt</option></select>
+            </div>
+            <div class="craft-row">
+              <button class="craft-btn" id="craftNewInstanceCreate" type="button">Create</button>
+              <button class="craft-btn secondary" id="craftNewInstanceCancel" type="button">Cancel</button>
+            </div>
+          </div>
+          <div id="craftInstancesList" style="margin-top:10px"></div>
+        </div>
+
+        <div class="craft-home-grid">
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Current Instance</h3>
+              <button class="craft-link-btn" id="craftOpenFolderBtn" type="button">Open Folder</button>
+            </div>
+            <div class="craft-stat"><span class="label">Version</span><span class="value" id="craftInstanceName">None</span></div>
+            <div class="craft-stat"><span class="label">Allocated RAM</span><span class="value" id="craftRamVal">2048 MB</span></div>
+            <div class="craft-stat"><span class="label">Java</span><span class="value" id="craftJavaVal">java</span></div>
+            <div class="craft-stat"><span class="label">Mods Loaded</span><span class="value" id="craftModsCountVal">0</span></div>
+          </div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>News &amp; Updates</h3>
+              <button class="craft-link-btn" id="craftRefreshNewsBtn" type="button">Refresh</button>
+            </div>
+            <div id="craftNews" class="craft-news-list">Loading Minecraft news...</div>
+          </div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Quick Connect Servers</h3>
+              <button class="craft-link-btn" id="craftManageServersBtn" type="button">Manage</button>
+            </div>
+            <div id="craftQuickServers" class="craft-server-list">No servers saved.</div>
+          </div>
+        </div>
+
+        <div class="craft-glass craft-log-card">
+          <div class="craft-card-head">
+            <h3>Launcher Log</h3>
+            <button class="craft-link-btn" id="craftClearLogBtn" type="button">Clear</button>
+          </div>
+          <div class="craft-log" id="craftLog"></div>
+        </div>
+      </div>
+
+          <div class="craft-row" style="margin:8px 0">
+            <input class="craft-input" id="craftNewInstanceName" placeholder="Instance name" style="flex:1">
+            <input class="craft-input" id="craftInstancePath" placeholder="Folder to create instance in" style="flex:2">
+            <button class="craft-btn secondary" id="craftChooseInstancePath" type="button">Choose Folder</button>
+          </div>
+          <label class="craft-row" style="font-size:12px;color:var(--craft-muted);margin-bottom:10px"><input type="checkbox" id="craftImportModsToggle"> Add mods from another folder</label>
+          <div class="craft-row" id="craftImportModsControls" style="display:none;margin-bottom:10px">
+            <input class="craft-input" id="craftImportModsPath" placeholder="Folder to browse for mods" style="flex:2">
+            <button class="craft-btn secondary" id="craftChooseModsPath" type="button">Choose Folder</button>
+            <input class="craft-input" id="craftImportModsSearch" placeholder="Search mods..." style="flex:1">
+            <button class="craft-btn secondary" id="craftSearchLocalMods" type="button">Search</button>
+          </div>
+          <div id="craftImportModsList" class="craft-list" style="display:none"></div>
+          <div style="font-size:12px;color:var(--craft-muted);margin-bottom:8px" id="craftVersionCount">0 versions</div>
+          <ul class="craft-list" id="craftVersions"></ul>
+        </div>
+      </div>
+
+      <!-- MODS & PACKS PAGE -->
+      <div id="craftPage-mods" class="craft-page">
+        <div class="craft-glass">
+          <div class="craft-row" style="justify-content:space-between">
+            <div class="craft-source-tabs" id="craftModSourceTabs">
+              <button type="button" class="craft-chip active" data-source="modrinth">Modrinth</button>
+              <button type="button" class="craft-chip" data-source="curseforge">CurseForge</button>
+              <button type="button" class="craft-chip" data-source="installed">Installed (<span id="craftInstalledModCount">0</span>)</button>
+            </div>
+            <select class="craft-select" id="craftModsInstanceSelect" aria-label="Minecraft folder for mods"><option value="">Default mods folder</option></select>
+            <button class="craft-btn secondary" id="craftChooseModsTarget" type="button">Choose Folder</button>
+            <button class="craft-btn secondary" id="craftOpenModsFolderBtn" type="button">Open Mods Folder</button>
+          </div>
+
+
+          <div class="craft-row" id="craftModSearchBar" style="margin-top:8px">
+            <input class="craft-input" id="craftModSearch" placeholder="Search Modrinth / CurseForge mods, modpacks, shaders..." style="flex:1">
+            <select class="craft-select" id="craftModType">
+              <option value="mod">Mods</option>
+              <option value="modpack">Modpacks</option>
+              <option value="resourcepack">Resource Packs</option>
+              <option value="shader">Shaders</option>
+            </select>
+            <select class="craft-select" id="craftModLoader">
+              <option value="all">All Loaders</option>
+              <option value="fabric">Fabric</option>
+              <option value="forge">Forge</option>
+              <option value="neoforge">NeoForge</option>
+              <option value="quilt">Quilt</option>
+            </select>
+            <button class="craft-btn" id="craftModSearchBtn" type="button">Search</button>
+          </div>
+
+          <div id="craftModResults" class="craft-mod-results"></div>
+        </div>
+      </div>
+
+      <!-- SERVERS PAGE -->
+      <div id="craftPage-servers" class="craft-page">
+        <div class="craft-glass">
+          <h3 style="margin:0 0 12px">Add &amp; Connect Server</h3>
+          <div class="craft-row">
+            <input class="craft-input" id="craftServerName" placeholder="Server Name (e.g. Hypixel)">
+            <input class="craft-input" id="craftServerAddr" placeholder="Address (e.g. mc.hypixel.net)" style="flex:1.5">
+            <button class="craft-btn secondary" id="craftServerAddBtn" type="button">Save Server</button>
+            <button class="craft-btn" id="craftServerConnectBtn" type="button">Quick Connect</button>
+          </div>
+          <div id="craftServerStatus" style="margin:6px 0 12px;color:var(--craft-muted);font-size:12px"></div>
+          <div id="craftServersFullList" class="craft-server-list"></div>
+        </div>
+      </div>
+
+      <!-- SETTINGS PAGE -->
+      <div id="craftPage-settings" class="craft-page">
+        <div class="craft-settings-grid">
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Device &amp; Performance</h3>
+              <button class="craft-btn" id="craftAdaptBtn" type="button">Adapt to Device</button>
+            </div>
+            <div id="craftHw" class="craft-hw-box">Click <strong>Adapt to Device</strong> to detect CPU, RAM, and optimal Java settings.</div>
+            <div class="craft-field">
+              <label>Java Executable Path</label>
+              <input class="craft-input" id="craftJava" placeholder="java" />
+            </div>
+            <div class="craft-field">
+              <label>Allocated RAM (MB): <strong id="craftRamSliderVal">2048 MB</strong></label>
+              <div class="craft-row" style="margin:6px 0 0">
+                <input type="range" id="craftRamRange" min="1024" max="16384" step="512" value="2048" style="flex:1">
+                <input class="craft-input" id="craftRam" type="number" min="512" max="32768" step="256" value="2048" style="max-width:110px;flex:0">
+              </div>
+            </div>
+            <div class="craft-field">
+              <label>Custom Mods Directory (optional)</label>
+              <input class="craft-input" id="craftModsDir" placeholder="Default (~/.capricraft/game/mods)" />
+            </div>
+          </div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Design &amp; Gradients</h3>
+              <button class="craft-link-btn" id="craftResetDesignBtn" type="button">Reset Default</button>
+            </div>
+            <div class="craft-field">
+              <label>Theme Gradient Presets</label>
+              <div class="craft-preset-grid" id="craftDesignPresets">
+                <button type="button" class="craft-preset active" data-preset="emerald" style="--p1:#10b981;--p2:#06b6d4"><span>Emerald Cyber</span></button>
+                <button type="button" class="craft-preset" data-preset="violet" style="--p1:#8b5cf6;--p2:#ec4899"><span>Capri Violet</span></button>
+                <button type="button" class="craft-preset" data-preset="ocean" style="--p1:#0ea5e9;--p2:#22d3ee"><span>Oceanic Cyan</span></button>
+                <button type="button" class="craft-preset" data-preset="sunset" style="--p1:#f59e0b;--p2:#ef4444"><span>Sunset Ember</span></button>
+                <button type="button" class="craft-preset" data-preset="crimson" style="--p1:#ef4444;--p2:#ec4899"><span>Crimson Core</span></button>
+              </div>
+            </div>
+            <div class="craft-row" style="margin-top:12px">
+              <div class="craft-field" style="flex:1">
+                <label>Primary Accent</label>
+                <input type="color" id="craftColor1" value="#10b981" class="craft-color-input">
+              </div>
+              <div class="craft-field" style="flex:1">
+                <label>Secondary Gradient</label>
+                <input type="color" id="craftColor2" value="#06b6d4" class="craft-color-input">
+              </div>
+            </div>
+            <div class="craft-field">
+              <label>Ambient Background Glow: <strong id="craftGlowVal">75%</strong></label>
+              <input type="range" id="craftGlowRange" min="0" max="100" value="75" style="width:100%">
+            </div>
+            <label class="craft-toggle">
+              <input type="checkbox" id="craftGlassToggle" checked>
+              <span>Enable Glassmorphism Blur &amp; Reflections</span>
+            </label>
+          </div>
+
+          <div class="craft-glass">
+            <div class="craft-card-head">
+              <h3>Mobile Touch Controls</h3>
+              <button class="craft-btn" id="craftOpenTouchHudBtn" type="button">Open Touch HUD</button>
+            </div>
+            <label class="craft-toggle" style="margin-top:4px">
+              <input type="checkbox" id="craftTouchEnable" checked>
+              <span>Enable On-Screen Minecraft Touch Controls on Mobile</span>
+            </label>
+            <div class="craft-field">
+              <label>Control Layout</label>
+              <select class="craft-select" id="craftTouchLayout">
+                <option value="stick">Virtual Thumbstick + Action Pad</option>
+                <option value="dpad">Classic D-Pad + Action Pad</option>
+                <option value="claw">Split Claw (4-Finger)</option>
+              </select>
+            </div>
+            <div class="craft-field">
+              <label>Button Size: <strong id="craftTouchScaleVal">100%</strong></label>
+              <input type="range" id="craftTouchScale" min="70" max="135" value="100" style="width:100%">
+            </div>
+            <div class="craft-field">
+              <label>HUD Opacity: <strong id="craftTouchOpacityVal">85%</strong></label>
+              <input type="range" id="craftTouchOpacity" min="25" max="100" value="85" style="width:100%">
+            </div>
+            <div class="craft-field">
+              <label>Camera Sensitivity: <strong id="craftTouchSensVal">1.0x</strong></label>
+              <input type="range" id="craftTouchSens" min="5" max="25" value="10" style="width:100%">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN MINECRAFT MOBILE TOUCH CONTROLS HUD -->
+  <div class="craft-touch-hud hidden" id="craftTouchHud" role="dialog" aria-label="Minecraft Mobile Controls">
+    <div class="craft-touch-topbar">
+      <span class="craft-pill" id="craftTouchStatus">Mobile Controls Ready</span>
+      <div class="craft-touch-top-actions">
+        <button type="button" class="craft-btn secondary" id="craftTouchChatBtn" data-mc-key="KeyT">Chat</button>
+        <button type="button" class="craft-btn secondary" id="craftTouchInvBtn" data-mc-key="KeyE">Bag</button>
+        <button type="button" class="craft-btn secondary" id="craftTouchPauseBtn" data-mc-key="Escape">Pause</button>
+        <button type="button" class="craft-btn secondary" id="craftTouchLayoutCycleBtn">Layout</button>
+        <button type="button" class="craft-btn danger" id="craftTouchExitBtn">Exit</button>
+      </div>
+    </div>
+
+    <div class="craft-touch-stage" id="craftTouchLookPad">
+      <canvas id="craftMcCanvas" class="craft-mc-canvas"></canvas>
+      <div class="craft-touch-crosshair" aria-hidden="true">+</div>
+      <div class="craft-touch-feedback" id="craftTouchFeedback">Drag screen to look • Use controls below</div>
+
+      <!-- Left Movement Zone -->
+      <div class="craft-touch-left">
+        <div class="craft-touch-stick-wrap" id="craftTouchStickZone">
+          <div class="craft-touch-stick-base" id="craftTouchStickBase">
+            <div class="craft-touch-stick-knob" id="craftTouchStickKnob"></div>
+          </div>
+        </div>
+        <div class="craft-touch-dpad hidden" id="craftTouchDpad">
+          <button type="button" class="mc-pad up" data-mc-key="KeyW">▲</button>
+          <button type="button" class="mc-pad left" data-mc-key="KeyA">◀</button>
+          <button type="button" class="mc-pad center" data-mc-toggle="sprint" id="craftTouchSprintBtn">RUN</button>
+          <button type="button" class="mc-pad right" data-mc-key="KeyD">▶</button>
+          <button type="button" class="mc-pad down" data-mc-key="KeyS">▼</button>
+        </div>
+        <div class="craft-touch-mod-row">
+          <button type="button" class="mc-action small" id="craftTouchSneakBtn" data-mc-toggle="sneak" data-mc-key="ShiftLeft">Sneak</button>
+          <button type="button" class="mc-action small" id="craftTouchSprintBtn2" data-mc-toggle="sprint" data-mc-key="ControlLeft">Sprint</button>
+        </div>
+      </div>
+
+      <!-- Right Action Zone -->
+      <div class="craft-touch-right">
+        <div class="craft-touch-actions">
+          <button type="button" class="mc-action attack" data-mc-action="attack">Attack</button>
+          <button type="button" class="mc-action use" data-mc-action="use">Place</button>
+          <button type="button" class="mc-action jump" data-mc-key="Space">Jump</button>
+          <button type="button" class="mc-action small" data-mc-key="KeyQ">Drop</button>
+          <button type="button" class="mc-action small" data-mc-key="KeyF">Swap</button>
+        </div>
+      </div>
+
+      <!-- Bottom 9-Slot Hotbar -->
+      <div class="craft-touch-hotbar" id="craftTouchHotbar">
+        <button type="button" class="mc-slot active" data-slot="1">1</button>
+        <button type="button" class="mc-slot" data-slot="2">2</button>
+        <button type="button" class="mc-slot" data-slot="3">3</button>
+        <button type="button" class="mc-slot" data-slot="4">4</button>
+        <button type="button" class="mc-slot" data-slot="5">5</button>
+        <button type="button" class="mc-slot" data-slot="6">6</button>
+        <button type="button" class="mc-slot" data-slot="7">7</button>
+        <button type="button" class="mc-slot" data-slot="8">8</button>
+        <button type="button" class="mc-slot" data-slot="9">9</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTERED ACCOUNT & MICROSOFT SIGN-IN MODAL -->
+  <div class="craft-modal-backdrop hidden" id="craftAccountModal" role="dialog" aria-modal="true" aria-labelledby="craftModalTitle">
+    <div class="craft-modal">
+      <div class="craft-modal-head">
+        <div>
+          <h3 id="craftModalTitle">Minecraft Account</h3>
+          <p>Sign in with Microsoft or use an Offline profile</p>
+        </div>
+        <button class="craft-close static" id="craftModalCloseBtn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="craft-modal-section">
+        <div class="craft-modal-label">Saved Accounts</div>
+        <div id="craftModalAccounts" class="craft-modal-accounts"></div>
+      </div>
+
+      <div class="craft-modal-options">
+        <div class="craft-auth-card ms">
+          <div class="craft-auth-head">
+            <svg viewBox="0 0 21 21" width="20" height="20" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+            <div>
+              <strong>Continue to Microsoft</strong>
+              <span>Official Xbox Live &amp; Minecraft Java auth</span>
+            </div>
+          </div>
+          <button class="craft-btn ms-btn" id="craftMsAccountBtn" type="button">Continue with Microsoft</button>
+          <div id="craftMsFlowBox" class="craft-ms-flow hidden">
+            <div class="craft-ms-code-row">
+              <span class="craft-ms-code" id="craftMsCode">----</span>
+              <button class="craft-btn secondary" id="craftMsCopyBtn" type="button">Copy Code</button>
+              <a class="craft-btn" id="craftMsOpenLink" href="https://www.microsoft.com/link" target="_blank" rel="noopener">Open Link</a>
+            </div>
+            <div class="craft-ms-status" id="craftMsStatus">Waiting for sign-in...</div>
+          </div>
+        </div>
+
+        <div class="craft-auth-card offline">
+          <div class="craft-auth-head">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <div>
+              <strong>Offline / Local Profile</strong>
+              <span>Play local &amp; LAN worlds without Microsoft login</span>
+            </div>
+          </div>
+          <div class="craft-row" style="margin:8px 0 0">
+            <input class="craft-input" id="craftOfflineName" placeholder="Enter username (e.g. Steve_Capri)" />
+            <button class="craft-btn secondary" id="craftOfflineAccountBtn" type="button">Use Offline</button>
+          </div>
+          <div class="craft-row" style="margin:8px 0 0">
+            <input type="file" id="craftSkinFile" accept="image/png" style="display:none">
+            <button class="craft-link-btn" id="craftSkinPickBtn" type="button">+ Attach Custom Skin (PNG)</button>
+            <span id="craftSkinStatus" style="font-size:11px;color:var(--craft-muted)"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="notice" class="toast hidden">
+  <span id="noticeText"></span>
+  <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
+</div>
+
+<script src="clip-math.js?v=6.4.102"></script>
+<script src="stt-cache.js?v=6.4.102"></script>
+<script src="autosave.js?v=6.4.102"></script>
+<script src="zdf.js?v=6.4.102"></script>
+<script src="dev.js?v=6.4.102"></script>
+<script src="cut.js?v=6.4.102"></script>
+<script src="live.js?v=6.4.102"></script>
+<script src="craft.js?v=6.4.102"></script>
+<script src="app.js?v=6.4.102"></script>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+    <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
+    <filter id="cutfx-swirl" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.008" numOctaves="2" seed="5" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="70" xChannelSelector="R" yChannelSelector="G" data-fx-scale="70"/></filter>
+    <filter id="cutfx-fisheye" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.004" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="42" xChannelSelector="R" yChannelSelector="G" data-fx-scale="42"/></filter>
+    <filter id="cutfx-ripple" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.02 0.02" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="24" xChannelSelector="R" yChannelSelector="G" data-fx-scale="24"/></filter>
+    <filter id="cutfx-barrel" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.005 0.005" numOctaves="2" seed="13" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="36" xChannelSelector="R" yChannelSelector="G" data-fx-scale="36"/></filter>
+    <filter id="cutfx-sphere" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.006 0.006" numOctaves="2" seed="17" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="48" xChannelSelector="R" yChannelSelector="G" data-fx-scale="48"/></filter>
+    <filter id="cutfx-vortex" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.01 0.01" numOctaves="2" seed="19" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="64" xChannelSelector="R" yChannelSelector="G" data-fx-scale="64"/></filter>
+    <filter id="cutfx-polar" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.015 0.015" numOctaves="2" seed="23" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="52" xChannelSelector="R" yChannelSelector="G" data-fx-scale="52"/></filter>
+    <filter id="cutfx-fracture" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.06 0.06" numOctaves="4" seed="29" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="30" xChannelSelector="R" yChannelSelector="G" data-fx-scale="30"/></filter>
+    <filter id="cutfx-noisedisplace" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.8 0.8" numOctaves="2" seed="31" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G" data-fx-scale="12"/></filter>
+    <filter id="cutfx-oilpaint" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.04" numOctaves="3" seed="37" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G" data-fx-scale="14"/></filter>
+    <filter id="cutfx-stainedglass" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.03 0.03" numOctaves="3" seed="41" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="22" xChannelSelector="R" yChannelSelector="G" data-fx-scale="22"/></filter>
+    <filter id="cutfx-watercolor" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.02 0.02" numOctaves="2" seed="43" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="16" xChannelSelector="R" yChannelSelector="G" data-fx-scale="16"/></filter>
+    <filter id="cutfx-directionalblur" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="7 0.5" data-fx-std="7 0.5"/></filter>
+    </defs>
+  </svg>
+</body>
+</html>

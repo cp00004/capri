@@ -1,0 +1,736 @@
+﻿// Capri's own Android launcher glue for the bundled OpenJDK runtime.
+//
+// This is deliberately small and self-contained: Capri does not exec a JVM
+// binary or install another launcher app. Instead it updates the linker search
+// path, pre-loads the runtime's shared libraries from Capri's private files
+// directory, creates a JVM in-process through JNI_CreateJavaVM, and invokes
+// the main class directly.
+
+#include <jni.h>
+#include <android/log.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define TAG "CapriJvm"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+
+typedef void android_update_LD_LIBRARY_PATH_func(const char *ld_library_path);
+typedef jint JNI_CreateJavaVM_func(JavaVM **pvm, void **penv, void *args);
+extern int capri_egl_width(void);
+extern int capri_egl_height(void);
+
+// Cached handles to the game JVM's input bridge (com.capri.engine.CapriInput),
+// so the Android UI can forward touches/keys while the game runs.
+static JavaVM *g_jvm = NULL;
+static char *g_classpath = NULL;
+static jclass g_input_class = NULL;
+static jmethodID g_mid_key = NULL;
+static jmethodID g_mid_mouse_move = NULL;
+static jmethodID g_mid_mouse_button = NULL;
+static jmethodID g_mid_grab = NULL;
+static jmethodID g_mid_resize = NULL;
+
+static JNIEnv *attach_game_env(void) {
+    if (!g_jvm) return NULL;
+    JNIEnv *env = NULL;
+    jint rc = (*g_jvm)->GetEnv(g_jvm, (void **) &env, JNI_VERSION_1_6);
+    if (rc == JNI_OK && env) return env;
+    if ((*g_jvm)->AttachCurrentThread(g_jvm, &env, NULL) == JNI_OK) return env;
+    return NULL;
+}
+
+static void cache_input_bridge(JNIEnv *jenv) {
+    jclass class_cls = (*jenv)->FindClass(jenv, "java/lang/Class");
+    jclass loader_cls = (*jenv)->FindClass(jenv, "java/lang/ClassLoader");
+    if (!class_cls || !loader_cls) return;
+    jmethodID get_system_loader = (*jenv)->GetStaticMethodID(jenv, loader_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    jmethodID for_name = (*jenv)->GetStaticMethodID(jenv, class_cls, "forName", "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+    if (!get_system_loader || !for_name) return;
+    jobject loader = (*jenv)->CallStaticObjectMethod(jenv, loader_cls, get_system_loader);
+    jstring name = (*jenv)->NewStringUTF(jenv, "com.capri.engine.CapriInput");
+    jclass input_cls = (jclass) (*jenv)->CallStaticObjectMethod(jenv, class_cls, for_name, name, JNI_TRUE, loader);
+    if (!input_cls) {
+        (*jenv)->ExceptionClear(jenv);
+        LOGE("input bridge class not found on game classpath");
+        return;
+    }
+    g_input_class = (jclass) (*jenv)->NewGlobalRef(jenv, input_cls);
+    g_mid_key = (*jenv)->GetStaticMethodID(jenv, g_input_class, "key", "(IZ)V");
+    g_mid_mouse_move = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseMove", "(II)V");
+    g_mid_mouse_button = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseButton", "(IZ)V");
+    g_mid_grab = (*jenv)->GetStaticMethodID(jenv, g_input_class, "grab", "(Z)V");
+    g_mid_resize = (*jenv)->GetStaticMethodID(jenv, g_input_class, "resize", "(II)V");
+    // AndroidDisplay initializes its static size to a desktop default (1280x800).
+    // Apply the real Surface size after loading the bridge so Minecraft renders
+    // across the full Android window instead of a small corner of it.
+    if (g_mid_resize) {
+        jint width = capri_egl_width();
+        jint height = capri_egl_height();
+        if (width > 0 && height > 0) {
+            (*jenv)->CallStaticVoidMethod(jenv, g_input_class, g_mid_resize, width, height);
+            LOGI("Android display size set to EGL surface %dx%d", width, height);
+        } else {
+            LOGE("Android display resize skipped: EGL size unavailable %dx%d", width, height);
+        }
+        if ((*jenv)->ExceptionCheck(jenv)) (*jenv)->ExceptionClear(jenv);
+    }
+    LOGI("input bridge ready");
+}
+
+// libglfw.so's glfwInit() calls android_notify_init(), which dereferences the
+// JavaVM/global refs cached by GLFW_initialize(). Call that JNI entry point
+// once after the game JVM is up so modern LWJGL 3 / GLFW versions do not crash
+// with a null JavaVM dereference on the Render thread.
+static void init_glfw_jni_bridge(JNIEnv *jenv) {
+    void *gh = dlopen("libglfw.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!gh) {
+        LOGE("GLFW initialize skipped: libglfw.so unavailable (%s)", dlerror());
+        return;
+    }
+    typedef void (*glfw_init_fn)(JNIEnv *, jclass);
+    glfw_init_fn init_fn = (glfw_init_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_initialize");
+    if (!init_fn) {
+        LOGE("GLFW initialize skipped: JNI entry point missing");
+        return;
+    }
+    jclass class_cls = (*jenv)->FindClass(jenv, "java/lang/Class");
+    jclass loader_cls = (*jenv)->FindClass(jenv, "java/lang/ClassLoader");
+    if (!class_cls || !loader_cls) {
+        (*jenv)->ExceptionClear(jenv);
+        return;
+    }
+    jmethodID get_system_loader = (*jenv)->GetStaticMethodID(jenv, loader_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;");
+    jmethodID for_name = (*jenv)->GetStaticMethodID(jenv, class_cls, "forName",
+            "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;");
+    if (!get_system_loader || !for_name) return;
+    jobject loader = (*jenv)->CallStaticObjectMethod(jenv, loader_cls, get_system_loader);
+    jstring name = (*jenv)->NewStringUTF(jenv, "git.artdeell.dnbootstrap.glfw.GLFW");
+    jclass glfw_cls = (jclass) (*jenv)->CallStaticObjectMethod(jenv, class_cls, for_name,
+            name, JNI_TRUE, loader);
+    if (!glfw_cls) {
+        (*jenv)->ExceptionClear(jenv);
+        LOGE("GLFW initialize skipped: bridge class not found on game classpath");
+        return;
+    }
+    init_fn(jenv, glfw_cls);
+    if ((*jenv)->ExceptionCheck(jenv)) (*jenv)->ExceptionClear(jenv);
+    LOGI("GLFW JNI bridge initialized");
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputKey(JNIEnv *env, jclass clazz, jint code, jboolean down) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_key) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_key, code, down);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseMove(JNIEnv *env, jclass clazz, jint x, jint y) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_mouse_move) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_move, x, y);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseButton(JNIEnv *env, jclass clazz, jint button, jboolean down) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_mouse_button) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_button, button, down);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputGrab(JNIEnv *env, jclass clazz, jboolean grab) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_grab) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_grab, grab);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputResize(JNIEnv *env, jclass clazz, jint w, jint h) {
+    (void) env;
+    (void) clazz;
+    JNIEnv *genv = attach_game_env();
+    if (!genv || !g_input_class || !g_mid_resize) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_resize, w, h);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+static int preload(const char *runtime_dir, const char *relative) {
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/%s", runtime_dir, relative);
+    void *h = dlopen(path, RTLD_LAZY | RTLD_GLOBAL);
+    if (!h) {
+        LOGE("dlopen %s failed: %s", path, dlerror());
+        return -1;
+    }
+    LOGI("preloaded %s", relative);
+    return 0;
+}
+
+static void set_linker_path(const char *runtime_dir, const char *extra_lib_path) {
+    const char *oldp = getenv("LD_LIBRARY_PATH");
+    char path[8192];
+    if (extra_lib_path && extra_lib_path[0] && oldp && oldp[0]) {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s:%s", runtime_dir, runtime_dir, extra_lib_path, oldp);
+    } else if (extra_lib_path && extra_lib_path[0]) {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s", runtime_dir, runtime_dir, extra_lib_path);
+    } else if (oldp && oldp[0]) {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server:%s", runtime_dir, runtime_dir, oldp);
+    } else {
+        snprintf(path, sizeof(path), "%s/lib:%s/lib/server", runtime_dir, runtime_dir);
+    }
+    setenv("LD_LIBRARY_PATH", path, 1);
+
+    // bionic caches the library search path in the linker. PojavLauncher and
+    // other Android JVM launchers use this private libdl hook to refresh it.
+    void *libdl = dlopen("libdl.so", RTLD_LAZY);
+    if (libdl) {
+        android_update_LD_LIBRARY_PATH_func *update =
+                (android_update_LD_LIBRARY_PATH_func *) dlsym(libdl, "android_update_LD_LIBRARY_PATH");
+        if (!update) {
+            update = (android_update_LD_LIBRARY_PATH_func *) dlsym(libdl, "__loader_android_update_LD_LIBRARY_PATH");
+        }
+        if (update) {
+            update(path);
+            LOGI("updated linker path: %s", path);
+        } else {
+            LOGI("linker update symbol unavailable; using LD_LIBRARY_PATH=%s", path);
+        }
+        dlclose(libdl);
+    }
+}
+
+static char **to_c_strings(JNIEnv *env, jobjectArray array, int *out_count) {
+    int count = array ? (*env)->GetArrayLength(env, array) : 0;
+    char **result = (char **) calloc((size_t) count + 1, sizeof(char *));
+    if (!result) return NULL;
+    for (int i = 0; i < count; i++) {
+        jstring s = (jstring) (*env)->GetObjectArrayElement(env, array, i);
+        if (!s) {
+            result[i] = strdup("");
+            continue;
+        }
+        const char *utf = (*env)->GetStringUTFChars(env, s, NULL);
+        result[i] = strdup(utf ? utf : "");
+        if (utf) (*env)->ReleaseStringUTFChars(env, s, utf);
+        (*env)->DeleteLocalRef(env, s);
+    }
+    *out_count = count;
+    return result;
+}
+
+static void free_c_strings(char **strings, int count) {
+    if (!strings) return;
+    for (int i = 0; i < count; i++) free(strings[i]);
+    free(strings);
+}
+
+typedef struct { int read_fd; int file_fd; } log_tee_ctx_t;
+
+static void *log_pipe_thread(void *arg) {
+    log_tee_ctx_t *ctx = (log_tee_ctx_t *) arg;
+    FILE *f = fdopen(ctx->read_fd, "r");
+    if (!f) { close(ctx->read_fd); if (ctx->file_fd >= 0) close(ctx->file_fd); free(ctx); return NULL; }
+    char line[4096];
+    while (fgets(line, sizeof(line), f)) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (n > 0) {
+            __android_log_print(ANDROID_LOG_INFO, "CapriJvm", "jvm: %s", line);
+            if (ctx->file_fd >= 0) {
+                dprintf(ctx->file_fd, "%s\n", line);
+                fsync(ctx->file_fd);
+            }
+        }
+    }
+    fclose(f); // closes read_fd
+    if (ctx->file_fd >= 0) close(ctx->file_fd);
+    free(ctx);
+    return NULL;
+}
+
+static void redirect_output_to_file(const char *work_dir) {
+    char log_path[4096];
+    snprintf(log_path, sizeof(log_path), "%s/jvm.log", work_dir);
+    int file_fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (file_fd < 0) {
+        LOGE("cannot open %s: %s", log_path, strerror(errno));
+        return;
+    }
+    dprintf(file_fd, "\n=== capri jvm run ===\n");
+
+    int pipefd[2];
+    if (pipe(pipefd) == 0) {
+        dup2(pipefd[1], STDOUT_FILENO);
+        dup2(pipefd[1], STDERR_FILENO);
+        close(pipefd[1]);
+        log_tee_ctx_t *ctx = (log_tee_ctx_t *) malloc(sizeof(log_tee_ctx_t));
+        if (ctx) {
+            ctx->read_fd = pipefd[0];
+            ctx->file_fd = file_fd;
+            pthread_t t;
+            pthread_attr_t attr;
+            pthread_attr_init(&attr);
+            pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+            if (pthread_create(&t, &attr, log_pipe_thread, ctx) == 0) {
+                pthread_attr_destroy(&attr);
+                return;
+            }
+            pthread_attr_destroy(&attr);
+            free(ctx);
+        }
+        // thread create failed: fall back to file-only
+        close(pipefd[0]);
+        dup2(file_fd, STDOUT_FILENO);
+        dup2(file_fd, STDERR_FILENO);
+        if (file_fd > STDERR_FILENO) close(file_fd);
+        return;
+    }
+
+    // pipe failed: file-only
+    dup2(file_fd, STDOUT_FILENO);
+    dup2(file_fd, STDERR_FILENO);
+    if (file_fd > STDERR_FILENO) close(file_fd);
+}
+
+static void log_output_file(const char *work_dir, const char *label) {
+    char log_path[4096];
+    snprintf(log_path, sizeof(log_path), "%s/jvm.log", work_dir);
+    FILE *f = fopen(log_path, "rb");
+    if (!f) return;
+    char line[2048];
+    while (fgets(line, sizeof(line), f)) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (n > 0) LOGI("jvm(%s): %s", label, line);
+    }
+    fclose(f);
+}
+
+static void log_pending_output(const char *work_dir) {
+    log_output_file(work_dir, "previous");
+}
+
+// The game shares Capri's process, so when HotSpot exits (Minecraft calls
+// System.exit after a crash report or on quit) or aborts, the whole app goes
+// with it. These hooks (the same "exit"/"abort" JavaVMOptions Mojo's launcher
+// registers) record why in last-launch-status.json before the process ends, so
+// Capri Craft can show the reason when it reopens instead of dying silently.
+static char *g_work_dir = NULL;
+
+static void write_launch_status(const char *stage, const char *message, const char *error) {
+    if (!g_work_dir) return;
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/last-launch-status.json", g_work_dir);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fprintf(f, "{\"stage\":\"%s\",\"message\":\"%s\",\"error\":\"%s\"}", stage, message, error);
+    fflush(f);
+    fsync(fileno(f));
+    fclose(f);
+}
+
+__attribute__((noreturn)) static void capri_vm_exit(jint code) {
+    LOGI("JVM exit hook called, code=%d", (int) code);
+    if (code == 0) {
+        write_launch_status("closed", "Minecraft closed", "");
+    } else {
+        char msg[320];
+        snprintf(msg, sizeof(msg),
+                "Minecraft exited (%d). The game stopped itself (crash report or System.exit); see jvm.log and hs_err logs in files/engine.",
+                (int) code);
+        write_launch_status("error", msg, msg);
+    }
+    usleep(300000); // let the jvm.log tee thread flush the last lines
+    _exit(code == 0 ? 0 : 1);
+}
+
+__attribute__((noreturn)) static void capri_vm_abort(void) {
+    LOGE("JVM abort hook called");
+    const char *msg = "Minecraft crashed (JVM abort). See jvm.log and hs_err logs in files/engine.";
+    write_launch_status("error", msg, msg);
+    usleep(300000);
+    _exit(134);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_dir,
+        jstring j_work_dir, jstring j_main_class, jobjectArray j_jvm_args, jobjectArray j_program_args) {
+    (void) clazz;
+    const char *runtime_dir = (*env)->GetStringUTFChars(env, j_runtime_dir, NULL);
+    const char *work_dir = (*env)->GetStringUTFChars(env, j_work_dir, NULL);
+    const char *main_class = (*env)->GetStringUTFChars(env, j_main_class, NULL);
+    if (!runtime_dir || !work_dir || !main_class) {
+        LOGE("missing runtime/work directory or main class");
+        if (runtime_dir) (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        if (work_dir) (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        if (main_class) (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return -2;
+    }
+
+    LOGI("starting OpenJDK runtime at %s (work=%s, main=%s)", runtime_dir, work_dir, main_class);
+    setenv("JAVA_HOME", runtime_dir, 1);
+    setenv("HOME", work_dir, 1);
+    // GL4ES configuration: translate OpenGL 2.1 calls to GLES2.
+    setenv("LIBGL_ES", "2", 1);
+    setenv("LIBGL_GL", "21", 1);
+    setenv("LIBGL_NOBANNER", "1", 1);
+    // Keep JVM signal chaining compatible with Android/WebView in-process.
+    setenv("JAVA_TOOL_OPTIONS", "-Xrs", 0);
+    char tmpdir[4096];
+    snprintf(tmpdir, sizeof(tmpdir), "%s/tmp", work_dir);
+    mkdir(tmpdir, 0755);
+    setenv("TMPDIR", tmpdir, 1);
+    setenv("JAVA_TMPDIR", tmpdir, 1);
+    // native lib dirs added to linker path after JVM arg parsing below
+
+    if (chdir(work_dir) != 0) {
+        LOGE("chdir(%s) failed: %s", work_dir, strerror(errno));
+    }
+
+    // Log any error output left behind by a previous attempt.
+    log_pending_output(work_dir);
+
+    int jvm_argc = 0;
+    char **jvm_argv = to_c_strings(env, j_jvm_args, &jvm_argc);
+    if (!jvm_argv) {
+        LOGE("out of memory preparing JVM options");
+        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return -5;
+    }
+
+    // Update linker path and preload libc++_shared.so BEFORE loading libjvm.so
+    // (Android OpenJDK 25's libjvm.so links against libc++_shared.so).
+    {
+        const char *extra_ld = NULL;
+        for (int i = 0; i < jvm_argc; i++) {
+            if (strncmp(jvm_argv[i], "-Djava.library.path=", 20) == 0) { extra_ld = jvm_argv[i] + 20; break; }
+        }
+        if (!extra_ld) for (int i = 0; i < jvm_argc; i++) {
+            if (strncmp(jvm_argv[i], "-Dorg.lwjgl.librarypath=", 24) == 0) { extra_ld = jvm_argv[i] + 24; break; }
+        }
+        set_linker_path(runtime_dir, extra_ld);
+        if (extra_ld && extra_ld[0]) {
+            const char *end = strchr(extra_ld, ':');
+            size_t dir_len = end ? (size_t) (end - extra_ld) : strlen(extra_ld);
+            char libcxx_path[4096];
+            if (dir_len < sizeof(libcxx_path) - 32) {
+                snprintf(libcxx_path, sizeof(libcxx_path), "%.*s/libc++_shared.so", (int) dir_len, extra_ld);
+                void *libcxx = dlopen(libcxx_path, RTLD_NOW | RTLD_GLOBAL);
+                if (libcxx) LOGI("preloaded Android C++ runtime %s", libcxx_path);
+                else LOGE("cannot preload Android C++ runtime %s: %s", libcxx_path, dlerror());
+            }
+        }
+    }
+
+    // Preload the runtime libraries by absolute path. This avoids relying on
+    // the linker namespace finding Capri's private files directory by soname.
+    // libjsig must be loaded before libjvm so OpenJDK can chain signals with
+    // Android's runtime (both live in this process).
+    preload(runtime_dir, "lib/libjsig.so");
+    preload(runtime_dir, "lib/server/libjsig.so");
+
+    const char *libs[] = {
+            "lib/server/libjvm.so",
+            "lib/libverify.so",
+            "lib/libjava.so",
+            "lib/libnet.so",
+            "lib/libnio.so",
+            "lib/libzip.so",
+            "lib/libjimage.so",
+            "lib/libinstrument.so",
+            "lib/libmanagement.so",
+            "lib/libmanagement_ext.so",
+            "lib/libmanagement_agent.so",
+            "lib/libextnet.so",
+            "lib/libjaas.so",
+            "lib/libprefs.so",
+            "lib/librmi.so",
+            "lib/libsctp.so",
+            "lib/libdt_socket.so",
+            "lib/libjdwp.so",
+            "lib/libsyslookup.so",
+            "lib/libj2pkcs11.so",
+            "lib/libj2gss.so",
+            "lib/libmlib_image.so",
+            "lib/libjavajpeg.so",
+            "lib/libawt.so",
+            "lib/libawt_headless.so",
+            "lib/libfreetype.so",
+            "lib/liblcms.so",
+            "lib/libfontmanager.so",
+            "lib/libjawt.so",
+    };
+    for (size_t i = 0; i < sizeof(libs) / sizeof(libs[0]); i++) {
+        preload(runtime_dir, libs[i]);
+    }
+
+    char jvm_path[4096];
+    snprintf(jvm_path, sizeof(jvm_path), "%s/lib/server/libjvm.so", runtime_dir);
+    void *libjvm = dlopen(jvm_path, RTLD_LAZY | RTLD_GLOBAL);
+    if (!libjvm) {
+        LOGE("cannot load %s: %s", jvm_path, dlerror());
+        free_c_strings(jvm_argv, jvm_argc);
+        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return -3;
+    }
+    JNI_CreateJavaVM_func *create_vm =
+            (JNI_CreateJavaVM_func *) dlsym(libjvm, "JNI_CreateJavaVM");
+    if (!create_vm) {
+        LOGE("JNI_CreateJavaVM missing from %s", jvm_path);
+        free_c_strings(jvm_argv, jvm_argc);
+        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return -4;
+    }
+
+    const char *classpath = NULL;
+    for (int i = 0; i < jvm_argc; i++) {
+        if (strncmp(jvm_argv[i], "-Djava.class.path=", 18) == 0) classpath = jvm_argv[i] + 18;
+    }
+    JavaVMOption *options = NULL;
+    int option_count = 0;
+    if (!g_jvm) {
+        options = (JavaVMOption *) calloc((size_t) jvm_argc + 4, sizeof(JavaVMOption));
+        if (!options) {
+            LOGE("out of memory allocating JVM option table (%d arguments)", jvm_argc);
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return -5;
+        }
+        for (int i = 0; i < jvm_argc; i++) {
+            if (jvm_argv[i][0] != '-') continue;
+            // The classpath is always supplied through -Djava.class.path.
+            if (strcmp(jvm_argv[i], "-cp") == 0 || strcmp(jvm_argv[i], "-classpath") == 0) {
+                i++;
+                continue;
+            }
+            // Drop JVM options this Android OpenJDK build does not recognize.
+            // Minecraft 26.2's manifest injects --sun-misc-unsafe-memory-access=allow
+            // which HotSpot rejects as unrecognized (fatal when ignoreUnrecognized=false).
+            if (strncmp(jvm_argv[i], "--sun-misc-unsafe-memory-access=", 32) == 0
+                    || strncmp(jvm_argv[i], "--enable-native-access=", 23) == 0) {
+                LOGI("dropping unsupported JVM option: %s", jvm_argv[i]);
+                continue;
+            }
+            options[option_count].optionString = jvm_argv[i];
+            options[option_count].extraInfo = NULL;
+            LOGI("jvm option: %s", jvm_argv[i]);
+            option_count++;
+        }
+        // jvm_argc + 4 slots were allocated: room for the two hook options.
+        options[option_count].optionString = "exit";
+        options[option_count].extraInfo = (void *) capri_vm_exit;
+        option_count++;
+        options[option_count].optionString = "abort";
+        options[option_count].extraInfo = (void *) capri_vm_abort;
+        option_count++;
+    }
+
+    JNIEnv *jenv = NULL;
+    JavaVM *jvm = g_jvm;
+    int attached_existing = 0;
+    if (g_jvm) {
+        if (!classpath || !g_classpath || strcmp(classpath, g_classpath) != 0) {
+            LOGE("existing JVM classpath differs; close and reopen Capri before switching Minecraft versions");
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return -7;
+        }
+        jint env_rc = (*g_jvm)->GetEnv(g_jvm, (void **) &jenv, JNI_VERSION_1_6);
+        if (env_rc == JNI_EDETACHED && (*g_jvm)->AttachCurrentThread(g_jvm, &jenv, NULL) == JNI_OK) {
+            attached_existing = 1;
+        } else if (env_rc != JNI_OK || !jenv) {
+            LOGE("cannot attach launch thread to existing Minecraft JVM (rc=%d)", env_rc);
+            free_c_strings(jvm_argv, jvm_argc);
+            (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+            (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+            (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+            return -8;
+        }
+        LOGI("reusing existing JVM for the installed Minecraft classpath");
+    } else {
+        redirect_output_to_file(work_dir);
+        if (!g_work_dir) g_work_dir = strdup(work_dir);
+        JavaVMInitArgs vm_args;
+        memset(&vm_args, 0, sizeof(vm_args));
+        vm_args.version = JNI_VERSION_1_6;
+        vm_args.nOptions = option_count;
+        vm_args.options = options;
+        vm_args.ignoreUnrecognized = JNI_FALSE;
+        jint rc = create_vm(&jvm, (void **) &jenv, &vm_args);
+        LOGI("JNI_CreateJavaVM returned %d", (int) rc);
+        if (rc != JNI_OK || !jenv) {
+            log_output_file(work_dir, "create");
+            // Some Android OpenJDK builds reject newer HotSpot flags or cannot
+            // reserve the requested heap under memory pressure (JNI_ERR = -1).
+            // Retry once with unsupported options ignored and a smaller heap;
+            // the original failure stays in jvm.log for diagnosis.
+            LOGE("first JNI_CreateJavaVM failed (rc=%d); retrying with compatible JVM options", (int) rc);
+            vm_args.ignoreUnrecognized = JNI_TRUE;
+            vm_args.nOptions = 0;
+            for (int i = 0; i < option_count; i++) {
+                char *opt = options[i].optionString;
+                if (strncmp(opt, "-Xmx", 4) == 0) {
+                    options[vm_args.nOptions].optionString = "-Xmx512m";
+                } else if (strncmp(opt, "--sun-misc-unsafe-memory-access=", 32) == 0
+                        || strncmp(opt, "--enable-native-access=", 23) == 0) {
+                    continue;
+                } else {
+                    options[vm_args.nOptions].optionString = opt;
+                }
+                options[vm_args.nOptions].extraInfo = NULL;
+                vm_args.nOptions++;
+            }
+            jenv = NULL;
+            jvm = NULL;
+            jint retry = create_vm(&jvm, (void **) &jenv, &vm_args);
+            LOGI("JNI_CreateJavaVM retry returned %d", (int) retry);
+            rc = retry;
+            if (rc != JNI_OK || !jenv) {
+                log_output_file(work_dir, "create-retry");
+                free(options);
+                free_c_strings(jvm_argv, jvm_argc);
+                (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+                (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+                (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+                return rc == JNI_OK ? -6 : rc;
+            }
+        }
+        g_jvm = jvm;
+        g_classpath = strdup(classpath ? classpath : "");
+        cache_input_bridge(jenv);
+        init_glfw_jni_bridge(jenv);
+    }
+
+    // Call main(String[]) on the requested class.
+    if (classpath) {
+        struct stat st;
+        if (stat(classpath, &st) == 0) {
+            LOGI("classpath entry %s size=%ld", classpath, (long) st.st_size);
+        } else {
+            LOGE("classpath entry %s stat failed: %s", classpath, strerror(errno));
+        }
+        FILE *cf = fopen(classpath, "rb");
+        if (cf) {
+            unsigned char magic[4] = {0};
+            size_t got = fread(magic, 1, 4, cf);
+            fclose(cf);
+            LOGI("classpath magic %02x %02x %02x %02x (read %zu)", magic[0], magic[1], magic[2], magic[3], got);
+        }
+    }
+    int prog_argc = 0;
+    char **prog_argv = to_c_strings(env, j_program_args, &prog_argc);
+
+    // FindClass resolves against the nearest Java caller; with no Java frames
+    // on the HotSpot stack it would use the bootstrap loader and miss the
+    // application classpath. Ask the system class loader explicitly instead.
+    jclass class_cls = (*jenv)->FindClass(jenv, "java/lang/Class");
+    jclass loader_cls = (*jenv)->FindClass(jenv, "java/lang/ClassLoader");
+    jmethodID get_system_loader = loader_cls
+            ? (*jenv)->GetStaticMethodID(jenv, loader_cls, "getSystemClassLoader", "()Ljava/lang/ClassLoader;")
+            : NULL;
+    jmethodID for_name = class_cls
+            ? (*jenv)->GetStaticMethodID(jenv, class_cls, "forName",
+                    "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;")
+            : NULL;
+    jstring j_main_name = (*jenv)->NewStringUTF(jenv, main_class);
+    jobject loader = (get_system_loader && loader_cls)
+            ? (*jenv)->CallStaticObjectMethod(jenv, loader_cls, get_system_loader)
+            : NULL;
+    jclass main_cls = (for_name && class_cls)
+            ? (jclass) (*jenv)->CallStaticObjectMethod(jenv, class_cls, for_name,
+                    j_main_name, JNI_TRUE, loader)
+            : NULL;
+    if (!main_cls) {
+        LOGI("loading class %s failed", main_class);
+        (*jenv)->ExceptionDescribe(jenv);
+        (*jenv)->ExceptionClear(jenv);
+        log_output_file(work_dir, "find");
+        free_c_strings(prog_argv, prog_argc);
+        free(options);
+        free_c_strings(jvm_argv, jvm_argc);
+        if (attached_existing) (*jvm)->DetachCurrentThread(jvm);
+        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return 1;
+    }
+    jmethodID main_method = (*jenv)->GetStaticMethodID(jenv, main_cls, "main", "([Ljava/lang/String;)V");
+    if (!main_method) {
+        LOGI("main(String[]) not found on %s", main_class);
+        (*jenv)->ExceptionDescribe(jenv);
+        (*jenv)->ExceptionClear(jenv);
+        log_output_file(work_dir, "main");
+        free_c_strings(prog_argv, prog_argc);
+        free(options);
+        free_c_strings(jvm_argv, jvm_argc);
+        if (attached_existing) (*jvm)->DetachCurrentThread(jvm);
+        (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+        (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+        (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+        return 1;
+    }
+
+    jclass string_cls = (*jenv)->FindClass(jenv, "java/lang/String");
+    jobjectArray jargs = (*jenv)->NewObjectArray(jenv, prog_argc, string_cls, NULL);
+    for (int i = 0; i < prog_argc; i++) {
+        jstring s = (*jenv)->NewStringUTF(jenv, prog_argv[i]);
+        (*jenv)->SetObjectArrayElement(jenv, jargs, i, s);
+        (*jenv)->DeleteLocalRef(jenv, s);
+    }
+    LOGI("invoking %s.main with %d args", main_class, prog_argc);
+    (*jenv)->CallStaticVoidMethod(jenv, main_cls, main_method, jargs);
+    jint exit_code = 0;
+    if ((*jenv)->ExceptionCheck(jenv)) {
+        LOGI("Java main threw an exception");
+        (*jenv)->ExceptionDescribe(jenv);
+        (*jenv)->ExceptionClear(jenv);
+        exit_code = 1;
+    } else {
+        LOGI("Java main returned normally");
+    }
+    log_output_file(work_dir, "run");
+
+    // Do not call DestroyJavaVM here: HotSpot's teardown is unsafe inside an
+    // Android app process that is still running ART/WebView threads.
+    free_c_strings(prog_argv, prog_argc);
+    free(options);
+    free_c_strings(jvm_argv, jvm_argc);
+    if (attached_existing) (*jvm)->DetachCurrentThread(jvm);
+    (*env)->ReleaseStringUTFChars(env, j_runtime_dir, runtime_dir);
+    (*env)->ReleaseStringUTFChars(env, j_work_dir, work_dir);
+    (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
+    return exit_code;
+}
+
