@@ -1,6 +1,6 @@
 {
   "name": "capri",
-  "version": "6.4.95",
+  "version": "6.4.101",
   "private": true,
   "type": "module",
   "description": "Capri - a voice-first personality construct with hands on your PC",
@@ -90,6 +90,12 @@
     },
     "directories": {
       "output": "dist-electron"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "cp00004",
+      "repo": "capri",
+      "releaseType": "release"
     }
   }
 }

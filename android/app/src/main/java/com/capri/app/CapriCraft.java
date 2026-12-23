@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
 // Capri's own Java Edition launcher for Android.
@@ -274,9 +275,25 @@ final class CapriCraft {
     static boolean isInstalled(Context context, String id) {
         if (id == null || id.isEmpty()) return false;
         File vdir = versionDir(context, id);
-        return new File(vdir, ".capri-installed").isFile()
-                && new File(vdir, id + ".jar").isFile()
-                && new File(vdir, id + ".json").isFile();
+        File jar = new File(vdir, id + ".jar");
+        if (!jar.isFile() || !new File(vdir, ".capri-installed").isFile()
+                || !new File(vdir, id + ".json").isFile()) return false;
+        // Validate the client JAR is a real ZIP/JAR (magic bytes PK\x03\x04)
+        // so a partial/corrupt download doesn't look "installed".
+        try (FileInputStream in = new FileInputStream(jar)) {
+            int b0 = in.read();
+            int b1 = in.read();
+            int b2 = in.read();
+            int b3 = in.read();
+            if (b0 != 'P' || b1 != 'K' || b2 != 3 || b3 != 4) {
+                Log.w(TAG, "client jar " + jar + " has invalid zip magic; treating as not installed");
+                return false;
+            }
+        } catch (IOException err) {
+            Log.w(TAG, "cannot read client jar " + jar, err);
+            return false;
+        }
+        return true;
     }
 
     // ---- entry points ----
@@ -1069,6 +1086,11 @@ final class CapriCraft {
                     if (a.equals("-cp") || a.equals("-classpath")) { skipClasspathValue = true; continue; }
                     if (a.startsWith("-Djava.class.path=")) continue;
                     if (a.startsWith("-Djava.library.path=")) hasLibPathArg = true;
+                    // Drop JVM options this Android OpenJDK build does not recognize.
+                    // Minecraft 26.2's manifest injects --sun-misc-unsafe-memory-access=allow
+                    // which older HotSpot builds reject as unrecognized (fatal on first JNI_CreateJavaVM attempt).
+                    if (a.startsWith("--sun-misc-unsafe-memory-access=")) continue;
+                    if (a.startsWith("--enable-native-access=")) continue;
                     jvm.add(a);
                 }
             }
@@ -1183,14 +1205,41 @@ final class CapriCraft {
         // Last resort: scan entire libraries dir for any client jar containing net.minecraft.client.main
         addJarsRecursive(cp, libDir);
 
+        // ---- Diagnostics: validate client JAR before launching ----
+        String mainClass = v.optString("mainClass", "net.minecraft.client.main.Main");
+        String mainClassPath = mainClass.replace('.', '/') + ".class";
+        boolean clientJarValid = false;
+        if (cj.isFile()) {
+            try (ZipFile zf = new ZipFile(cj)) {
+                ZipEntry mainEntry = zf.getEntry(mainClassPath);
+                clientJarValid = mainEntry != null;
+                if (!clientJarValid) {
+                    Log.w(TAG, "client jar " + cj.getAbsolutePath() + " missing " + mainClassPath);
+                } else {
+                    Log.i(TAG, "client jar " + cj.getAbsolutePath() + " OK (" + cj.length() + " bytes), contains " + mainClassPath);
+                }
+            } catch (IOException err) {
+                Log.w(TAG, "cannot read client jar " + cj.getAbsolutePath(), err);
+            }
+        } else {
+            Log.w(TAG, "client jar not found at " + cj.getAbsolutePath());
+        }
+        // Log the full resolved classpath for diagnosis.
+        String cpStr = cp.toString();
+        Log.i(TAG, "launchSpec version=" + id + " mainClass=" + mainClass + " classpath=" + cpStr);
+        if (!clientJarValid) {
+            Log.w(TAG, "WARNING: client JAR does not contain " + mainClass + "; Minecraft will fail with ClassNotFoundException");
+        }
+
         JSONObject out = new JSONObject();
-        out.put("mainClass", v.optString("mainClass", "net.minecraft.client.main.Main"));
-        out.put("classpath", cp.toString());
+        out.put("mainClass", mainClass);
+        out.put("classpath", cpStr);
         out.put("jvm", new JSONArray(jvm));
         out.put("game", new JSONArray(game));
         out.put("version", id);
         out.put("username", name);
         out.put("isLwjgl3", isLwjgl3);
+        out.put("clientJarValid", clientJarValid);
         JSONObject javaVersion = v.optJSONObject("javaVersion");
         out.put("javaMajorVersion", CapriEngine.runtimeMajor(javaVersion == null ? 21 : javaVersion.optInt("majorVersion", 21)));
         return out;

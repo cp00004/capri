@@ -493,6 +493,14 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
                 i++;
                 continue;
             }
+            // Drop JVM options this Android OpenJDK build does not recognize.
+            // Minecraft 26.2's manifest injects --sun-misc-unsafe-memory-access=allow
+            // which HotSpot rejects as unrecognized (fatal when ignoreUnrecognized=false).
+            if (strncmp(jvm_argv[i], "--sun-misc-unsafe-memory-access=", 32) == 0
+                    || strncmp(jvm_argv[i], "--enable-native-access=", 23) == 0) {
+                LOGI("dropping unsupported JVM option: %s", jvm_argv[i]);
+                continue;
+            }
             options[option_count].optionString = jvm_argv[i];
             options[option_count].extraInfo = NULL;
             LOGI("jvm option: %s", jvm_argv[i]);

@@ -278,7 +278,27 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
             String[] jvmArgsArr = jvm.toArray(new String[0]);
             String[] gameArgsArr = gameArgs.toArray(new String[0]);
-            Log.i(TAG, "launch main=" + mainClass + " jvmArgs=" + jvmArgsArr.length + " gameArgs=" + gameArgsArr.length);
+            // Comprehensive pre-launch diagnostics.
+            Log.i(TAG, "=== MINECRAFT LAUNCH DIAGNOSTICS ===");
+            Log.i(TAG, "version=" + version + " mainClass=" + mainClass);
+            Log.i(TAG, "javaMajor=" + javaMajor + " clientJarValid=" + spec.optBoolean("clientJarValid", false));
+            try {
+                File vdir = CapriCraft.versionDir(getApplicationContext(), version);
+                File cj = new File(vdir, version + ".jar");
+                Log.i(TAG, "clientJar=" + cj.getAbsolutePath() + " exists=" + cj.isFile() + " size=" + (cj.isFile() ? cj.length() : -1));
+                if (cj.isFile()) {
+                    try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(cj)) {
+                        java.util.zip.ZipEntry me = zf.getEntry("net/minecraft/client/main/Main.class");
+                        Log.i(TAG, "Main.class present=" + (me != null));
+                    }
+                }
+            } catch (Exception ignored) {}
+            String cpStr = spec.optString("classpath", "");
+            Log.i(TAG, "classpathLen=" + cpStr.length() + " containsClientJar=" + cpStr.contains(new File(CapriCraft.versionDir(getApplicationContext(), version), version + ".jar").getAbsolutePath()));
+            Log.i(TAG, "jvmArgs=" + java.util.Arrays.toString(jvmArgsArr));
+            Log.i(TAG, "gameArgs=" + java.util.Arrays.toString(gameArgsArr));
+            Log.i(TAG, "runtimeDir=" + CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath());
+            Log.i(TAG, "=== END DIAGNOSTICS ===");
             int rc = CapriJvm.launch(runtimeDir.getAbsolutePath(), workDir.getAbsolutePath(), mainClass, jvmArgsArr, gameArgsArr);
             Log.i(TAG, "JVM exited rc=" + rc);
             File jvmLog = new File(workDir, "jvm.log");

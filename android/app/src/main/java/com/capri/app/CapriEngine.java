@@ -58,7 +58,7 @@ final class CapriEngine {
     // Mojang's version JSON declares the *required* Java version (e.g. 8 for
     // 1.8.9), so map it to the closest Capri runtime that can run that version.
     static int runtimeMajor(int required) {
-        return required > 21 ? 21 : 21;
+        return required > 21 ? 25 : 21;
     }
 
     static File runtimeDir(Context context, int major) {
