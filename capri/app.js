@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.100";
+const APP_VERSION = "6.4.101";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3747,6 +3747,25 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.101", date: "2026-12-23", platform: "pc",
+    title: "Reliable update feed and Windows build",
+    points: [
+      "PC: Update checks now read the feed directly from raw GitHub content",
+      "PC: Windows installer rebuilt and published to all devices",
+    ],
+  },
+  {
+    version: "6.4.101", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 startup and update fixes",
+    points: [
+      "Android: Fixed Minecraft 26.2 JVM startup (-1) by dropping unsupported HotSpot options",
+      "Android: Selected the Java 25 runtime for Minecraft versions that require it",
+      "Android: Validated the client JAR before launch and added launch diagnostics",
+      "Android: Update prompt can be dismissed without re-appearing for the same version",
+      "Android: APK rebuilt and published to all devices",
+    ],
+  },
   {
     version: "6.4.95", date: "2026-12-23", platform: "pc",
     title: "Android Minecraft client jar v4",
