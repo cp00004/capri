@@ -774,6 +774,9 @@ final class CapriCraft {
         indexBand.done("Assets ready");
         report(null, "installed", 94, "Installed Minecraft " + id);
         Log.i(TAG, "installed Minecraft " + id + " (" + libCount.get() + " libraries)");
+        try {
+            writeText(new File(vdir, ".capri-installed"), "1\n");
+        } catch (IOException ignored) {}
     }
 
     private static void downloadAssets(Context app, JSONObject objects, Band band) throws Exception {

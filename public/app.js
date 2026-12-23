@@ -186,7 +186,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.88";
+const APP_VERSION = "6.4.89";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3747,16 +3747,17 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
-    version: "6.4.88", date: "2026-12-22", platform: "pc",
-    title: "Rebuilt and shipped",
+    version: "6.4.89", date: "2026-12-23", platform: "pc",
+    title: "Minecraft launch fix",
     points: [
       "PC: Windows installer rebuilt and published to the capri-v4 release",
     ],
   },
   {
-    version: "6.4.88", date: "2026-12-22", platform: "android",
-    title: "Rebuilt and shipped",
+    version: "6.4.89", date: "2026-12-23", platform: "android",
+    title: "Minecraft launch fix",
     points: [
+      "Android: APK now records .capri-installed after a successful Minecraft install so re-opening does not re-download the full version",
       "Android: APK rebuilt and published to the capri-v4 release",
     ],
   },
