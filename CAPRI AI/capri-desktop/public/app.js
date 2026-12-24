@@ -24,6 +24,9 @@ const el = {
   kbForm: $("#kbForm"),
   kbInput: $("#kbInput"),
   settingsBtn: $("#settingsBtn"),
+  brandVersion: $("#brandVersion"),
+  versionModalOverlay: $("#versionModalOverlay"),
+  versionCloseBtn: $("#versionCloseBtn"),
   settings: $("#settings"),
   updatesBtn: $("#updatesBtn"),
   updates: $("#updates"),
@@ -146,7 +149,6 @@ const el = {
   sysBars: $("#sysBars"),
   osSysHost: $("#osSysHost"),
   osSysVersion: $("#osSysVersion"),
-  osSysUptime: $("#osSysUptime"),
   osSysState: $("#osSysState"),
   osMeterCpu: $("#osMeterCpu"),
   osMeterRam: $("#osMeterRam"),
@@ -187,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.113";
+const APP_VERSION = "6.4.119";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3542,6 +3544,23 @@ el.settingsBtn.addEventListener("click", async () => {
   }
 });
 
+el.brandVersion.addEventListener("click", () => {
+  el.versionModalOverlay.classList.add("open");
+  el.versionModalOverlay.setAttribute("aria-hidden", "false");
+});
+
+el.versionCloseBtn.addEventListener("click", () => {
+  el.versionModalOverlay.classList.remove("open");
+  el.versionModalOverlay.setAttribute("aria-hidden", "true");
+});
+
+el.versionModalOverlay.addEventListener("click", (e) => {
+  if (e.target === el.versionModalOverlay) {
+    el.versionModalOverlay.classList.remove("open");
+    el.versionModalOverlay.setAttribute("aria-hidden", "true");
+  }
+});
+
 document.querySelectorAll("[data-close]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const target = btn.getAttribute("data-close");
@@ -3748,6 +3767,24 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.119", date: "2026-12-24", platform: "pc",
+    title: "Fix boot snag screen on PC",
+    points: [
+      "PC: Boot watchdog no longer fires during server retry cycle (__capriBootOk set early in boot())",
+      "PC: Snag screen timeout increased from 6s to 25s so slow server cold-starts don't trigger false snag",
+      "PC: EXE rebuilt and published",
+    ],
+  },
+  {
+    version: "6.4.119", date: "2026-12-24", platform: "android",
+    title: "Fix boot snag screen on Android",
+    points: [
+      "Android: Same boot watchdog fix - __capriBootOk set early in boot() to prevent false snag during API retries",
+      "Android: Snag screen timeout increased from 6s to 25s",
+      "Android: APK rebuilt and published",
+    ],
+  },
+  {
     version: "6.4.104", date: "2026-12-23", platform: "pc",
     title: "Minecraft 26.2 Android launch fix",
     points: [
@@ -3907,6 +3944,87 @@ const UPDATE_LOG = [
       "Android: Made libcaprijvm.so symbols globally visible via dlopen(RTLD_GLOBAL) so LWJGL uses our glfw* wrappers instead of libglfw.so's versions",
       "Android: Added capri_egl_get_native_window() to expose Capri's ANativeWindow to the GLFW wrappers",
       "Android: Root cause was SIGSEGV inside Minecraft's main() when LWJGL3's glfwCreateWindow tried to create a native Android window conflicting with Capri's EGL surface",
+    ],
+  },
+  {
+    version: "6.4.114", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 black screen fix + version in top bar",
+    points: [
+      "PC: Connected glfwMakeContextCurrent/glfwSwapBuffers to Capri's EGL context/surface so Minecraft renders instead of showing a black screen",
+      "PC: Added Capri version display to top bar",
+    ],
+  },
+  {
+    version: "6.4.114", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 black screen fix + version in top bar",
+    points: [
+      "Android: glfwMakeContextCurrent now calls eglMakeCurrent so Capri's EGL context is active for LWJGL3 rendering",
+      "Android: glfwSwapBuffers now calls eglSwapBuffers so rendered frames become visible",
+      "Android: Fixed black screen - Minecraft starts but nothing was being displayed because EGL context was never made current",
+      "Android: Added Capri version display to top bar (reads versionName from PackageManager)",
+    ],
+  },
+  {
+    version: "6.4.115", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 native symbol fix",
+    points: [
+      "PC: Added capri_egl_get_native_window() plain C symbol so LWJGL3 GLFW wrappers resolve Capri's ANativeWindow",
+      "PC: Fixed UnsatisfiedLinkError: cannot locate symbol capri_egl_get_native_window in libcaprijvm.so",
+    ],
+  },
+  {
+    version: "6.4.115", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 native symbol fix",
+    points: [
+      "Android: Added capri_egl_get_native_window() plain C function in capri_egl.c (was only JNIEXPORT nGetNativeWindow before)",
+      "Android: libcaprijvm.so now exports capri_egl_get_native_window, capri_egl_make_current, capri_egl_swap_buffers",
+      "Android: Fixed UnsatisfiedLinkError crash on Minecraft 26.2 launch",
+    ],
+  },
+  {
+    version: "6.4.116", date: "2026-12-24", platform: "pc",
+    title: "Version in top bar",
+    points: [
+      "PC: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
+    version: "6.4.116", date: "2026-12-24", platform: "android",
+    title: "Version in top bar",
+    points: [
+      "Android: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
+    version: "6.4.117", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 launch crash fix + version top-left",
+    points: [
+      "PC: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV; now returns dummy non-NULL window pointer",
+      "PC: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.117", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 launch crash fix + version top-left",
+    points: [
+      "Android: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV on Minecraft 26.2 launch",
+      "Android: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.118", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 GLFW stubs fix + version top-left",
+    points: [
+      "PC: Added GLFW stubs (glfwSwapInterval, glfwSetWindowShouldClose, glfwGetWindowAttrib, glfwSetInputMode, glfwGetKey, glfwGetMouseButton, glfwGetCursorPos, glfwSetCursorPos, glfwWaitEvents, glfwGetTime, glfwSetErrorCallback, glfwDefaultWindowHints, glfwWindowHint, glfwWindowHintString, glfwGetVersion, glfwGetVersionString, glfwGetError) to prevent SIGSEGV after render thread starts",
+      "PC: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.118", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 GLFW stubs fix + version top-left",
+    points: [
+      "Android: Added GLFW stubs to prevent SIGSEGV after Minecraft render thread starts (glfwSwapInterval, glfwSetWindowShouldClose, glfwGetWindowAttrib, glfwSetInputMode, glfwGetKey, glfwGetMouseButton, glfwGetCursorPos, glfwSetCursorPos, glfwWaitEvents, glfwGetTime, glfwSetErrorCallback, glfwDefaultWindowHints, glfwWindowHint, glfwWindowHintString, glfwGetVersion, glfwGetVersionString, glfwGetError)",
+      "Android: Version moved to top-left near Capri logo, clickable to show version modal",
     ],
   },
   {
@@ -5150,6 +5268,7 @@ function openSystemSheet() {
   if (!el.osSystem) return;
   if (el.osSysHost) el.osSysHost.textContent = state.config?.host || "this pc";
   if (el.osSysVersion) el.osSysVersion.textContent = APP_VERSION;
+  if (el.brandVersion) el.brandVersion.querySelector(".brand-version-number").textContent = APP_VERSION;
   if (el.osSysState) el.osSysState.textContent = el.idplateState?.textContent || "STANDBY";
   openSheet(el.osSystem);
   pollSystem();
@@ -5911,6 +6030,9 @@ async function boot() {
     localStorage.setItem(SERVER_KEY, DEFAULT_BACKEND);
   }
   if (!state.config) showNotice("Connecting to Capri…", null, null, 0);
+  // Mark boot as OK early so the snag watchdog does not fire while boot is
+  // legitimately waiting on the server during its retry cycle.
+  window.__capriBootOk = true;
   // A token saved next to the app survives the update that wiped localStorage.
   if (!state.session) await restoreSession();
   hydrateFromMirror();
