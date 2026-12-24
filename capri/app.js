@@ -24,6 +24,9 @@ const el = {
   kbForm: $("#kbForm"),
   kbInput: $("#kbInput"),
   settingsBtn: $("#settingsBtn"),
+  brandVersion: $("#brandVersion"),
+  versionModalOverlay: $("#versionModalOverlay"),
+  versionCloseBtn: $("#versionCloseBtn"),
   settings: $("#settings"),
   updatesBtn: $("#updatesBtn"),
   updates: $("#updates"),
@@ -146,7 +149,6 @@ const el = {
   sysBars: $("#sysBars"),
   osSysHost: $("#osSysHost"),
   osSysVersion: $("#osSysVersion"),
-  topVersion: $("#topVersion"),
   osSysState: $("#osSysState"),
   osMeterCpu: $("#osMeterCpu"),
   osMeterRam: $("#osMeterRam"),
@@ -187,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.116";
+const APP_VERSION = "6.4.117";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3542,6 +3544,23 @@ el.settingsBtn.addEventListener("click", async () => {
   }
 });
 
+el.brandVersion.addEventListener("click", () => {
+  el.versionModalOverlay.classList.add("open");
+  el.versionModalOverlay.setAttribute("aria-hidden", "false");
+});
+
+el.versionCloseBtn.addEventListener("click", () => {
+  el.versionModalOverlay.classList.remove("open");
+  el.versionModalOverlay.setAttribute("aria-hidden", "true");
+});
+
+el.versionModalOverlay.addEventListener("click", (e) => {
+  if (e.target === el.versionModalOverlay) {
+    el.versionModalOverlay.classList.remove("open");
+    el.versionModalOverlay.setAttribute("aria-hidden", "true");
+  }
+});
+
 document.querySelectorAll("[data-close]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const target = btn.getAttribute("data-close");
@@ -3956,6 +3975,22 @@ const UPDATE_LOG = [
     title: "Version in top bar",
     points: [
       "Android: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
+    version: "6.4.117", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 launch crash fix + version top-left",
+    points: [
+      "PC: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV; now returns dummy non-NULL window pointer",
+      "PC: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.117", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 launch crash fix + version top-left",
+    points: [
+      "Android: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV on Minecraft 26.2 launch",
+      "Android: Version moved to top-left near Capri logo, clickable to show version modal",
     ],
   },
   {
@@ -5199,7 +5234,7 @@ function openSystemSheet() {
   if (!el.osSystem) return;
   if (el.osSysHost) el.osSysHost.textContent = state.config?.host || "this pc";
   if (el.osSysVersion) el.osSysVersion.textContent = APP_VERSION;
-  if (el.topVersion) el.topVersion.querySelector(".top-version-number").textContent = APP_VERSION;
+  if (el.brandVersion) el.brandVersion.querySelector(".brand-version-number").textContent = APP_VERSION;
   if (el.osSysState) el.osSysState.textContent = el.idplateState?.textContent || "STANDBY";
   openSheet(el.osSystem);
   pollSystem();
