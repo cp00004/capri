@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.118";
+const APP_VERSION = "6.4.119";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3767,6 +3767,24 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.119", date: "2026-12-24", platform: "pc",
+    title: "Fix boot snag screen on PC",
+    points: [
+      "PC: Boot watchdog no longer fires during server retry cycle (__capriBootOk set early in boot())",
+      "PC: Snag screen timeout increased from 6s to 25s so slow server cold-starts don't trigger false snag",
+      "PC: EXE rebuilt and published",
+    ],
+  },
+  {
+    version: "6.4.119", date: "2026-12-24", platform: "android",
+    title: "Fix boot snag screen on Android",
+    points: [
+      "Android: Same boot watchdog fix - __capriBootOk set early in boot() to prevent false snag during API retries",
+      "Android: Snag screen timeout increased from 6s to 25s",
+      "Android: APK rebuilt and published",
+    ],
+  },
+  {
     version: "6.4.104", date: "2026-12-23", platform: "pc",
     title: "Minecraft 26.2 Android launch fix",
     points: [
@@ -6012,6 +6030,9 @@ async function boot() {
     localStorage.setItem(SERVER_KEY, DEFAULT_BACKEND);
   }
   if (!state.config) showNotice("Connecting to Capri…", null, null, 0);
+  // Mark boot as OK early so the snag watchdog does not fire while boot is
+  // legitimately waiting on the server during its retry cycle.
+  window.__capriBootOk = true;
   // A token saved next to the app survives the update that wiped localStorage.
   if (!state.session) await restoreSession();
   hydrateFromMirror();
