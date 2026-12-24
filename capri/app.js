@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.114";
+const APP_VERSION = "6.4.115";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3925,6 +3925,23 @@ const UPDATE_LOG = [
       "Android: glfwSwapBuffers now calls eglSwapBuffers so rendered frames become visible",
       "Android: Fixed black screen - Minecraft starts but nothing was being displayed because EGL context was never made current",
       "Android: Added Capri version display to top bar (reads versionName from PackageManager)",
+    ],
+  },
+  {
+    version: "6.4.115", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 native symbol fix",
+    points: [
+      "PC: Added capri_egl_get_native_window() plain C symbol so LWJGL3 GLFW wrappers resolve Capri's ANativeWindow",
+      "PC: Fixed UnsatisfiedLinkError: cannot locate symbol capri_egl_get_native_window in libcaprijvm.so",
+    ],
+  },
+  {
+    version: "6.4.115", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 native symbol fix",
+    points: [
+      "Android: Added capri_egl_get_native_window() plain C function in capri_egl.c (was only JNIEXPORT nGetNativeWindow before)",
+      "Android: libcaprijvm.so now exports capri_egl_get_native_window, capri_egl_make_current, capri_egl_swap_buffers",
+      "Android: Fixed UnsatisfiedLinkError crash on Minecraft 26.2 launch",
     ],
   },
   {
