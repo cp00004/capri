@@ -146,7 +146,7 @@ const el = {
   sysBars: $("#sysBars"),
   osSysHost: $("#osSysHost"),
   osSysVersion: $("#osSysVersion"),
-  osSysUptime: $("#osSysUptime"),
+  topVersion: $("#topVersion"),
   osSysState: $("#osSysState"),
   osMeterCpu: $("#osMeterCpu"),
   osMeterRam: $("#osMeterRam"),
@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.115";
+const APP_VERSION = "6.4.116";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3945,6 +3945,20 @@ const UPDATE_LOG = [
     ],
   },
   {
+    version: "6.4.116", date: "2026-12-24", platform: "pc",
+    title: "Version in top bar",
+    points: [
+      "PC: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
+    version: "6.4.116", date: "2026-12-24", platform: "android",
+    title: "Version in top bar",
+    points: [
+      "Android: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
     version: "6.4.102", date: "2026-12-23", platform: "pc",
     title: "Windows installer refresh",
     points: [
@@ -5185,6 +5199,7 @@ function openSystemSheet() {
   if (!el.osSystem) return;
   if (el.osSysHost) el.osSysHost.textContent = state.config?.host || "this pc";
   if (el.osSysVersion) el.osSysVersion.textContent = APP_VERSION;
+  if (el.topVersion) el.topVersion.querySelector(".top-version-number").textContent = APP_VERSION;
   if (el.osSysState) el.osSysState.textContent = el.idplateState?.textContent || "STANDBY";
   openSheet(el.osSystem);
   pollSystem();
