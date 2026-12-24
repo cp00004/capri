@@ -1609,6 +1609,21 @@ button, input, select, textarea { font-family: inherit; }
   color: var(--ink-faint);
   white-space: nowrap;
 }
+.brand-version {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--line-2);
+  white-space: nowrap;
+  cursor: default;
+  opacity: 0.8;
+}
 
 .top-status {
   display: flex;
