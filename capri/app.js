@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.113";
+const APP_VERSION = "6.4.114";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3907,6 +3907,24 @@ const UPDATE_LOG = [
       "Android: Made libcaprijvm.so symbols globally visible via dlopen(RTLD_GLOBAL) so LWJGL uses our glfw* wrappers instead of libglfw.so's versions",
       "Android: Added capri_egl_get_native_window() to expose Capri's ANativeWindow to the GLFW wrappers",
       "Android: Root cause was SIGSEGV inside Minecraft's main() when LWJGL3's glfwCreateWindow tried to create a native Android window conflicting with Capri's EGL surface",
+    ],
+  },
+  {
+    version: "6.4.114", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 black screen fix + version in top bar",
+    points: [
+      "PC: Connected glfwMakeContextCurrent/glfwSwapBuffers to Capri's EGL context/surface so Minecraft renders instead of showing a black screen",
+      "PC: Added Capri version display to top bar",
+    ],
+  },
+  {
+    version: "6.4.114", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 black screen fix + version in top bar",
+    points: [
+      "Android: glfwMakeContextCurrent now calls eglMakeCurrent so Capri's EGL context is active for LWJGL3 rendering",
+      "Android: glfwSwapBuffers now calls eglSwapBuffers so rendered frames become visible",
+      "Android: Fixed black screen - Minecraft starts but nothing was being displayed because EGL context was never made current",
+      "Android: Added Capri version display to top bar (reads versionName from PackageManager)",
     ],
   },
   {
