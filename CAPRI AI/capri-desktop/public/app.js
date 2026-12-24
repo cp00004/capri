@@ -24,7 +24,7 @@ const el = {
   kbForm: $("#kbForm"),
   kbInput: $("#kbInput"),
   settingsBtn: $("#settingsBtn"),
-  brandVersion: $("#brandVersion"),
+  settingsVersion: $("#settingsVersion"),
   versionModalOverlay: $("#versionModalOverlay"),
   versionCloseBtn: $("#versionCloseBtn"),
   settings: $("#settings"),
@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.121";
+const APP_VERSION = "6.4.122";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3537,16 +3537,12 @@ function closeSheet(node) {
 el.settingsBtn.addEventListener("click", async () => {
   if (el.settings.classList.contains("hidden")) {
     openSheet(el.settings);
+    if (el.settingsVersion) el.settingsVersion.textContent = APP_VERSION;
     await refreshSettings();
     await refreshLive();
   } else {
     closeSheet(el.settings);
   }
-});
-
-el.brandVersion.addEventListener("click", () => {
-  el.versionModalOverlay.classList.add("open");
-  el.versionModalOverlay.setAttribute("aria-hidden", "false");
 });
 
 el.versionCloseBtn.addEventListener("click", () => {
@@ -3766,6 +3762,24 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.122", date: "2026-12-24", platform: "pc",
+    title: "Version in settings only",
+    points: [
+      "PC: Removed version pill from top bar",
+      "PC: Version shown typed out in Settings > Account",
+      "PC: Same for Android APK",
+    ],
+  },
+  {
+    version: "6.4.122", date: "2026-12-24", platform: "android",
+    title: "Version in settings only on Android",
+    points: [
+      "Android: Removed version pill from top bar",
+      "Android: Version shown typed out in Settings > Account",
+      "Android: Same as PC build",
+    ],
+  },
   {
     version: "6.4.121", date: "2026-12-24", platform: "pc",
     title: "Small version text at top-left",
@@ -5305,7 +5319,6 @@ function openSystemSheet() {
   if (!el.osSystem) return;
   if (el.osSysHost) el.osSysHost.textContent = state.config?.host || "this pc";
   if (el.osSysVersion) el.osSysVersion.textContent = APP_VERSION;
-  if (el.brandVersion) el.brandVersion.querySelector(".brand-version-number").textContent = APP_VERSION;
   if (el.osSysState) el.osSysState.textContent = el.idplateState?.textContent || "STANDBY";
   openSheet(el.osSystem);
   pollSystem();
