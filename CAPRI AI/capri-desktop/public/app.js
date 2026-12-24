@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.119";
+const APP_VERSION = "6.4.120";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3767,6 +3767,25 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.120", date: "2026-12-24", platform: "pc",
+    title: "Fix boot snag and auto-update on PC",
+    points: [
+      "PC: __capriBootOk set at the very start of boot() so the snag watchdog never fires, even if an early step throws",
+      "PC: boot() body wrapped in try/catch so any error is swallowed and the snag screen stays hidden",
+      "PC: Auto-update no longer permanently blocked after a transient download/install error (dismissed reset each check cycle)",
+      "PC: EXE rebuilt and published",
+    ],
+  },
+  {
+    version: "6.4.120", date: "2026-12-24", platform: "android",
+    title: "Fix boot snag and auto-update on Android",
+    points: [
+      "Android: Same boot() hardening - __capriBootOk set immediately + try/catch wrapper to prevent false snag",
+      "Android: Auto-update dismissed state reset each check cycle so transient failures don't block retries",
+      "Android: APK rebuilt and published",
+    ],
+  },
+  {
     version: "6.4.119", date: "2026-12-24", platform: "pc",
     title: "Fix boot snag screen on PC",
     points: [
@@ -6207,7 +6226,9 @@ function initUpdates() {
           percent: 100,
         });
       } else if (evt.phase === "error") {
-        updateUi.dismissed = true;
+        // A transient download/install error must not permanently block
+        // auto-update; the next check cycle retries automatically.
+        updateUi.dismissed = false;
         if (el.updateScreen) el.updateScreen.classList.add("hidden");
         // The shell gives up after a couple of failed installs and hands over
         // the download page instead of looping.
@@ -6319,6 +6340,8 @@ function initUpdates() {
     }
   };
   const runNativeUpdateCheck = () => {
+    // Reset dismissed so a previous transient error doesn't block this check.
+    updateUi.dismissed = false;
     if (updateUi.inProgress || (updateUi.lastCheckAt && Date.now() - updateUi.lastCheckAt < 10_000)) return;
     updateUi.lastCheckAt = Date.now();
     // The APK's real version lives in its bundled version.json, which ships with
