@@ -188,7 +188,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.122";
+const APP_VERSION = "6.4.123";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3749,6 +3749,26 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.123", date: "2026-12-24", platform: "pc",
+    title: "Version modal removed, version in settings only",
+    points: [
+      "PC: Removed version modal overlay (Version, Build Code, Platform, Architecture, Java Runtime)",
+      "PC: Removed version pill from top bar",
+      "PC: Version shown typed out in Settings > Account",
+      "PC: Same for Android APK",
+    ],
+  },
+  {
+    version: "6.4.123", date: "2026-12-24", platform: "android",
+    title: "Version modal removed on Android",
+    points: [
+      "Android: Removed version modal overlay",
+      "Android: Removed version pill from top bar",
+      "Android: Version shown typed out in Settings > Account",
+      "Android: Same as PC build",
+    ],
+  },
   {
     version: "6.4.122", date: "2026-12-24", platform: "pc",
     title: "Version in settings only",
