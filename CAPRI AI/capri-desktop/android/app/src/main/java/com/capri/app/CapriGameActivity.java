@@ -14,15 +14,24 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Button;
+import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.widget.Button;
-import android.widget.GridLayout;
 
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.channels.FileChannel;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 // Capri's own Minecraft game surface.
 // The actual game runs inside Capri's bundled OpenJDK JVM (libcaprijvm.so) on a
@@ -31,18 +40,55 @@ import java.io.File;
 public class CapriGameActivity extends Activity implements SurfaceHolder.Callback {
     private static final String TAG = "CapriGame";
 
+    // Launch timeout: if the JVM does not return within this window, treat as failure.
+    private static final long LAUNCH_TIMEOUT_MS = 120_000;
+
     private SurfaceView surfaceView;
+    private TextView stageView;
     private TextView statusView;
+    private TextView pctView;
     private ProgressBar progressView;
+    private ImageView logoView;
     private FrameLayout loadingOverlay;
+    private FrameLayout errorOverlay;
     private FrameLayout controlsOverlay;
     private Button hudToggleBtn;
+    private Button retryBtn;
+    private TextView errorDetailView;
     private boolean hudVisible = true;
     private boolean sprintOn = false;
     private boolean sneakOn = false;
     private volatile boolean surfaceReady = false;
     private volatile boolean launchStarted = false;
+    private volatile boolean launchFinished = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final AtomicLong launchStartTime = new AtomicLong(0);
+    private String currentVersion = "";
+    private String currentUsername = "";
+    private String currentServer = "";
+
+    // Seven real-time launch stages with accurate progress ranges.
+    private enum LaunchStage {
+        PREPARING(0, 10, "Preparing Minecraft"),
+        CHECKING_FILES(10, 25, "Checking game files"),
+        INITIALIZING_JAVA(25, 50, "Initializing Java"),
+        LOADING_NATIVES(50, 70, "Loading native libraries"),
+        INITIALIZING_GRAPHICS(70, 90, "Initializing graphics"),
+        STARTING_MINECRAFT(90, 99, "Starting Minecraft"),
+        LOADED(100, 100, "Minecraft loaded");
+
+        final int from;
+        final int to;
+        final String label;
+
+        LaunchStage(int from, int to, String label) {
+            this.from = from;
+            this.to = to;
+            this.label = label;
+        }
+    }
+
+    private volatile LaunchStage currentStage = LaunchStage.PREPARING;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,29 +114,122 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
         buildControlsOverlay(root);
 
+        // ---- Polished launch overlay ----
         loadingOverlay = new FrameLayout(this);
-        loadingOverlay.setBackgroundColor(0xCC101722);
+        loadingOverlay.setBackgroundColor(Color.BLACK);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(32, 28, 32, 28);
-        panel.setBackgroundColor(0xF01A2637);
+        panel.setGravity(Gravity.CENTER);
+        panel.setBackgroundColor(0xAA101010);
+        panel.setPadding(40, 36, 40, 36);
 
+        // Minecraft logo / branding
+        logoView = new ImageView(this);
+        logoView.setImageResource(R.drawable.splash);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(
+                dp(120), dp(120));
+        logoParams.bottomMargin = dp(20);
+        logoView.setLayoutParams(logoParams);
+        panel.addView(logoView);
+
+        // Stage title (e.g. "Initializing Java")
+        stageView = new TextView(this);
+        stageView.setTextColor(0xFF78C850);
+        stageView.setTextSize(20f);
+        stageView.setTypeface(null, android.graphics.Typeface.BOLD);
+        stageView.setText(currentStage.label);
+        stageView.setGravity(Gravity.CENTER);
+        panel.addView(stageView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Detail status (e.g. "Downloading Java 25 runtime...")
         statusView = new TextView(this);
         statusView.setTextColor(Color.WHITE);
-        statusView.setTextSize(16f);
-        statusView.setText("Preparing Minecraft...");
-        panel.addView(statusView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        statusView.setTextSize(14f);
+        statusView.setText("Preparing to launch...");
+        statusView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(8);
+        panel.addView(statusView, statusParams);
+
+        // Percentage label (e.g. "45%")
+        pctView = new TextView(this);
+        pctView.setTextColor(0xFF78C850);
+        pctView.setTextSize(16f);
+        pctView.setTypeface(null, android.graphics.Typeface.BOLD);
+        pctView.setText("0%");
+        pctView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams pctParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pctParams.topMargin = dp(4);
+        panel.addView(pctView, pctParams);
+
+        // Determinate progress bar
         progressView = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressView.setMax(100);
-        progressView.setIndeterminate(true);
+        progressView.setProgress(0);
+        progressView.setIndeterminate(false);
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        progressParams.topMargin = 20;
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(6));
+        progressParams.topMargin = dp(20);
         panel.addView(progressView, progressParams);
+
         loadingOverlay.addView(panel, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         root.addView(loadingOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // ---- Error overlay (hidden by default) ----
+        errorOverlay = new FrameLayout(this);
+        errorOverlay.setBackgroundColor(Color.BLACK);
+        errorOverlay.setVisibility(View.GONE);
+        LinearLayout errorPanel = new LinearLayout(this);
+        errorPanel.setOrientation(LinearLayout.VERTICAL);
+        errorPanel.setGravity(Gravity.CENTER);
+        errorPanel.setBackgroundColor(0xAA2A1A1A);
+        errorPanel.setPadding(40, 36, 40, 36);
+
+        TextView errorTitle = new TextView(this);
+        errorTitle.setTextColor(0xFFFF6B6B);
+        errorTitle.setTextSize(18f);
+        errorTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        errorTitle.setText("Launch failed");
+        errorTitle.setGravity(Gravity.CENTER);
+        errorPanel.addView(errorTitle, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        errorDetailView = new TextView(this);
+        errorDetailView.setTextColor(Color.WHITE);
+        errorDetailView.setTextSize(13f);
+        errorDetailView.setText("");
+        errorDetailView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        detailParams.topMargin = dp(12);
+        errorPanel.addView(errorDetailView, detailParams);
+
+        retryBtn = new Button(this);
+        retryBtn.setText("RETRY");
+        retryBtn.setTextColor(Color.WHITE);
+        retryBtn.setTextSize(14f);
+        retryBtn.setAllCaps(false);
+        retryBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+        retryBtn.setOnClickListener(v -> retryLaunch());
+        GradientDrawable retryBg = new GradientDrawable();
+        retryBg.setColor(0xFF2A4A2A);
+        retryBg.setCornerRadius(dp(8));
+        retryBg.setStroke(dp(1), 0x55FFFFFF);
+        retryBtn.setBackground(retryBg);
+        LinearLayout.LayoutParams retryParams = new LinearLayout.LayoutParams(
+                dp(100), dp(40));
+        retryParams.topMargin = dp(20);
+        retryParams.gravity = Gravity.CENTER;
+        errorPanel.addView(retryBtn, retryParams);
+
+        errorOverlay.addView(errorPanel, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        root.addView(errorOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         CapriJvm.setGameActivity(this);
@@ -117,7 +256,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        // Actual init happens in surfaceChanged where we have real size.
     }
 
     @Override
@@ -126,7 +264,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             int rc = CapriJvm.surfaceCreated(holder.getSurface(), width, height);
             Log.i(TAG, "surfaceCreated rc=" + rc + " size=" + width + "x" + height);
             if (rc != 0) {
-                postStatus("Surface init failed (" + rc + ").");
+                postStatus("Surface init failed (" + rc + ").", false);
                 return;
             }
             surfaceReady = true;
@@ -147,48 +285,96 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private void maybeLaunch() {
         if (launchStarted || !surfaceReady) return;
         launchStarted = true;
-        Log.i(TAG, "maybeLaunch: surfaceReady=" + surfaceReady + " size=" + surfaceView.getWidth() + "x" + surfaceView.getHeight());
-        final String version = strExtra("version", CapriCraft.DEFAULT_VERSION);
-        final String username = strExtra("username", "Player");
-        final String server = strExtra("server", "");
-        postStatus("Preparing Minecraft " + version + "...");
-        Thread t = new Thread(() -> runGame(version, username, server), "capri-mc-main");
+        Log.i(TAG, "maybeLaunch: surfaceReady=" + surfaceReady);
+        currentVersion = strExtra("version", CapriCraft.DEFAULT_VERSION);
+        currentUsername = strExtra("username", "Player");
+        currentServer = strExtra("server", "");
+        setStage(LaunchStage.PREPARING, "Preparing to launch " + currentVersion + "...", 0, true);
+        Thread t = new Thread(() -> runGame(currentVersion, currentUsername, currentServer), "capri-mc-main");
         t.setDaemon(false);
         t.start();
     }
 
     private void runGame(String version, String username, String server) {
         try {
-            postStatus("Checking runtime...");
-            CapriCraft.report(null, "starting", 1, "Preparing Minecraft " + version + "...");
-            // Ensure engine bridge/patch jars exist on disk for the JVM classpath.
+            // Stage 1: Preparing Minecraft
+            setStage(LaunchStage.PREPARING, "Preparing Minecraft " + version + "...", 5, true);
+            CapriCraft.report(null, "starting", 5, "Preparing Minecraft " + version + "...");
+
+            // Stage 2: Checking game files
+            setStage(LaunchStage.CHECKING_FILES, "Checking game files...", 15, true);
+            CapriCraft.report(null, "starting", 15, "Checking game files...");
             CapriEngine.ensureEngineJars(getApplicationContext());
 
-            if (!CapriCraft.isInstalled(getApplicationContext(), version)) {
-                postStatus("Installing Minecraft " + version + "...");
+            boolean needsInstall = !CapriCraft.isInstalled(getApplicationContext(), version);
+            if (needsInstall) {
+                setStage(LaunchStage.CHECKING_FILES, "Installing Minecraft " + version + "...", 20, true);
+                CapriCraft.report(null, "install", 20, "Installing Minecraft " + version + "...");
                 CapriCraft.install(getApplicationContext(), version, true);
             }
+            setStage(LaunchStage.CHECKING_FILES, "Game files ready.", 25, true);
+            CapriCraft.report(null, "launch", 25, "Game files ready.");
 
-            postStatus("Building launch...");
-            CapriCraft.report(null, "launch", 94, "Building launch for Minecraft " + version);
+            // Stage 3: Initializing Java
+            setStage(LaunchStage.INITIALIZING_JAVA, "Building launch...", 30, true);
+            CapriCraft.report(null, "launch", 30, "Building launch...");
             JSONObject spec = CapriCraft.launchSpec(getApplicationContext(), version, username, server);
             int javaMajor = spec.optInt("javaMajorVersion", 21);
+
+            // Diagnostics: log the resolved Java major and runtime directory.
+            File runtimeDirForLog = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
+            Log.i(TAG, "=== LAUNCH SPEC ===");
+            Log.i(TAG, "version=" + version + " mainClass=" + spec.optString("mainClass", "?"));
+            Log.i(TAG, "javaMajor=" + javaMajor + " runtimeDir=" + runtimeDirForLog.getAbsolutePath());
+            Log.i(TAG, "isLwjgl3=" + spec.optBoolean("isLwjgl3", false) + " clientJarValid=" + spec.optBoolean("clientJarValid", false));
+            Log.i(TAG, "=== END LAUNCH SPEC ===");
+
+            // Java runtime download/install with real byte progress.
+            final AtomicLong lastReportTime = new AtomicLong(0);
             CapriEngine.ensureRuntime(getApplicationContext(), javaMajor, (stage, done, total, known) -> {
                 if (stage != null && stage.startsWith("download")) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastReportTime.get() < 150) return;
+                    lastReportTime.set(now);
                     String text = total > 0
                             ? "Downloading Java " + javaMajor + " runtime  " + (done / (1024 * 1024)) + " / " + (total / (1024 * 1024)) + " MB"
                             : "Downloading Java " + javaMajor + " runtime...";
-                    int pct = known && total > 0 ? 94 + (int) Math.min(4, done * 4 / total) : 94;
+                    int pct = known && total > 0
+                            ? 30 + (int) Math.min(20, done * 20 / total)
+                            : 35;
+                    ui.post(() -> {
+                        stageView.setText("Initializing Java");
+                        statusView.setText(text);
+                        pctView.setText(pct + "%");
+                        progressView.setIndeterminate(false);
+                        progressView.setProgress(pct);
+                    });
                     CapriCraft.report(null, "runtime", pct, text);
-                    postProgress(text, done, total, known);
                 } else {
-                    CapriCraft.report(null, "runtime", 98, "Installing Java " + javaMajor + " runtime...");
-                    postProgress("Installing Java " + javaMajor + " runtime...", 0, 0, false);
+                    ui.post(() -> {
+                        stageView.setText("Initializing Java");
+                        statusView.setText("Installing Java " + javaMajor + " runtime...");
+                        pctView.setText("50%");
+                        progressView.setIndeterminate(true);
+                    });
+                    CapriCraft.report(null, "runtime", 50, "Installing Java " + javaMajor + " runtime...");
                 }
             });
-            File tmp = new File(new File(getFilesDir(), "engine/minecraft"), "tmp");
-            if (!tmp.exists()) tmp.mkdirs();
+            setStage(LaunchStage.INITIALIZING_JAVA, "Java runtime ready.", 50, true);
+            CapriCraft.report(null, "launch", 50, "Java runtime ready.");
+
+            // Verify the selected Java runtime is actually ready before launching.
+            File runtimeDirForLaunch = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
+            if (!CapriEngine.isRuntimeReady(getApplicationContext(), javaMajor)) {
+                throw new IOException("Java " + javaMajor + " runtime not ready at " + runtimeDirForLaunch.getAbsolutePath());
+            }
+            Log.i(TAG, "Java " + javaMajor + " runtime verified at " + runtimeDirForLaunch.getAbsolutePath());
+
             String mainClass = spec.optString("mainClass", "net.minecraft.client.main.Main");
+
+            // Stage 4: Loading native libraries
+            setStage(LaunchStage.LOADING_NATIVES, "Loading native libraries...", 55, true);
+            CapriCraft.report(null, "launch", 55, "Loading native libraries...");
 
             java.util.ArrayList<String> jvm = new java.util.ArrayList<>();
             org.json.JSONArray jvmArr = spec.optJSONArray("jvm");
@@ -203,13 +389,29 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 }
             }
 
-            // Classpath is passed as -Djava.class.path by native launcher; keep -cp too.
-            // Ensure java.library.path points at app native libs (contains libcaprijvm/liblwjgl/libglshim).
             String nativeDir = getApplicationInfo().nativeLibraryDir;
-            // Make sure both the app native libs (libcaprijvm/liblwjgl/libglshim)
-            // and the version-specific natives dir are searchable.
             boolean hasLibPath = false;
             boolean isLwjgl3 = spec.optBoolean("isLwjgl3", false);
+            File lwjglNativesDir = new File(CapriEngine.engineDir(getApplicationContext()), "lwjgl3-natives-" + currentVersion);
+            if (isLwjgl3 && !lwjglNativesDir.exists()) lwjglNativesDir.mkdirs();
+
+            // Copy bundled native libs from APK nativeLibraryDir into lwjglNativesDir
+            // so LWJGL3 can find libopenal.so, libglfw.so, etc. via org.lwjgl.librarypath.
+            if (isLwjgl3) {
+                String[] bundled = { "libopenal.so", "libglfw.so", "libgl4es_114.so", "libfreetype.so" };
+                for (String name : bundled) {
+                    File src = new File(nativeDir, name);
+                    File dst = new File(lwjglNativesDir, name);
+                    if (src.isFile() && (!dst.isFile() || dst.length() != src.length())) {
+                        try (FileChannel in = new FileInputStream(src).getChannel();
+                             FileChannel out = new FileOutputStream(dst).getChannel()) {
+                            out.transferFrom(in, 0, in.size());
+                            dst.setReadable(true, false);
+                        } catch (IOException ignored) {}
+                    }
+                }
+            }
+
             for (int i = 0; i < jvm.size(); i++) {
                 String a = jvm.get(i);
                 if (a.startsWith("-Djava.library.path=")) {
@@ -224,7 +426,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 }
             }
             if (!hasLibPath) jvm.add(0, "-Djava.library.path=" + nativeDir);
-            if (!spec.optBoolean("isLwjgl3", false)) {
+            if (!isLwjgl3) {
                 boolean hasLwjglPath = false;
                 for (int i = 0; i < jvm.size(); i++) {
                     String a = jvm.get(i);
@@ -237,40 +439,53 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 }
                 if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
             } else {
-                // LWJGL3: ensure app native libs (libopenal/libglfw/libgl4es/libfreetype)
-                // are on the LWJGL library path alongside extracted natives.
                 boolean hasLwjglPath = false;
                 for (int i = 0; i < jvm.size(); i++) {
                     String a = jvm.get(i);
                     if (a.startsWith("-Dorg.lwjgl.librarypath=")) {
                         String v = a.substring("-Dorg.lwjgl.librarypath=".length());
-                        if (!v.contains(nativeDir)) jvm.set(i, "-Dorg.lwjgl.librarypath=" + nativeDir + File.pathSeparator + v);
+                        String combined = lwjglNativesDir.getAbsolutePath() + File.pathSeparator + nativeDir;
+                        if (!v.equals(combined)) jvm.set(i, "-Dorg.lwjgl.librarypath=" + combined);
                         hasLwjglPath = true;
                         break;
                     }
                 }
-                if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + nativeDir);
+                if (!hasLwjglPath) jvm.add("-Dorg.lwjgl.librarypath=" + lwjglNativesDir.getAbsolutePath() + File.pathSeparator + nativeDir);
             }
 
-            // Pass one compact classpath value to JNI. Mojang's metadata can
-            // include both -cp and -Djava.class.path, which used to duplicate
-            // the entire library list and could make JNI startup fail with -5.
             File engineJar = new File(CapriEngine.engineDir(getApplicationContext()), "capri-probe.jar");
             String cp = spec.optString("classpath", "");
             if (engineJar.isFile() && !cp.contains(engineJar.getAbsolutePath())) cp = engineJar.getAbsolutePath() + File.pathSeparator + cp;
             File patchJar = new File(CapriEngine.engineDir(getApplicationContext()), "capri-lwjgl-android.jar");
-            if (!spec.optBoolean("isLwjgl3", false) && patchJar.isFile() && !cp.contains(patchJar.getAbsolutePath())) cp = patchJar.getAbsolutePath() + File.pathSeparator + cp;
+            if (!isLwjgl3 && patchJar.isFile() && !cp.contains(patchJar.getAbsolutePath())) cp = patchJar.getAbsolutePath() + File.pathSeparator + cp;
             jvm.add("-Djava.class.path=" + cp);
+
+            setStage(LaunchStage.LOADING_NATIVES, "Native libraries loaded.", 70, true);
+            CapriCraft.report(null, "launch", 70, "Native libraries loaded.");
 
             java.util.ArrayList<String> gameArgs = new java.util.ArrayList<>();
             org.json.JSONArray gArr = spec.optJSONArray("game");
             if (gArr != null) for (int i = 0; i < gArr.length(); i++) gameArgs.add(gArr.optString(i));
 
-            // Provide width/height if version expects it through window size args.
-            // (Minecraft 1.8.9 reads display size from LWJGL; our AndroidDisplay uses windowWidth/windowHeight.)
+            // Stage 5: Initializing graphics
+            setStage(LaunchStage.INITIALIZING_GRAPHICS, "Initializing graphics...", 75, true);
+            CapriCraft.report(null, "launch", 75, "Initializing graphics...");
 
-            postStatus("Launching Minecraft...");
-            CapriCraft.report(null, "launch", 99, "Minecraft is starting");
+            // Wait briefly for surface to be fully ready (should already be ready at this point).
+            long gfxStart = System.currentTimeMillis();
+            while (!surfaceReady && System.currentTimeMillis() - gfxStart < 5000) {
+                Thread.sleep(50);
+            }
+            if (!surfaceReady) {
+                throw new RuntimeException("Graphics surface not ready.");
+            }
+
+            setStage(LaunchStage.INITIALIZING_GRAPHICS, "Graphics surface ready.", 90, true);
+            CapriCraft.report(null, "launch", 90, "Graphics surface ready.");
+
+            // Stage 6: Starting Minecraft
+            setStage(LaunchStage.STARTING_MINECRAFT, "Launching Minecraft...", 95, true);
+            CapriCraft.report(null, "launch", 95, "Launching Minecraft...");
 
             File runtimeDir = CapriEngine.runtimeDir(getApplicationContext(), javaMajor);
             File workDir = new File(CapriEngine.engineDir(getApplicationContext()), "work");
@@ -278,7 +493,8 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
             String[] jvmArgsArr = jvm.toArray(new String[0]);
             String[] gameArgsArr = gameArgs.toArray(new String[0]);
-            // Comprehensive pre-launch diagnostics.
+
+            // Log diagnostics before launch.
             Log.i(TAG, "=== MINECRAFT LAUNCH DIAGNOSTICS ===");
             Log.i(TAG, "version=" + version + " mainClass=" + mainClass);
             Log.i(TAG, "javaMajor=" + javaMajor + " clientJarValid=" + spec.optBoolean("clientJarValid", false));
@@ -299,30 +515,111 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             Log.i(TAG, "gameArgs=" + java.util.Arrays.toString(gameArgsArr));
             Log.i(TAG, "runtimeDir=" + CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath());
             Log.i(TAG, "=== END DIAGNOSTICS ===");
-            int rc = CapriJvm.launch(runtimeDir.getAbsolutePath(), workDir.getAbsolutePath(), mainClass, jvmArgsArr, gameArgsArr);
-            Log.i(TAG, "JVM exited rc=" + rc);
-            File jvmLog = new File(workDir, "jvm.log");
-            if (rc != 0) {
-                String tail = readLogTail(jvmLog, 12);
-                String detail = rc == -7
-                        ? "Restart Capri before switching Minecraft versions."
-                        : rc == -1
-                            ? "JVM did not start (rc=-1). Check jvm.log: " + jvmLog.getAbsolutePath()
-                                + (tail.isEmpty() ? "" : "\n" + tail)
-                            : (tail.isEmpty() ? "JVM log: " + jvmLog.getAbsolutePath() : tail);
-                CapriCraft.gameFinished(getApplicationContext(), rc, detail);
-                postStatus(rc == -7
-                        ? "Restart Capri before switching Minecraft versions."
-                        : "Minecraft exited (" + rc + "):\n" + detail);
-            } else {
-                CapriCraft.gameFinished(getApplicationContext(), 0, "");
-                postStatus("Minecraft closed.");
+
+            launchStartTime.set(System.currentTimeMillis());
+            // Write pre-launch diagnostics to external storage so we can
+            // pull them via adb even if the native JVM launch crashes the process.
+            writeLaunchDiag("PRE_LAUNCH", version, javaMajor, mainClass,
+                    CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath(),
+                    workDir.getAbsolutePath(), jvmArgsArr, gameArgsArr, spec.optBoolean("clientJarValid", false));
+            int rc;
+            try {
+                rc = CapriJvm.launch(runtimeDir.getAbsolutePath(), workDir.getAbsolutePath(), mainClass, jvmArgsArr, gameArgsArr);
+            } catch (Throwable err) {
+                Log.e(TAG, "JVM launch crashed", err);
+                writeLaunchDiag("NATIVE_CRASH", version, javaMajor, mainClass,
+                        CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath(),
+                        workDir.getAbsolutePath(), jvmArgsArr, gameArgsArr, spec.optBoolean("clientJarValid", false),
+                        "EXCEPTION: " + err.toString());
+                showError("JVM launch crashed:\n" + err.toString());
+                try {
+                    CapriCraft.saveCrashReportToDownloads(getApplicationContext());
+                } catch (Throwable ignored) {}
+                return;
             }
+            long launchElapsed = System.currentTimeMillis() - launchStartTime.get();
+            Log.i(TAG, "JVM exited rc=" + rc + " after " + launchElapsed + "ms");
+            writeLaunchDiag("POST_LAUNCH", version, javaMajor, mainClass,
+                    CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath(),
+                    workDir.getAbsolutePath(), jvmArgsArr, gameArgsArr, spec.optBoolean("clientJarValid", false),
+                    "RC=" + rc + " ELAPSED=" + launchElapsed + "ms");
+
+            if (rc != 0) {
+                handleLaunchFailure(rc, workDir);
+                return;
+            }
+
+            CapriCraft.gameFinished(getApplicationContext(), 0, "");
+            postStatus("Minecraft closed.", false);
         } catch (Throwable err) {
             Log.e(TAG, "launch failed", err);
             String msg = err.getMessage() == null ? String.valueOf(err) : err.getMessage();
             CapriCraft.gameFinished(getApplicationContext(), -1, msg);
-            postStatus("Launch failed: " + msg);
+            showError("Launch failed: " + msg);
+        }
+    }
+
+    private void handleLaunchFailure(int rc, File workDir) {
+        String tail = readLogTail(new File(workDir, "jvm.log"), 12);
+        String detail;
+        String title;
+
+        if (rc == -7) {
+            title = "Restart required";
+            detail = "Restart Capri before switching Minecraft versions.";
+        } else if (System.currentTimeMillis() - launchStartTime.get() > LAUNCH_TIMEOUT_MS) {
+            title = "Launch timeout";
+            detail = "Minecraft did not start within " + (LAUNCH_TIMEOUT_MS / 1000) + " seconds.";
+            if (!tail.isEmpty()) detail += "\n\n" + tail;
+        } else if (rc == -1) {
+            title = "JVM did not start";
+            detail = "JVM exit code -1. Check jvm.log:" + (tail.isEmpty() ? "" : "\n" + tail);
+        } else {
+            title = "Minecraft exited (" + rc + ")";
+            detail = tail.isEmpty() ? "JVM log: " + new File(workDir, "jvm.log").getAbsolutePath() : tail;
+        }
+
+        // Also check for hs_err crash report.
+        File hsErr = new File(workDir, "hs_err_pid" + android.os.Process.myPid() + ".log");
+        if (!hsErr.isFile()) {
+            // Look for any hs_err file in work dir.
+            File[] hsFiles = workDir.listFiles((dir, name) -> name.startsWith("hs_err_pid") && name.endsWith(".log"));
+            if (hsFiles != null && hsFiles.length > 0) hsErr = hsFiles[0];
+        }
+        if (hsErr != null && hsErr.isFile()) {
+            String hsTail = readLogTail(hsErr, 8);
+            if (!hsTail.isEmpty()) {
+                detail += "\n\nCrash report:\n" + hsTail;
+            }
+        }
+
+        showError(title + ":\n" + detail);
+        // Save crash report to Downloads so it can be pulled via adb for diagnosis.
+        try {
+            CapriCraft.saveCrashReportToDownloads(getApplicationContext());
+        } catch (Throwable ignored) {}
+    }
+
+    private void showError(String msg) {
+        launchFinished = true;
+        ui.post(() -> {
+            loadingOverlay.setVisibility(View.GONE);
+            errorOverlay.setVisibility(View.VISIBLE);
+            if (errorDetailView != null) errorDetailView.setText(msg);
+        });
+        Log.e(TAG, "Launch error shown: " + msg);
+    }
+
+    private void retryLaunch() {
+        if (launchFinished) {
+            launchFinished = false;
+            launchStarted = false;
+            errorOverlay.setVisibility(View.GONE);
+            loadingOverlay.setVisibility(View.VISIBLE);
+            setStage(LaunchStage.PREPARING, "Preparing to launch " + currentVersion + "...", 0, true);
+            Thread t = new Thread(() -> runGame(currentVersion, currentUsername, currentServer), "capri-mc-retry");
+            t.setDaemon(false);
+            t.start();
         }
     }
 
@@ -345,40 +642,43 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         }
     }
 
-    private void postStatus(final String msg) {
+    private void setStage(LaunchStage stage, String detail, int percent, boolean indeterminate) {
+        currentStage = stage;
+        ui.post(() -> {
+            stageView.setText(stage.label);
+            statusView.setText(detail);
+            pctView.setText(percent + "%");
+            progressView.setIndeterminate(indeterminate);
+            if (!indeterminate) {
+                progressView.setProgress(percent);
+            }
+        });
+        CapriCraft.report(null, stage.name().toLowerCase(), percent, detail);
+    }
+
+    private void postStatus(final String msg, final boolean indeterminate) {
         Log.i(TAG, msg);
         ui.post(() -> {
             boolean failed = msg.startsWith("Launch failed:") || msg.startsWith("Minecraft exited (");
             loadingOverlay.setVisibility(View.VISIBLE);
             statusView.setVisibility(View.VISIBLE);
             statusView.setText(msg);
-            progressView.setVisibility(failed ? View.GONE : View.VISIBLE);
-            if (!failed) progressView.setIndeterminate(true);
-        });
-    }
-
-    private void postProgress(final String msg, final long done, final long total, final boolean known) {
-        Log.i(TAG, msg);
-        ui.post(() -> {
-            loadingOverlay.setVisibility(View.VISIBLE);
-            statusView.setVisibility(View.VISIBLE);
-            statusView.setText(msg);
-            progressView.setVisibility(View.VISIBLE);
-            if (known && total > 0) {
-                progressView.setIndeterminate(false);
-                progressView.setProgress((int) Math.min(100, Math.max(0, done * 100 / total)));
-            } else {
-                progressView.setIndeterminate(true);
+            if (!indeterminate && !failed) {
+                pctView.setText(msg.replaceAll(".*?(\\d+)%.*", "$1%"));
             }
+            progressView.setVisibility(failed ? View.GONE : View.VISIBLE);
+            progressView.setIndeterminate(indeterminate && !failed);
         });
     }
 
     // Native EGL calls this after Minecraft successfully presents its first
-    // frame. Keep the progress screen visible until that point so JVM startup
-    // cannot look like a frozen black screen.
+    // frame. Transition from launch overlay to gameplay UI.
     void onMinecraftFirstFrame() {
+        launchFinished = true;
         CapriCraft.report(null, "launched", 100, "Minecraft is running");
         ui.post(() -> {
+            pctView.setText("100%");
+            progressView.setProgress(100);
             if (loadingOverlay != null && !isFinishing()) loadingOverlay.setVisibility(View.GONE);
             if (controlsOverlay != null && !isFinishing()) controlsOverlay.setVisibility(View.VISIBLE);
             if (hudToggleBtn != null && !isFinishing()) hudToggleBtn.setVisibility(View.VISIBLE);
@@ -596,7 +896,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // Best-effort: map Android keycodes to LWJGL keycodes where obvious.
         int lw = mapKey(event.getKeyCode());
         if (lw != 0) {
             boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
@@ -607,7 +906,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     }
 
     private static int mapKey(int androidCode) {
-        // LWJGL Keyboard constants (subset).
         switch (androidCode) {
             case KeyEvent.KEYCODE_ESCAPE: return 1;
             case KeyEvent.KEYCODE_W: return 17;
@@ -629,5 +927,39 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     protected void onDestroy() {
         super.onDestroy();
         CapriJvm.surfaceDestroyed();
+    }
+
+    // Write launch diagnostics to external storage (accessible via adb pull)
+    // so we can diagnose native crashes that kill the process before any
+    // Java-level error overlay or crash report can be shown.
+    private void writeLaunchDiag(String phase, String version, int javaMajor, String mainClass,
+            String runtimeDir, String workDir, String[] jvmArgs, String[] gameArgs,
+            boolean clientJarValid, String... extra) {
+        try {
+            File extDir = getExternalFilesDir(null);
+            if (extDir == null) extDir = getFilesDir();
+            File diagDir = new File(extDir, "capri-diag");
+            if (!diagDir.exists() && !diagDir.mkdirs()) return;
+            File diagFile = new File(diagDir, "launch-" + phase + ".txt");
+            try (PrintWriter pw = new PrintWriter(new FileOutputStream(diagFile))) {
+                pw.println("=== Capri Launch Diagnostics ===");
+                pw.println("Phase: " + phase);
+                pw.println("Version: " + version);
+                pw.println("Java Major: " + javaMajor);
+                pw.println("Main Class: " + mainClass);
+                pw.println("Runtime Dir: " + runtimeDir);
+                pw.println("Work Dir: " + workDir);
+                pw.println("Client Jar Valid: " + clientJarValid);
+                pw.println("JVM Args:");
+                for (String a : jvmArgs) pw.println("  " + a);
+                pw.println("Game Args:");
+                for (String a : gameArgs) pw.println("  " + a);
+                if (extra.length > 0) {
+                    pw.println("Extra:");
+                    for (String e : extra) pw.println("  " + e);
+                }
+                pw.println("=== End ===");
+            }
+        } catch (Throwable ignored) {}
     }
 }

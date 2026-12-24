@@ -8,6 +8,7 @@
 
 #include <jni.h>
 #include <android/log.h>
+#include <android/native_window.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -18,18 +19,134 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <signal.h>
+#include <execinfo.h>
 
 #define TAG "CapriJvm"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
+// Write a diagnostic marker to external storage so we can diagnose native
+// crashes that kill the process before any Java-level error overlay or crash
+// report can be shown. Written to both capri-diag/ and Download/Capri/ so at
+// least one copy is accessible via adb pull.
+static void write_diag_file(const char *phase, const char *message) {
+    const char *bases[] = {
+        "/storage/emulated/0/Android/data/com.capri.app/files/capri-diag",
+        "/storage/emulated/0/Download/Capri",
+    };
+    for (int bi = 0; bi < 2; bi++) {
+        char path[4096];
+        snprintf(path, sizeof(path), "%s/launch-%s.txt", bases[bi], phase);
+        FILE *f = fopen(path, "wb");
+        if (!f) continue;
+        fprintf(f, "=== Capri Native Launch Diagnostics ===\n");
+        fprintf(f, "Phase: %s\n", phase);
+        if (message) fprintf(f, "Message: %s\n", message);
+        fprintf(f, "=== End ===\n");
+        fflush(f);
+        fsync(fileno(f));
+        fclose(f);
+    }
+}
+
+// Signal handler for native crashes (SIGSEGV, SIGABRT, SIGBUS) that occur
+// inside Minecraft's own code after main() is invoked. Writes a diagnostic
+// marker before the process terminates, so we can see that the crash happened
+// inside Minecraft rather than in Capri's JVM launch code.
+static void crash_handler(int sig) {
+    const char *name = "unknown";
+    switch (sig) {
+        case SIGSEGV: name = "SIGSEGV"; break;
+        case SIGABRT: name = "SIGABRT"; break;
+        case SIGBUS:  name = "SIGBUS"; break;
+    }
+    write_diag_file("NATIVE_CRASH", name);
+    // Re-raise so the process still terminates with the original signal.
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
 typedef void android_update_LD_LIBRARY_PATH_func(const char *ld_library_path);
 typedef jint JNI_CreateJavaVM_func(JavaVM **pvm, void **penv, void *args);
 extern int capri_egl_width(void);
 extern int capri_egl_height(void);
+extern ANativeWindow *capri_egl_get_native_window(void);
 
-// Cached handles to the game JVM's input bridge (com.capri.engine.CapriInput),
-// so the Android UI can forward touches/keys while the game runs.
+// GLFW wrappers: Minecraft's LWJGL3 calls glfwCreateWindow which conflicts with
+// Capri's existing SurfaceView on Android. These wrappers make GLFW use Capri's
+// existing SurfaceView surface instead of creating a conflicting native window.
+// Symbols are made globally visible via dlopen(RTLD_GLOBAL) before libglfw.so
+// is loaded by LWJGL, so the dynamic linker uses our wrappers instead.
+static void *g_real_dlopen = NULL;
+
+static void *real_glfwCreateWindow(int w, int h, const char *title, void *monitor, void *share);
+static void real_glfwMakeContextCurrent(void *window);
+static void real_glfwSwapBuffers(void *window);
+static int real_glfwInit(void);
+static void real_glfwTerminate(void);
+static int real_glfwWindowShouldClose(void *window);
+static void real_glfwPollEvents(void);
+static void real_glfwGetFramebufferSize(void *window, int *w, int *h);
+static void real_glfwGetWindowSize(void *window, int *w, int *h);
+
+void *glfwCreateWindow(int w, int h, const char *title, void *monitor, void *share) {
+    (void) w; (void) h; (void) title; (void) monitor; (void) share;
+    // Return Capri's existing SurfaceView ANativeWindow as the GLFW window handle.
+    ANativeWindow *win = capri_egl_get_native_window();
+    LOGI("glfwCreateWindow wrapper: returning Capri SurfaceView ANativeWindow=%p", win);
+    return win;
+}
+
+void glfwMakeContextCurrent(void *window) {
+    (void) window;
+    // No-op: Capri already manages the EGL context via nMakeCurrent.
+}
+
+void glfwSwapBuffers(void *window) {
+    (void) window;
+    // No-op: Capri handles swap buffers via nSwapBuffers.
+}
+
+int glfwInit(void) {
+    // No-op: GLFW is already initialized via Capri's surfaceCreated.
+    return 1;
+}
+
+void glfwTerminate(void) {
+    // No-op: Don't terminate GLFW (Capri owns the surface).
+}
+
+int glfwWindowShouldClose(void *window) {
+    (void) window;
+    return 0; // Don't close
+}
+
+void glfwPollEvents(void) {
+    // No-op: Input is forwarded via CapriInput bridge.
+}
+
+void glfwGetFramebufferSize(void *window, int *w, int *h) {
+    if (w) *w = capri_egl_width();
+    if (h) *h = capri_egl_height();
+}
+
+void glfwGetWindowSize(void *window, int *w, int *h) {
+    if (w) *w = capri_egl_width();
+    if (h) *h = capri_egl_height();
+}
+
+// Make libcaprijvm.so's symbols globally visible so the dynamic linker uses
+// our glfw* wrappers instead of libglfw.so's versions when LWJGL loads libglfw.so.
+static void make_symbols_global(void) {
+    void *self = dlopen("libcaprijvm.so", RTLD_NOW | RTLD_GLOBAL | RTLD_NOLOAD);
+    if (!self) {
+        LOGE("dlopen self RTLD_GLOBAL failed: %s", dlerror());
+    } else {
+        LOGI("libcaprijvm.so symbols made globally visible");
+    }
+}
+
 static JavaVM *g_jvm = NULL;
 static char *g_classpath = NULL;
 static jclass g_input_class = NULL;
@@ -246,12 +363,12 @@ static void free_c_strings(char **strings, int count) {
     free(strings);
 }
 
-typedef struct { int read_fd; int file_fd; } log_tee_ctx_t;
+typedef struct { int read_fd; int file_fd; int diag_fd; } log_tee_ctx_t;
 
 static void *log_pipe_thread(void *arg) {
     log_tee_ctx_t *ctx = (log_tee_ctx_t *) arg;
     FILE *f = fdopen(ctx->read_fd, "r");
-    if (!f) { close(ctx->read_fd); if (ctx->file_fd >= 0) close(ctx->file_fd); free(ctx); return NULL; }
+    if (!f) { close(ctx->read_fd); if (ctx->file_fd >= 0) close(ctx->file_fd); if (ctx->diag_fd >= 0) close(ctx->diag_fd); free(ctx); return NULL; }
     char line[4096];
     while (fgets(line, sizeof(line), f)) {
         size_t n = strlen(line);
@@ -262,10 +379,15 @@ static void *log_pipe_thread(void *arg) {
                 dprintf(ctx->file_fd, "%s\n", line);
                 fsync(ctx->file_fd);
             }
+            if (ctx->diag_fd >= 0) {
+                dprintf(ctx->diag_fd, "%s\n", line);
+                fsync(ctx->diag_fd);
+            }
         }
     }
     fclose(f); // closes read_fd
     if (ctx->file_fd >= 0) close(ctx->file_fd);
+    if (ctx->diag_fd >= 0) close(ctx->diag_fd);
     free(ctx);
     return NULL;
 }
@@ -280,6 +402,25 @@ static void redirect_output_to_file(const char *work_dir) {
     }
     dprintf(file_fd, "\n=== capri jvm run ===\n");
 
+    // Also write JVM output to Download/Capri/jvm-output.txt so it's accessible via adb pull.
+    char diag_path[4096];
+    snprintf(diag_path, sizeof(diag_path), "/storage/emulated/0/Download/Capri/jvm-output.txt");
+    int diag_fd = open(diag_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (diag_fd < 0) {
+        LOGE("cannot open %s: %s", diag_path, strerror(errno));
+        // Fallback to capri-diag/ (app-private, not adb-accessible).
+        snprintf(diag_path, sizeof(diag_path), "/storage/emulated/0/Android/data/com.capri.app/files/capri-diag/jvm-output.txt");
+        diag_fd = open(diag_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        if (diag_fd < 0) {
+            LOGE("cannot open %s: %s", diag_path, strerror(errno));
+            diag_fd = -1;
+        } else {
+            dprintf(diag_fd, "\n=== capri jvm run ===\n");
+        }
+    } else {
+        dprintf(diag_fd, "\n=== capri jvm run ===\n");
+    }
+
     int pipefd[2];
     if (pipe(pipefd) == 0) {
         dup2(pipefd[1], STDOUT_FILENO);
@@ -289,6 +430,7 @@ static void redirect_output_to_file(const char *work_dir) {
         if (ctx) {
             ctx->read_fd = pipefd[0];
             ctx->file_fd = file_fd;
+            ctx->diag_fd = diag_fd;
             pthread_t t;
             pthread_attr_t attr;
             pthread_attr_init(&attr);
@@ -305,6 +447,7 @@ static void redirect_output_to_file(const char *work_dir) {
         dup2(file_fd, STDOUT_FILENO);
         dup2(file_fd, STDERR_FILENO);
         if (file_fd > STDERR_FILENO) close(file_fd);
+        if (diag_fd >= 0) close(diag_fd);
         return;
     }
 
@@ -312,6 +455,7 @@ static void redirect_output_to_file(const char *work_dir) {
     dup2(file_fd, STDOUT_FILENO);
     dup2(file_fd, STDERR_FILENO);
     if (file_fd > STDERR_FILENO) close(file_fd);
+    if (diag_fd >= 0) close(diag_fd);
 }
 
 static void log_output_file(const char *work_dir, const char *label) {
@@ -390,6 +534,12 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     }
 
     LOGI("starting OpenJDK runtime at %s (work=%s, main=%s)", runtime_dir, work_dir, main_class);
+    write_diag_file("NATIVE_ENTRY", "Entering CapriJvm.launch");
+    // Install a crash handler so native SIGSEGV/SIGABRT inside Minecraft's own
+    // code leaves a diagnostic marker before the process dies.
+    signal(SIGSEGV, crash_handler);
+    signal(SIGABRT, crash_handler);
+    signal(SIGBUS, crash_handler);
     setenv("JAVA_HOME", runtime_dir, 1);
     setenv("HOME", work_dir, 1);
     // GL4ES configuration: translate OpenGL 2.1 calls to GLES2.
@@ -421,6 +571,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
         return -5;
     }
+    write_diag_file("NATIVE_ARGS", "JVM args converted to C strings");
 
     // Update linker path and preload libc++_shared.so BEFORE loading libjvm.so
     // (Android OpenJDK 25's libjvm.so links against libc++_shared.so).
@@ -499,6 +650,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         (*env)->ReleaseStringUTFChars(env, j_main_class, main_class);
         return -3;
     }
+    write_diag_file("NATIVE_DLOPEN", "libjvm.so loaded via dlopen");
     JNI_CreateJavaVM_func *create_vm =
             (JNI_CreateJavaVM_func *) dlsym(libjvm, "JNI_CreateJavaVM");
     if (!create_vm) {
@@ -553,6 +705,12 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         options[option_count].optionString = "abort";
         options[option_count].extraInfo = (void *) capri_vm_abort;
         option_count++;
+        // LWJGL3 on Android: enable debug output so jvm-output.txt captures
+        // GLFW/GL4ES/OpenAL initialization errors if the SurfaceView bridge
+        // still crashes.
+        options[option_count].optionString = "-Dorg.lwjgl.util.Debug=true";
+        options[option_count].extraInfo = NULL;
+        option_count++;
     }
 
     JNIEnv *jenv = NULL;
@@ -590,6 +748,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         vm_args.ignoreUnrecognized = JNI_FALSE;
         jint rc = create_vm(&jvm, (void **) &jenv, &vm_args);
         LOGI("JNI_CreateJavaVM returned %d", (int) rc);
+        write_diag_file("NATIVE_JVM_CREATE", rc == JNI_OK ? "JVM created successfully" : "JVM creation failed");
         if (rc != JNI_OK || !jenv) {
             log_output_file(work_dir, "create");
             // Some Android OpenJDK builds reject newer HotSpot flags or cannot
@@ -631,6 +790,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         g_classpath = strdup(classpath ? classpath : "");
         cache_input_bridge(jenv);
         init_glfw_jni_bridge(jenv);
+        write_diag_file("NATIVE_BRIDGE", "JNI input and GLFW bridges initialized");
     }
 
     // Call main(String[]) on the requested class.
@@ -655,6 +815,7 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     // FindClass resolves against the nearest Java caller; with no Java frames
     // on the HotSpot stack it would use the bootstrap loader and miss the
     // application classpath. Ask the system class loader explicitly instead.
+    write_diag_file("NATIVE_FINDCLASS", "About to resolve main class via FindClass");
     jclass class_cls = (*jenv)->FindClass(jenv, "java/lang/Class");
     jclass loader_cls = (*jenv)->FindClass(jenv, "java/lang/ClassLoader");
     jmethodID get_system_loader = loader_cls
@@ -710,6 +871,12 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         (*jenv)->DeleteLocalRef(jenv, s);
     }
     LOGI("invoking %s.main with %d args", main_class, prog_argc);
+    write_diag_file("NATIVE_INVOKE", "About to invoke Minecraft main()");
+    // Make libcaprijvm.so's glfw* wrappers globally visible so the dynamic
+    // linker uses them instead of libglfw.so's versions when LWJGL loads
+    // libglfw.so. This prevents Minecraft's LWJGL3 from calling glfwCreateWindow
+    // which would conflict with Capri's existing SurfaceView on Android.
+    make_symbols_global();
     (*jenv)->CallStaticVoidMethod(jenv, main_cls, main_method, jargs);
     jint exit_code = 0;
     if ((*jenv)->ExceptionCheck(jenv)) {

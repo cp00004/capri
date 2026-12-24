@@ -376,3 +376,13 @@ Java_org_lwjgl_opengl_AndroidContextImplementation_nSetSwapInterval(JNIEnv *env,
         eglSwapInterval(g_display, interval);
     }
 }
+
+// Expose Capri's existing ANativeWindow so the LWJGL3/GLFW wrapper in
+// capri_jvm.c can make glfwCreateWindow return Capri's SurfaceView surface
+// instead of creating a conflicting native window on Android.
+JNIEXPORT ANativeWindow *JNICALL
+Java_com_capri_app_CapriJvm_nGetNativeWindow(JNIEnv *env, jclass clazz) {
+    (void) env;
+    (void) clazz;
+    return g_window;
+}

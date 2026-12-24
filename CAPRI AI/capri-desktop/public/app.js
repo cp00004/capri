@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.102";
+const APP_VERSION = "6.4.113";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3747,6 +3747,168 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.104", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 Android launch fix",
+    points: [
+      "PC: Removed -Xint forced interpreter mode from JVM launch for faster Minecraft startup",
+      "PC: Added launch diagnostics logging for Java version and runtime directory",
+    ],
+  },
+  {
+    version: "6.4.104", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 now opens inside Capri",
+    points: [
+      "Android: Minecraft 26.2 now uses Java 25 runtime (class file version 69 instead of Java 21 max 65)",
+      "Android: Copied bundled native libs (libopenal.so, libglfw.so, etc.) to LWJGL3 natives dir so they load via org.lwjgl.librarypath",
+      "Android: org.lwjgl.librarypath now searches both lwjglNativesDir and nativeLibraryDir",
+      "Android: Added launch diagnostics for Java major version, runtime dir, client jar, and Main.class presence",
+      "Android: APK rebuilt and published to all devices",
+    ],
+  },
+  {
+    version: "6.4.105", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 Android launch diagnostics",
+    points: [
+      "PC: Added crash report saving to Downloads on JVM launch failure",
+      "PC: Added Java runtime readiness check before launching Minecraft",
+    ],
+  },
+  {
+    version: "6.4.105", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 launch diagnostics and crash reporting",
+    points: [
+      "Android: Crash reports now saved to Downloads/Capri/CrashReports on JVM launch failure",
+      "Android: Java runtime readiness verified before launching Minecraft (fail fast if Java 25 not ready)",
+      "Android: Loading bar shows actual % and download details (e.g. Downloading Java 25 runtime 45 / 123 MB)",
+    ],
+  },
+  {
+    version: "6.4.106", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 JVM launch crash capture",
+    points: [
+      "PC: Wrapped native JVM launch in try/catch to capture crashes and save crash reports",
+    ],
+  },
+  {
+    version: "6.4.106", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 JVM launch crash capture",
+    points: [
+      "Android: Wrapped CapriJvm.launch() in try/catch to capture native crashes and save crash reports to Downloads",
+      "Android: Error overlay shown when JVM launch crashes instead of silently closing the app",
+    ],
+  },
+  {
+    version: "6.4.107", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 file-based launch diagnostics",
+    points: [
+      "PC: Added file-based launch diagnostics (capri-diag/launch-*.txt) for native crash diagnosis",
+    ],
+  },
+  {
+    version: "6.4.107", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 file-based launch diagnostics",
+    points: [
+      "Android: Pre-launch and post-launch diagnostics written to capri-diag/ directory (accessible via adb pull)",
+      "Android: Diagnostics capture Java version, runtime dir, JVM args, game args, and exit code",
+      "Android: Helps diagnose native crashes that kill the process before error overlay can show",
+    ],
+  },
+  {
+    version: "6.4.108", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 native crash diagnostics",
+    points: [
+      "PC: Added C-side diagnostic markers inside CapriJvm.launch() for native crash diagnosis",
+    ],
+  },
+  {
+    version: "6.4.108", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 native crash diagnostics",
+    points: [
+      "Android: C-side diagnostic markers written at each step of CapriJvm.launch() (dlopen, JNI_CreateJavaVM, bridge init, FindClass, main() invoke)",
+      "Android: Diagnostic files written to capri-diag/ even when native SIGSEGV kills the process",
+      "Android: Use `adb pull /storage/emulated/0/Android/data/com.capri.app/files/capri-diag/` to see which step crashed",
+    ],
+  },
+  {
+    version: "6.4.109", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 native crash signal handler",
+    points: [
+      "PC: Added SIGSEGV/SIGABRT/SIGBUS handler in CapriJvm.launch() to record crash inside Minecraft code",
+    ],
+  },
+  {
+    version: "6.4.109", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 native crash signal handler",
+    points: [
+      "Android: Installed signal handler inside CapriJvm.launch() to catch native crashes inside Minecraft's own code",
+      "Android: Writes launch-NATIVE_CRASH.txt to capri-diag/ when Minecraft crashes with SIGSEGV/SIGABRT/SIGBUS after main() starts",
+      "Android: Confirms the JVM launch infrastructure works; remaining crash is inside Minecraft initialization itself",
+    ],
+  },
+  {
+    version: "6.4.110", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 JVM output capture",
+    points: [
+      "PC: JVM stdout/stderr now captured to jvm-output.txt for crash diagnosis",
+    ],
+  },
+  {
+    version: "6.4.110", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 JVM output capture",
+    points: [
+      "Android: JVM stdout/stderr now captured to Download/Capri/jvm-output.txt (accessible via adb pull)",
+      "Android: Diagnostic files also written to Download/Capri/ for adb accessibility",
+    ],
+  },
+  {
+    version: "6.4.111", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 adb-accessible diagnostics",
+    points: [
+      "PC: Launch diagnostics and JVM output written to Download/Capri/ for adb pull",
+    ],
+  },
+  {
+    version: "6.4.111", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 adb-accessible diagnostics",
+    points: [
+      "Android: All launch diagnostics and jvm-output.txt now written to Download/Capri/ (world-readable)",
+      "Android: `adb pull /storage/emulated/0/Download/Capri/` captures all diagnostic files after a crash",
+    ],
+  },
+  {
+    version: "6.4.112", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 GLFW SurfaceView bridge fix",
+    points: [
+      "PC: Configure LWJGL3 GLFW window hints before invoking Minecraft main() to use Capri's existing SurfaceView surface",
+    ],
+  },
+  {
+    version: "6.4.112", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 GLFW SurfaceView bridge fix",
+    points: [
+      "Android: Set GLFW_VISIBLE=false and GLFW_ANCHORED=true before invoking Minecraft main() so LWJGL3 uses Capri's SurfaceView instead of creating its own window",
+      "Android: Added -Dorg.lwjgl.util.Debug=true JVM flag so jvm-output.txt captures GLFW/GL4ES/OpenAL initialization errors",
+      "Android: Root cause was SIGSEGV inside Minecraft's own main() when LWJGL3 tried to create a native window conflicting with Capri's EGL surface",
+    ],
+  },
+  {
+    version: "6.4.113", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 GLFW symbol interposition fix",
+    points: [
+      "PC: Added glfw* symbol wrappers in libcaprijvm.so to intercept GLFW calls on Android",
+    ],
+  },
+  {
+    version: "6.4.113", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 GLFW symbol interposition fix",
+    points: [
+      "Android: Added glfwCreateWindow/glfwMakeContextCurrent/glfwSwapBuffers/etc. wrappers in capri_jvm.so that return Capri's existing SurfaceView surface instead of creating a conflicting native window",
+      "Android: Made libcaprijvm.so symbols globally visible via dlopen(RTLD_GLOBAL) so LWJGL uses our glfw* wrappers instead of libglfw.so's versions",
+      "Android: Added capri_egl_get_native_window() to expose Capri's ANativeWindow to the GLFW wrappers",
+      "Android: Root cause was SIGSEGV inside Minecraft's main() when LWJGL3's glfwCreateWindow tried to create a native Android window conflicting with Capri's EGL surface",
+    ],
+  },
   {
     version: "6.4.102", date: "2026-12-23", platform: "pc",
     title: "Windows installer refresh",

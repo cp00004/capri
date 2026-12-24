@@ -1151,10 +1151,7 @@ final class CapriCraft {
         jvm.add("-Doshi.os.linux.procfs.disabled=true");
         jvm.add("-Xmx" + ramMb + "m");
         jvm.add("-Xms256m");
-        // First bring-up stability on Android: avoid JIT/signal interactions.
-        jvm.add("-Xint");
         jvm.add("-Xrs");
-        jvm.add("-XX:ErrorFile=" + new File(root(app), "hs_err_%p.log").getAbsolutePath());
         // JNI_CreateJavaVM needs the single-token '=' form (space-separated
         // --add-opens is rejected as an unrecognized option).
         jvm.add("--add-opens=java.base/java.lang=ALL-UNNAMED");
