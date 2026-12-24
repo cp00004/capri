@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.117";
+const APP_VERSION = "6.4.118";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3990,6 +3990,22 @@ const UPDATE_LOG = [
     title: "Minecraft 26.2 launch crash fix + version top-left",
     points: [
       "Android: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV on Minecraft 26.2 launch",
+      "Android: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.118", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 GLFW stubs fix + version top-left",
+    points: [
+      "PC: Added GLFW stubs (glfwSwapInterval, glfwSetWindowShouldClose, glfwGetWindowAttrib, glfwSetInputMode, glfwGetKey, glfwGetMouseButton, glfwGetCursorPos, glfwSetCursorPos, glfwWaitEvents, glfwGetTime, glfwSetErrorCallback, glfwDefaultWindowHints, glfwWindowHint, glfwWindowHintString, glfwGetVersion, glfwGetVersionString, glfwGetError) to prevent SIGSEGV after render thread starts",
+      "PC: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.118", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 GLFW stubs fix + version top-left",
+    points: [
+      "Android: Added GLFW stubs to prevent SIGSEGV after Minecraft render thread starts (glfwSwapInterval, glfwSetWindowShouldClose, glfwGetWindowAttrib, glfwSetInputMode, glfwGetKey, glfwGetMouseButton, glfwGetCursorPos, glfwSetCursorPos, glfwWaitEvents, glfwGetTime, glfwSetErrorCallback, glfwDefaultWindowHints, glfwWindowHint, glfwWindowHintString, glfwGetVersion, glfwGetVersionString, glfwGetError)",
       "Android: Version moved to top-left near Capri logo, clickable to show version modal",
     ],
   },
