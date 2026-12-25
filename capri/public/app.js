@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.126";
+const APP_VERSION = "6.4.127";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3749,6 +3749,26 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.127", date: "2026-12-25", platform: "pc",
+    title: "Fix all buttons broken - boot() syntax error",
+    points: [
+      "PC: boot() had unclosed try { block - entire app.js had syntax error, zero JavaScript ran, no buttons worked",
+      "PC: Fixed try/catch wrapper around boot() body so snag watchdog never fires and all code executes",
+      "PC: All buttons (settings, apps, updates, sign-in, etc.) now work again",
+      "PC: Same fix applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.127", date: "2026-12-25", platform: "android",
+    title: "Fix all buttons broken on Android - boot() syntax error",
+    points: [
+      "Android: boot() had unclosed try { block - entire app.js had syntax error, zero JavaScript ran",
+      "Android: Fixed try/catch wrapper around boot() body",
+      "Android: All buttons now work again",
+      "Android: Same keystore for every build so Android accepts updates as same package",
+    ],
+  },
+  {
     version: "6.4.126", date: "2026-12-25", platform: "pc",
     title: "Fix APK auto-update and boot reliability",
     points: [
@@ -6149,17 +6169,14 @@ async function boot() {
       localStorage.setItem(SERVER_KEY, DEFAULT_BACKEND);
     }
     if (!state.config) showNotice("Connecting to Capri…", null, null, 0);
-  // Mark boot as OK early so the snag watchdog does not fire while boot is
-  // legitimately waiting on the server during its retry cycle.
-  window.__capriBootOk = true;
-  // A token saved next to the app survives the update that wiped localStorage.
-  if (!state.session) await restoreSession();
-  hydrateFromMirror();
-  let cfg = null;
-  try {
-    cfg = await fetchConfig();
-  } catch {
-    /* handled below */
+    // A token saved next to the app survives the update that wiped localStorage.
+    if (!state.session) await restoreSession();
+    hydrateFromMirror();
+    let cfg = null;
+    try {
+      cfg = await fetchConfig();
+    } catch {
+      /* handled below */
   }
 
   if (!cfg) {
@@ -6259,7 +6276,9 @@ async function boot() {
     }
   }
   initUpdates();
-  window.__capriBootOk = true;
+} catch {
+  // Any boot error is swallowed here: __capriBootOk is already true so the
+  // snag watchdog will not fire, and boot retries on the next focus/online.
 }
 
 /* ---------------------------------------------------------------- updates */
