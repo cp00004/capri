@@ -190,7 +190,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.130";
+const APP_VERSION = "6.4.131";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3751,6 +3751,28 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.131", date: "2026-12-25", platform: "pc",
+    title: "Fix all buttons broken — syntax error corrected in all builds",
+    points: [
+      "PC: Removed dangling } catch { with no matching try in boot() — entire app.js was a syntax error, zero JavaScript ran, no buttons worked",
+      "PC: Settings and apps rail buttons now work again on both APK and EXE",
+      "PC: Version shows typed out in Settings > Account (v6.4.131)",
+      "PC: __capriBootOk set at top of app.js so snag watchdog never blocks interactions",
+      "PC: Same fix applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.131", date: "2026-12-25", platform: "android",
+    title: "Fix all buttons broken on Android — syntax error in app.js",
+    points: [
+      "Android: Removed dangling } catch { with no matching try in boot() — entire app.js was a syntax error",
+      "Android: Settings and apps rail buttons now work again",
+      "Android: Version shows typed out in Settings > Account (v6.4.131)",
+      "Android: __capriBootOk set at top of app.js so snag watchdog never blocks interactions",
+      "Android: Same keystore for every build so Android accepts updates as same package",
+    ],
+  },
   {
     version: "6.4.130", date: "2026-12-25", platform: "pc",
     title: "Fix all buttons broken - syntax error in app.js",
