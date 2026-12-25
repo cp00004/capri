@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.131";
+const APP_VERSION = "6.4.136";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3751,6 +3751,25 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.136", date: "2026-12-25", platform: "pc",
+    title: "Fix EXE update — Capri won't close to install",
+    points: [
+      "PC: checkForUpdates() started the NSIS installer while Capri.exe was still running — Windows locked the exe, installer could not replace it",
+      "PC: Now spawns a detached helper that waits for Capri.exe to close, then runs the installer; quits Capri first via app.quit()",
+      "PC: Same for Android APK — button fix from v6.4.132 included",
+    ],
+  },
+  {
+    version: "6.4.136", date: "2026-12-25", platform: "android",
+    title: "Fix EXE update — Capri won't close to install (same build)",
+    points: [
+      "Android: Same build as PC — button fix from v6.4.132 included",
+      "Android: Same keystore for every build so Android accepts updates as same package",
+    ],
+  },
+  {
+    version: "6.4.132", date: "2026-12-25", platform: "pc",
+  {
     version: "6.4.131", date: "2026-12-25", platform: "pc",
     title: "Fix all buttons broken — syntax error corrected in all builds",
     points: [
@@ -6364,6 +6383,10 @@ async function boot() {
     }
   }
   initUpdates();
+  }
+  catch {
+    /* boot errors are non-fatal */
+  }
 }
 /* ---------------------------------------------------------------- updates */
 
@@ -7014,6 +7037,91 @@ async function initMySide() {
   el.recFolder?.addEventListener("click", () => window.capriNative.recReveal(""));
 }
 
+function initDesignStudio() {
+  const html = document.documentElement;
+  const K_DESIGN = "capri.design";
+  const K_GRAD = "capri.gradient";
+  const K_GRADA = "capri.gradA";
+  const K_GRADB = "capri.gradB";
+  const K_BLUR = "capri.glassBlur";
+  const K_ALPHA = "capri.glassAlpha";
+
+  const apply = () => {
+    const design = localStorage.getItem(K_DESIGN) || "aurora";
+    const grad = localStorage.getItem(K_GRAD) || "mint-cyan";
+    const gradA = localStorage.getItem(K_GRADA) || "#7fe0c2";
+    const gradB = localStorage.getItem(K_GRADB) || "#8da2fb";
+    const blur = Math.max(0, Math.min(36, Number(localStorage.getItem(K_BLUR) ?? 18)));
+    const alphaPct = Math.max(25, Math.min(95, Number(localStorage.getItem(K_ALPHA) ?? 64)));
+
+    html.setAttribute("data-design", design);
+    html.setAttribute("data-gradient", grad);
+    html.style.setProperty("--user-grad-a", gradA);
+    html.style.setProperty("--user-grad-b", gradB);
+    html.style.setProperty("--glass-blur", `${blur}px`);
+    html.style.setProperty("--glass-alpha", (alphaPct / 100).toFixed(2));
+
+    document.querySelectorAll("[data-design-preset]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-design-preset") === design);
+    });
+    document.querySelectorAll("[data-gradient-preset]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-gradient-preset") === grad);
+    });
+    const customRow = document.getElementById("customGradientRow");
+    if (customRow) customRow.classList.toggle("hidden", grad !== "custom");
+    const ca = document.getElementById("gradColorA");
+    const cb = document.getElementById("gradColorB");
+    if (ca) ca.value = gradA;
+    if (cb) cb.value = gradB;
+    const br = document.getElementById("glassBlurRange");
+    const bv = document.getElementById("glassBlurVal");
+    const ar = document.getElementById("glassAlphaRange");
+    const av = document.getElementById("glassAlphaVal");
+    if (br) br.value = String(blur);
+    if (bv) bv.textContent = `${blur}px`;
+    if (ar) ar.value = String(alphaPct);
+    if (av) av.textContent = `${alphaPct}%`;
+  };
+
+  document.querySelectorAll("[data-design-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      localStorage.setItem(K_DESIGN, b.getAttribute("data-design-preset") || "aurora");
+      apply();
+    });
+  });
+  document.querySelectorAll("[data-gradient-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      localStorage.setItem(K_GRAD, b.getAttribute("data-gradient-preset") || "mint-cyan");
+      apply();
+    });
+  });
+  document.getElementById("gradColorA")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_GRAD, "custom");
+    localStorage.setItem(K_GRADA, e.target.value);
+    apply();
+  });
+  document.getElementById("gradColorB")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_GRAD, "custom");
+    localStorage.setItem(K_GRADB, e.target.value);
+    apply();
+  });
+  document.getElementById("glassBlurRange")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_BLUR, e.target.value);
+    apply();
+  });
+  document.getElementById("glassAlphaRange")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_ALPHA, e.target.value);
+    apply();
+  });
+  document.getElementById("designResetBtn")?.addEventListener("click", () => {
+    [K_DESIGN, K_GRAD, K_GRADA, K_GRADB, K_BLUR, K_ALPHA].forEach((k) => localStorage.removeItem(k));
+    apply();
+  });
+
+  apply();
+}
+
+initDesignStudio();
 nnnStartSync();
 initMySide();
 boot();
