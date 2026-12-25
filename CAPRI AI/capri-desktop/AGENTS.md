@@ -139,6 +139,21 @@ deployments, or tests. If something cannot be completed because
 credentials, permissions, infrastructure, or external access are missing,
 explicitly identify the blocker.
 
+## UI regression testing rule (always)
+
+NO CAPRI BUILD MAY BE CONSIDERED RELEASE-READY UNTIL ALL MAIN INTERFACE
+BUTTONS, TABS, NAVIGATION ELEMENTS, AND INTERACTIVE CONTROLS HAVE PASSED
+FUNCTIONALITY TESTING ON BOTH ANDROID AND WINDOWS.
+
+Every future update must include UI regression testing. Before shipping:
+
+1. Verify every button is visible and enabled.
+2. Trigger each button's actual interaction.
+3. Confirm the correct screen, tab, menu, or module appears.
+4. Check for runtime errors and JavaScript console output.
+5. Confirm the interaction can be repeated without breaking the interface.
+6. Test on both Android APK (touchscreen) and Windows EXE (mouse/keyboard).
+
 ## Workflow-check rule (always)
 
 Before any release is considered complete, verify the GitHub Actions
