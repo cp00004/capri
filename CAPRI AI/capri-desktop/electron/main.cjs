@@ -460,27 +460,26 @@ function extractZip(zip, dir) {
   });
 }
 
-function unlockFolder(dir) {
-  let user = "";
-  try { user = require("os").userInfo().username; } catch { return; }
-  if (!user) return;
-  try {
-    execFileSync("icacls.exe", [dir, "/remove:d", user], { stdio: "ignore", timeout: 15000, windowsHide: true });
-  } catch { /* not locked */ }
+function unlockFolderAsync(dir) {
+  return new Promise((resolve) => {
+    let user = "";
+    try { user = require("os").userInfo().username; } catch { resolve(); return; }
+    if (!user) { resolve(); return; }
+    execFile("icacls.exe", [dir, "/remove:d", user], { timeout: 15000, windowsHide: true }, () => resolve());
+  });
 }
 
-function pruneOldVersions(keepDir) {
+async function pruneOldVersions(keepDir) {
   try {
-    // Only the running build survives. An older exe left on disk is a second
-    // Capri waiting to happen: its own startup takeover closes the newer app
-    // and its old relaunch path then fails, leaving nothing running. Every
-    // shortcut and the taskbar pin are retargeted at the running build.
-    for (const name of fs.readdirSync(UPD_ROOT)) {
+    // Only the running build survives. Run fully asynchronously so deleting an
+    // older unpacked Electron folder after an update never freezes the window.
+    const entries = await fs.promises.readdir(UPD_ROOT);
+    for (const name of entries) {
       const full = path.join(UPD_ROOT, name);
       if (full === keepDir || name === "current.json" || name === "handoff.json" || name === "one-copy.json") continue;
       // Older builds denied delete on their own folder, so lift that first.
-      unlockFolder(full);
-      try { fs.rmSync(full, { recursive: true, force: true }); } catch { /* in use */ }
+      await unlockFolderAsync(full);
+      try { await fs.promises.rm(full, { recursive: true, force: true }); } catch { /* in use */ }
     }
   } catch { /* nothing unpacked yet */ }
 }
@@ -651,7 +650,6 @@ async function checkForUpdates() {
     // Unpacked builds need no administrator, so prefer them over the setup.
     if (feed?.windowsZip) {
       // Always try - never give up on updating.
-      logLine(`update: ${current} -> ${latest} (unpacked)`);
       logLine(`update: ${current} -> ${latest} (unpacked)`);
       writeUpdateState({ version: latest, tries: Number(readUpdateState().tries || 0) + 1, at: Date.now() });
       try {
@@ -4464,9 +4462,35 @@ app.whenReady().then(async () => {
   try { keepEnvSafe(); } catch { /* the backup must never block startup */ }
   // Defer dedupe so the window can show immediately (avoids "Not Responding").
   if (handoffToNewer()) return;
-  setTimeout(() => { try { if (!HIDDEN_MODE && dedupeTakeover()) {} } catch {} }, 1500);
+  setTimeout(() => {
+    if (HIDDEN_MODE || process.platform !== "win32" || process.env.CAPRI_ONE_COPY === "1") return;
+    if (Date.now() - takenOverAt() < 90_000) return;
+    execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+      `Get-CimInstance Win32_Process -Filter "Name='Capri.exe'" | Where-Object { $_.ProcessId -ne ${process.pid} -and $_.CommandLine -notmatch '--type=' -and $_.CommandLine -notmatch '--nnn-guard' } | ForEach-Object { "$($_.ProcessId)|$($_.ExecutablePath)" }`,
+    ], { encoding: "utf8", timeout: 4000, windowsHide: true }, (err, stdout) => {
+      if (err || !stdout) return;
+      const others = String(stdout).split(/\r?\n/).map((line) => {
+        const at = line.indexOf("|");
+        if (at < 1) return null;
+        return { pid: Number(line.slice(0, at)), exe: line.slice(at + 1).trim() };
+      }).filter((row) => row && Number.isInteger(row.pid) && row.pid > 0);
+      const strays = others.filter((row) => !row.exe || !sameExe(row.exe, process.execPath));
+      if (!strays.length) return;
+      logLine(`one-copy: closing ${strays.length} other Capri instance(s)`);
+      for (const row of others) { try { process.kill(row.pid); } catch { /* already gone */ } }
+      const exe = newestInstalledExe();
+      quitting = true;
+      try {
+        writeJson(path.join(UPD_ROOT, "one-copy.json"), { at: Date.now(), exe });
+        app.relaunch({ execPath: exe, args: [] });
+      } catch (e) {
+        logLine(`one-copy: relaunch failed (${e.message})`);
+      }
+      setTimeout(() => app.exit(0), 300);
+    });
+  }, 1500);
   // Deleting old builds can take a while and must never hold the window shut.
-  setTimeout(() => pruneOldVersions(readCurrent()?.dir || ""), 8000);
+  setTimeout(() => { pruneOldVersions(readCurrent()?.dir || "").catch(() => {}); }, 8000);
   // Pick a bindable port first; the bundled server is only a fallback, so a
   // failure here must never stop the window from opening.
   try { PORT = await findFreePort(PORT); } catch { /* keep the default */ }

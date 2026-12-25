@@ -81,11 +81,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=6.4.133" />
-<link rel="stylesheet" href="cut.css?v=6.4.133" />
-<link rel="stylesheet" href="live.css?v=6.4.133" />
-<link rel="stylesheet" href="craft.css?v=6.4.133" />
-<link rel="stylesheet" href="ui-refresh.css?v=1" />
+<link rel="stylesheet" href="styles.css?v=6.4.136" />
+<link rel="stylesheet" href="cut.css?v=6.4.136" />
+<link rel="stylesheet" href="live.css?v=6.4.136" />
+<link rel="stylesheet" href="craft.css?v=6.4.136" />
+<link rel="stylesheet" href="ui-refresh.css?v=6.4.136" />
 </head>
 <body data-state="idle">
 <script>document.documentElement.classList.toggle("is-electron", Boolean(window.capriNative));</script>
@@ -472,7 +472,7 @@
       <p class="hint">A soft frame jolt when her signal slips. Off keeps her completely still.</p>
     </div>
 
-    <div class="field mobile-only" data-sheet-tab="appearance">
+    <div class="field" data-sheet-tab="appearance">
       <span class="label">accent color</span>
       <div class="row wrap">
         <input id="accentWheel" type="color" class="color-wheel" aria-label="Pick an accent color" />
@@ -480,7 +480,57 @@
         <button id="accentApply" class="pill" type="button">APPLY</button>
         <button id="accentReset" class="pill" type="button">DEFAULT</button>
       </div>
-      <p class="hint">Phone only. Pick any color - red, dark red, navy blue, anything - or paste a hex code, and her whole look shifts to it. DEFAULT brings back signature green.</p>
+      <p class="hint">Pick any color or paste a hex code, and Capri shifts to match on both mobile and PC.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="appearance">
+      <span class="label">design themes</span>
+      <div class="design-grid" id="designPresetGrid" role="group" aria-label="Design themes">
+        <button type="button" class="design-swatch active" data-design-preset="aurora" style="--sw:linear-gradient(135deg,#0f1f24,#1e3b3f 55%,#273452)"><span>Aurora Mint</span></button>
+        <button type="button" class="design-swatch" data-design-preset="ocean" style="--sw:linear-gradient(135deg,#071426,#0e3554 55%,#0c4d59)"><span>Ocean Cyan</span></button>
+        <button type="button" class="design-swatch" data-design-preset="sunset" style="--sw:linear-gradient(135deg,#241219,#572235 55%,#6b3c28)"><span>Sunset Rose</span></button>
+        <button type="button" class="design-swatch" data-design-preset="violet" style="--sw:linear-gradient(135deg,#130f26,#2d1d57 55%,#4b2b73)"><span>Midnight Violet</span></button>
+        <button type="button" class="design-swatch" data-design-preset="emerald" style="--sw:linear-gradient(135deg,#081914,#0f3b2c 55%,#1b4d38)"><span>Cyber Emerald</span></button>
+        <button type="button" class="design-swatch" data-design-preset="cherry" style="--sw:linear-gradient(135deg,#1d0d13,#4f1626 55%,#3b1929)"><span>Crimson Noir</span></button>
+        <button type="button" class="design-swatch" data-design-preset="solar" style="--sw:linear-gradient(135deg,#1d170c,#4d3616 55%,#5c401c)"><span>Solar Gold</span></button>
+        <button type="button" class="design-swatch" data-design-preset="stealth" style="--sw:linear-gradient(135deg,#0d0f12,#1c2026 55%,#2a2f38)"><span>Minimal Stealth</span></button>
+      </div>
+      <p class="hint">Works on both mobile and PC. Saved automatically on this device.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="appearance">
+      <span class="label">gradient style</span>
+      <div class="design-grid" id="gradientPresetGrid" role="group" aria-label="Gradient styles">
+        <button type="button" class="design-swatch active" data-gradient-preset="mint-cyan" style="--sw:linear-gradient(135deg,#7fe0c2,#64b8e8 55%,#8da2fb)"><span>Mint · Cyan</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="ocean-wave" style="--sw:linear-gradient(135deg,#22d3ee,#3b82f6 55%,#0f766e)"><span>Ocean Wave</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="sunset-glow" style="--sw:linear-gradient(135deg,#fda4af,#fb923c 55%,#a855f7)"><span>Sunset Glow</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="neon-berry" style="--sw:linear-gradient(135deg,#f472b6,#e879f9 55%,#6366f1)"><span>Neon Berry</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="forest-jade" style="--sw:linear-gradient(135deg,#34d399,#10b981 55%,#14b8a6)"><span>Forest Jade</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="solar-flare" style="--sw:linear-gradient(135deg,#fde047,#f59e0b 55%,#ef4444)"><span>Solar Flare</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="arctic-ice" style="--sw:linear-gradient(135deg,#e0f2fe,#93c5fd 55%,#64748b)"><span>Arctic Ice</span></button>
+        <button type="button" class="design-swatch" data-gradient-preset="custom" style="--sw:linear-gradient(135deg,var(--user-grad-a,#7fe0c2),var(--user-grad-b,#8da2fb))"><span>Custom</span></button>
+      </div>
+      <div class="row wrap hidden" id="customGradientRow" style="margin-top:10px;gap:10px;align-items:center">
+        <label class="row" style="gap:6px;font-size:11px;color:var(--ink-dim)">Color A <input id="gradColorA" type="color" class="color-wheel" value="#7fe0c2" aria-label="Gradient start color" /></label>
+        <label class="row" style="gap:6px;font-size:11px;color:var(--ink-dim)">Color B <input id="gradColorB" type="color" class="color-wheel" value="#8da2fb" aria-label="Gradient end color" /></label>
+      </div>
+      <p class="hint">Pick a preset gradient or select Custom to blend any two colors.</p>
+    </div>
+
+    <div class="field" data-sheet-tab="appearance">
+      <span class="label">glass display</span>
+      <div class="glass-control">
+        <div class="glass-control-head"><span>Blur</span><span class="value mono" id="glassBlurVal">18px</span></div>
+        <input id="glassBlurRange" type="range" min="0" max="36" step="1" value="18" aria-label="Glass blur" />
+      </div>
+      <div class="glass-control" style="margin-top:10px">
+        <div class="glass-control-head"><span>Panel opacity</span><span class="value mono" id="glassAlphaVal">64%</span></div>
+        <input id="glassAlphaRange" type="range" min="25" max="95" step="1" value="64" aria-label="Glass panel opacity" />
+      </div>
+      <div class="row wrap" style="margin-top:10px">
+        <button id="designResetBtn" class="pill" type="button">RESET DESIGN</button>
+      </div>
+      <p class="hint">Adjust how frosted or clear the glass panels look across the main page and Settings.</p>
     </div>
 
     <div class="field mobile-only" data-sheet-tab="appearance">
@@ -1612,7 +1662,7 @@
       </div>
 
           <div class="craft-row" style="margin:8px 0">
-            <input class="craft-input" id="craftNewInstanceName" placeholder="Instance name" style="flex:1">
+            <input class="craft-input" id="craftNewInstanceFolderName" placeholder="Instance name" style="flex:1">
             <input class="craft-input" id="craftInstancePath" placeholder="Folder to create instance in" style="flex:2">
             <button class="craft-btn secondary" id="craftChooseInstancePath" type="button">Choose Folder</button>
           </div>
@@ -1905,15 +1955,15 @@
   <button id="noticeClose" class="toast-x" type="button" aria-label="Dismiss">&times;</button>
 </div>
 
-<script src="clip-math.js?v=6.4.133"></script>
-<script src="stt-cache.js?v=6.4.133"></script>
-<script src="autosave.js?v=6.4.133"></script>
-<script src="zdf.js?v=6.4.133"></script>
-<script src="dev.js?v=6.4.133"></script>
-<script src="cut.js?v=6.4.133"></script>
-<script src="live.js?v=6.4.133"></script>
-<script src="craft.js?v=6.4.133"></script>
-<script src="app.js?v=6.4.133"></script>
+<script src="clip-math.js?v=6.4.136"></script>
+<script src="stt-cache.js?v=6.4.136"></script>
+<script src="autosave.js?v=6.4.136"></script>
+<script src="zdf.js?v=6.4.136"></script>
+<script src="dev.js?v=6.4.136"></script>
+<script src="cut.js?v=6.4.136"></script>
+<script src="live.js?v=6.4.136"></script>
+<script src="craft.js?v=6.4.136"></script>
+<script src="app.js?v=6.4.136"></script>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
     <filter id="cutfx-wave" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.09" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="18" xChannelSelector="R" yChannelSelector="G" data-fx-scale="18"/></filter>
