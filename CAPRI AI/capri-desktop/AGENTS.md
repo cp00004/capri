@@ -138,3 +138,16 @@ Report actual results. Never fabricate successful builds, uploads,
 deployments, or tests. If something cannot be completed because
 credentials, permissions, infrastructure, or external access are missing,
 explicitly identify the blocker.
+
+## Workflow-check rule (always)
+
+Before any release is considered complete, verify the GitHub Actions
+workflow run for the publishing commit has `conclusion: success`.
+
+- Check `https://api.github.com/repos/cp00004/capri/actions/runs` for the latest run
+- Confirm `conclusion` is `success` (not `failure`, `cancelled`, or `null`)
+- Confirm `status` is `completed` (not `in_progress` or `queued`)
+- The run must be for the commit that contains the version bump
+- If the workflow fails, identify and correct the root cause before retrying
+- Never publish only one platform; the workflow verifies both APK and EXE assets are present
+

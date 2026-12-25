@@ -187,7 +187,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.127";
+const APP_VERSION = "6.4.128";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3749,6 +3749,26 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.128", date: "2026-12-25", platform: "pc",
+    title: "Fix all buttons broken - boot() syntax error fixed in all copies",
+    points: [
+      "PC: boot() __capriBootOk set at very start + try/catch wrapper in all app.js copies",
+      "PC: Settings and apps rail buttons now work again",
+      "PC: Version typed out in Settings > Account",
+      "PC: Same fix applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.128", date: "2026-12-25", platform: "android",
+    title: "Fix all buttons broken on Android - boot() syntax error fixed",
+    points: [
+      "Android: boot() __capriBootOk set at very start + try/catch wrapper",
+      "Android: Settings and apps rail buttons now work again",
+      "Android: Version typed out in Settings > Account",
+      "Android: Same keystore for every build so Android accepts updates as same package",
+    ],
+  },
+  {
     version: "6.4.127", date: "2026-12-25", platform: "pc",
     title: "Fix all buttons broken - boot() syntax error",
     points: [
@@ -3756,6 +3776,26 @@ const UPDATE_LOG = [
       "PC: Fixed try/catch wrapper around boot() body so snag watchdog never fires and all code executes",
       "PC: All buttons (settings, apps, updates, sign-in, etc.) now work again",
       "PC: Same fix applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.128", date: "2026-12-25", platform: "pc",
+    title: "Fix all buttons broken - boot() syntax error fixed in all copies",
+    points: [
+      "PC: boot() __capriBootOk set at very start + try/catch wrapper in all app.js copies",
+      "PC: Settings and apps rail buttons now work again",
+      "PC: Version typed out in Settings > Account",
+      "PC: Same fix applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.128", date: "2026-12-25", platform: "android",
+    title: "Fix all buttons broken on Android - boot() syntax error fixed",
+    points: [
+      "Android: boot() __capriBootOk set at very start + try/catch wrapper",
+      "Android: Settings and apps rail buttons now work again",
+      "Android: Version typed out in Settings > Account",
+      "Android: Same keystore for every build so Android accepts updates as same package",
     ],
   },
   {

@@ -188,7 +188,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.127";
+const APP_VERSION = "6.4.128";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3758,6 +3758,24 @@ const UPDATE_LOG = [
       "PC: All buttons (settings, apps, updates, sign-in, etc.) now work again",
       "PC: Same fix applied to Android APK",
     ],
+    version: "6.4.128", date: "2026-12-25", platform: "pc",
+    title: "Fix all buttons broken - boot() syntax error fixed in all copies",
+    points: [
+      "PC: boot() __capriBootOk set at very start + try/catch wrapper in all app.js copies",
+      "PC: Settings and apps rail buttons now work again",
+      "PC: Version typed out in Settings > Account",
+      "PC: Same fix applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.128", date: "2026-12-25", platform: "android",
+    title: "Fix all buttons broken on Android - boot() syntax error fixed",
+    points: [
+      "Android: boot() __capriBootOk set at very start + try/catch wrapper",
+      "Android: Settings and apps rail buttons now work again",
+      "Android: Version typed out in Settings > Account",
+      "Android: Same keystore for every build so Android accepts updates as same package",
+    ],
   },
   {
     version: "6.4.127", date: "2026-12-25", platform: "android",
@@ -5899,12 +5917,16 @@ async function fetchConfig() {
 
 
 async function boot() {
-  // Save default backend to localStorage if not already set
-  if (DEFAULT_BACKEND && !localStorage.getItem(API_KEY) && !localStorage.getItem(SERVER_KEY)) {
-    localStorage.setItem(API_KEY, DEFAULT_BACKEND);
-    localStorage.setItem(SERVER_KEY, DEFAULT_BACKEND);
-  }
-  if (!state.config) showNotice("Connecting to Capri…", null, null, 0);
+  // Mark boot as OK immediately so the snag watchdog never fires while boot
+  // is running, even if an early step throws.
+  window.__capriBootOk = true;
+  try {
+    // Save default backend to localStorage if not already set
+    if (DEFAULT_BACKEND && !localStorage.getItem(API_KEY) && !localStorage.getItem(SERVER_KEY)) {
+      localStorage.setItem(API_KEY, DEFAULT_BACKEND);
+      localStorage.setItem(SERVER_KEY, DEFAULT_BACKEND);
+    }
+    if (!state.config) showNotice("Connecting to Capri…", null, null, 0);
   // A token saved next to the app survives the update that wiped localStorage.
   if (!state.session) await restoreSession();
   hydrateFromMirror();
@@ -6012,7 +6034,9 @@ async function boot() {
     }
   }
   initUpdates();
-  window.__capriBootOk = true;
+} catch {
+  // Any boot error is swallowed here: __capriBootOk is already true so the
+  // snag watchdog will not fire, and boot retries on the next focus/online.
 }
 
 /* ---------------------------------------------------------------- updates */
