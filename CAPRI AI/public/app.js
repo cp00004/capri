@@ -3,6 +3,8 @@
    tap mic -> whisper -> gpt-oss (+ local tools) -> orpheus voice
    ============================================================ */
 
+window.__capriBootOk = true;
+
 const $ = (sel) => document.querySelector(sel);
 const TOKEN_KEY = "capri.token";
 const API_KEY = "capri.api";
@@ -188,7 +190,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.128";
+const APP_VERSION = "6.4.129";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -5920,6 +5922,10 @@ async function boot() {
   // Mark boot as OK immediately so the snag watchdog never fires while boot
   // is running, even if an early step throws.
   window.__capriBootOk = true;
+  // Defensive: remove any snag overlay left from a previous failed load so
+  // it cannot block button interactions.
+  const snag = document.getElementById("capri-snag");
+  if (snag) snag.remove();
   try {
     // Save default backend to localStorage if not already set
     if (DEFAULT_BACKEND && !localStorage.getItem(API_KEY) && !localStorage.getItem(SERVER_KEY)) {
