@@ -698,22 +698,28 @@ async function checkForUpdates() {
     // The install lives in Program Files, so the installer has to run elevated.
     // A plain spawn of a requireAdministrator exe fails silently - that is the
     // "updates, closes, updates again" loop. Start-Process raises the UAC prompt.
-    const quoted = file.replace(/'/g, "''");
-    const installer = spawn("powershell.exe", [
-      "-NoProfile", "-WindowStyle", "Hidden", "-Command",
-      `Start-Process -FilePath '${quoted}' -ArgumentList '/S' -Verb RunAs`,
-    ], { stdio: "ignore", windowsHide: true });
-    installer.on("error", (err) => sendUpdate({ phase: "error", message: err.message }));
-    installer.on("exit", (code) => {
-      if (code !== 0) {
-        // Declining the UAC prompt must not close the app on them.
-        logLine(`update elevation declined (${code})`);
-        sendUpdate({ phase: "error", message: "elevation declined" });
-        return;
-      }
-      setTimeout(() => { quitting = true; app.exit(0); }, 400);
-    });
-    installer.unref();
+      const quoted = file.replace(/'/g, "''");
+      // Spawn a detached helper that waits for Capri.exe to close, then runs
+      // the installer. Windows locks Capri.exe while it's running, so we must
+      // quit first, then install. The helper waits for the process to exit.
+      const helperScript = `
+param([string]$installer)
+# Wait for Capri.exe to close (Windows locks the exe while running)
+while (Get-Process Capri -ErrorAction SilentlyContinue) {
+    Start-Sleep -Seconds 1
+}
+# Run the installer (elevated)
+Start-Process -FilePath $installer -ArgumentList '/S' -Verb RunAs -Wait
+`;
+      const helperPath = path.join(app.getPath("temp"), "capri-update.ps1");
+      fs.writeFileSync(helperPath, helperScript);
+      const helper = spawn("powershell.exe", [
+        "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", helperPath,
+        "-installer", quoted
+      ], { detached: true, stdio: "ignore", windowsHide: true });
+      helper.unref();
+      // Quit Capri so the helper can proceed with the install
+      app.quit();
   } catch (err) {
     console.warn(`[capri] update check failed: ${err.message}`);
     logLine(`update failed: ${err.message}`);

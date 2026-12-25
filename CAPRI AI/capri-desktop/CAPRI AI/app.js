@@ -190,7 +190,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.132";
+const APP_VERSION = "6.4.133";
 const UPDATE_FEED = "https://cp00004.github.io/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3751,6 +3751,23 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.133", date: "2026-12-25", platform: "pc",
+    title: "Fix EXE update — Capri won't close to install",
+    points: [
+      "PC: checkForUpdates() started the NSIS installer while Capri.exe was still running — Windows locked the exe, installer could not replace it",
+      "PC: Now spawns a detached helper that waits for Capri.exe to close, then runs the installer; quits Capri first via app.quit()",
+      "PC: Same for Android APK — button fix from v6.4.132 included",
+    ],
+  },
+  {
+    version: "6.4.133", date: "2026-12-25", platform: "android",
+    title: "Fix EXE update — Capri won't close to install (same build)",
+    points: [
+      "Android: Same build as PC — button fix from v6.4.132 included",
+      "Android: Same keystore for every build so Android accepts updates as same package",
+    ],
+  },
   {
     version: "6.4.132", date: "2026-12-25", platform: "pc",
     title: "Fix all buttons broken — syntax error corrected (real fix)",
