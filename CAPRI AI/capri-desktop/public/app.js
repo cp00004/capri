@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.136";
+const APP_VERSION = "6.4.151";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3751,6 +3751,261 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.151", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.151",
+    points: [
+      "PC: Version parity with Android v6.4.151 legacy (LWJGL2 / Minecraft 1.8.9) touch & mouse input routing fix",
+    ],
+  },
+  {
+    version: "6.4.151", date: "2026-12-26", platform: "android",
+    title: "Fixed touch/mouse input on legacy Minecraft 1.8.9 (AndroidDisplay routing)",
+    points: [
+      "Android: Fixed 1.8.9 (LWJGL2) touch & mouse input - taps and clicks now reach Minecraft's GUI instead of being routed to the never-polled GLFW input queue",
+      "Android: inputMouseMoveNorm now falls back to the AndroidDisplay bridge with correctly scaled pixel coordinates when the GLFW hooks are not active",
+      "Android: Guarded the native input queue against overflow so an undrained queue can no longer write out of bounds",
+    ],
+  },
+  {
+    version: "6.4.150", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.150",
+    points: [
+      "PC: Version parity with Android v6.4.150 Mojo-style touchscreen & FIFO GLFW mouse input overhaul",
+    ],
+  },
+  {
+    version: "6.4.150", date: "2026-12-26", platform: "android",
+    title: "Mojo-style touchscreen & mouse input overhaul (no TAB/SPACE workarounds)",
+    points: [
+      "Android: Removed all TAB/SPACE/ENTER menu workarounds — taps now send genuine FIFO-ordered GLFW cursor + mouse button events",
+      "Android: Fixed FLAG_APP_FOCUS bitmask bug (1 >> 1 -> 1u << 1) and added GLFW_ANDROID_EVENT_TYPE_CURSOR_POS so rapid move -> press -> release sequences can never reorder or race",
+      "Android: Direct touchscreen mode mirrors Mojo InGUIEventProcessor: single tap left-clicks exact GUI position, drag holds BUTTON_LEFT for sliders/scrollbars/inventories",
+      "Android: Virtual MOUSE mode fires single left-click on quick-tap (no double-click needed) and right-click on long-press using the same FIFO event queue",
+      "Android: In-game camera drag continues to send relative deltas only (no accidental mining while looking around)",
+    ],
+  },
+  {
+    version: "6.4.149", date: "2026-12-26", platform: "pc",
+    title: "Instant update checks via GitHub API (zero CDN lag)",
+    points: [
+      "PC: Dual-polls GitHub Contents API + raw feed in parallel with no-cache headers, 5s throttle, and 10s poll interval so new releases appear immediately",
+    ],
+  },
+  {
+    version: "6.4.149", date: "2026-12-26", platform: "android",
+    title: "Roblox-style Joystick toggle, no-mine camera drag, USE clicks in MOUSE mode & instant updates",
+    points: [
+      "Android: Added JOY/PAD toggle inside EDIT mode to switch the arrow D-pad to a Roblox-style circular thumbstick joystick (saved across launches)",
+      "Android: Fixed dragging the screen in singleplayer/multiplayer servers so it rotates the camera cleanly via inputMouseDelta without mining blocks (ATK mines, USE places)",
+      "Android: In MOUSE mode on menus, tapping USE left-clicks the hovered button; in direct tap mode, tapping a button once selects it and tapping the same spot again activates it via SPACE",
+      "Android: UpdateChecker now queries GitHub Contents API first with no-cache headers to eliminate Fastly CDN delay",
+    ],
+  },
+  {
+    version: "6.4.148", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.148",
+    points: [
+      "PC: Version parity with Android v6.4.148 launch overlay, focus, and GLFW cursor-enter update",
+    ],
+  },
+  {
+    version: "6.4.148", date: "2026-12-26", platform: "android",
+    title: "Removed Show Game button + transparent launch overlay + cursor-enter & focus fixes",
+    points: [
+      "Android: Removed the 'Show Game' button and made the launch overlay background transparent so Minecraft displays directly by default",
+      "Android: Disabled focus stealing on overlay buttons (F1/etc.) so keyboard navigation (TAB/ENTER) stays strictly inside Minecraft",
+      "Android: Fired GLFW cursor-enter before mouse clicks and kept normalized [0..1] cursor coordinates synced with Minecraft's actual window dimensions",
+    ],
+  },
+  {
+    version: "6.4.147", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.147",
+    points: [
+      "PC: Version parity with Android v6.4.147 normalized GLFW cursor scaling & Style dialog update",
+    ],
+  },
+  {
+    version: "6.4.147", date: "2026-12-26", platform: "android",
+    title: "Normalized [0..1] GLFW mouse/tap coordinates + solid readable Button Style dialog",
+    points: [
+      "Android: Added capri_glfw_send_mouse_pos_norm(nx, ny) so both MOUSE mode and direct finger taps automatically scale to Minecraft's actual GLFW window dimensions on every phone resolution",
+      "Android: Added [CapriGLFW] / [CapriInput] diagnostic markers in jvm-output.txt for verifying live input hook delivery",
+      "Android: Made the Button Style dialog background solid dark so controls and hex fields stay crisp and readable over the game",
+    ],
+  },
+  {
+    version: "6.4.146", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.146",
+    points: [
+      "PC: Version parity with Android v6.4.146 button style editor, F5 label, and GLFW click fix",
+    ],
+  },
+  {
+    version: "6.4.146", date: "2026-12-26", platform: "android",
+    title: "F5 button, guaranteed click position before click, and Button Style customizer (color/outline/opacity)",
+    points: [
+      "Android: Guaranteed cursor position sync inside GLFW android_dequeue_event right before every mouse click so Singleplayer, Multiplayer, and menu buttons register reliably in both MOUSE and direct-tap modes",
+      "Android: Renamed '3RD' button to 'F5' so the perspective toggle is unmistakable",
+      "Android: Added 'STYLE' button inside EDIT mode to customize Button Fill Color (presets or #HEX), Outline Color (presets or #HEX), and Opacity (10%–100%), saved across launches",
+    ],
+  },
+  {
+    version: "6.4.145", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.145",
+    points: [
+      "PC: Version parity with Android v6.4.145 per-button customizable touch controls release",
+    ],
+  },
+  {
+    version: "6.4.145", date: "2026-12-26", platform: "android",
+    title: "Per-button dark-tile layout (F1/F3/F4/F5/F6/KEY/TAB/ESC/INV/OFFHAND/MID/DROP/ATK/USE/JUMP/RUN/SNEAK/1–9)",
+    points: [
+      "Android: Rebuilt touch controls in a crisp dark translucent tile layout inspired by your reference screenshot",
+      "Android: Every single button now moves and resizes independently in EDIT mode — including hotbar 1–9 separately, F1/F3/F4/3RD/F6/TAB/CHAT/KEY/ESC/INV/OFFHAND/MID/DROP/ATK/USE/JUMP/RUN/SNEAK, and the movement pad",
+      "Android: Added GLFW mappings for F1, F3, F4, F6, and OFFHAND (F) plus a KEY button to open the soft keyboard and MID for middle click",
+      "Android: Includes all v6.4.144 fixes: reliable click timing, double-tap in MOUSE mode, centered '+' crosshair, and Show Game button on the loading overlay",
+    ],
+  },
+  {
+    version: "6.4.144", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.144",
+    points: [
+      "PC: Version parity with Android v6.4.144 touch/mouse click timing, crosshair, and loading overlay update",
+    ],
+  },
+  {
+    version: "6.4.144", date: "2026-12-26", platform: "android",
+    title: "Reliable single/double clicks, center '+' crosshair & Show Game button on loading overlay",
+    points: [
+      "Android: Fixed direct mobile tap and virtual mouse clicks with move -> 18ms -> down -> up timing so Minecraft's GLFW poll registers the hover position before every click",
+      "Android: Added double-tap support in MOUSE mode to reliably activate hovered buttons, open worlds, and join servers",
+      "Android: Added a crisp centered '+' crosshair overlay for singleplayer/multiplayer whenever MOUSE cursor mode is off",
+      "Android: Made the launch overlay semi-transparent with a 'Show Game' button so players are never stuck waiting on a solid black 95% screen",
+    ],
+  },
+  {
+    version: "6.4.143", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.143",
+    points: [
+      "PC: Version parity with Android v6.4.143 Mojo-style virtual mouse release",
+    ],
+  },
+  {
+    version: "6.4.143", date: "2026-12-26", platform: "android",
+    title: "Mojo-style Virtual PC Mouse Cursor (toggleable inside Minecraft)",
+    points: [
+      "Android: Added a crisp floating PC arrow cursor overlay (MOUSE button next to EDIT and HUD in the top-right bar)",
+      "Android: Drag anywhere on screen to glide the cursor like a trackpad, quick-tap to left-click at the cursor tip, long-press to right-click",
+      "Android: Toggle MOUSE off anytime to tap Minecraft buttons directly with your fingers; preference persists across launches",
+    ],
+  },
+  {
+    version: "6.4.142", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.142",
+    points: [
+      "PC: Version parity with Android v6.4.142 touch-input and custom button layout release",
+    ],
+  },
+  {
+    version: "6.4.142", date: "2026-12-26", platform: "android",
+    title: "Working finger-clicks on Minecraft menus + movable & resizable touch controls",
+    points: [
+      "Android: Forwarded touch taps, mouse buttons, and keyboard keys directly to LWJGL3 libglfw.so so Singleplayer, Multiplayer, Realms, and all Minecraft 1.13+ (including 26.2) buttons click with your finger",
+      "Android: Translated overlay LWJGL2 scancodes to GLFW key codes so WASD, JUMP, RUN, SNEAK, INV, DROP, CHAT, TAB, F5, ESC, and hotbar 1–9 work on both old and modern Minecraft",
+      "Android: Added EDIT button next to HUD — drag any control group (Top Bar, D-Pad, Actions, Hotbar) to reposition it, resize selected groups with -/+ (50%–180%), reset to defaults, and auto-save layout",
+    ],
+  },
+  {
+    version: "6.4.141", date: "2026-12-26", platform: "pc",
+    title: "Stronger Appearance themes & live gradient accents",
+    points: [
+      "PC: Boosted ambient theme washes, panel borders, and surface tinting across all 8 Design Themes",
+      "PC: Applied the active gradient visibly to the top bar accent line, portrait ring, mic button, active sidebar item, primary pills, and send button",
+      "PC: Ensured Custom 2-color gradient and preset gradients override state styles cleanly (Capri Craft excluded)",
+    ],
+  },
+  {
+    version: "6.4.141", date: "2026-12-26", platform: "android",
+    title: "Minecraft 26.2 renders live title screen with Singleplayer + stronger Appearance gradients",
+    points: [
+      "Android: Fixed instant SIGSEGV crash caused by passing an Android ART jobject across JVMs to OpenJDK in capri_jvm.c",
+      "Android: Switched to pure-C capri_glfw_set_native_window(ANativeWindow*) handoff on LWJGL3's exact libglfw.so instance",
+      "Android: Verified live on hardware (TECNO BG7, PowerVR GE8320): Minecraft 26.2 renders the full title screen with Singleplayer, Multiplayer, Realms, and touch controls",
+      "Android: Boosted Settings Appearance theme washes and live gradient accents across the mobile UI",
+    ],
+  },
+  {
+    version: "6.4.140", date: "2026-12-25", platform: "pc",
+    title: "Remodeled Settings Appearance — live themes, gradients & glass display",
+    points: [
+      "PC: Fixed ui-refresh.css overriding Design Themes, Gradient Styles, and Glass Display controls",
+      "PC: Added all 8 Design Theme presets, 8 Gradient presets (plus Custom 2-color blend), and live glass blur/opacity sliders",
+      "PC: Redesigned Appearance swatches with clean borders, active dot indicator, and gradient accents across the UI",
+    ],
+  },
+  {
+    version: "6.4.140", date: "2026-12-25", platform: "android",
+    title: "MobileGlues 2.0.1.1 (OpenGL 4.0 / GLSL 330+) + exclusive surface fix + Appearance remodel",
+    points: [
+      "Android: Integrated MobileGlues V2.0.1.1 (libmobileglues.so) across all 4 ABIs — Minecraft 26.2 loads all texture atlases, initializes OpenAL sound, and reaches title screen with zero shader errors",
+      "Android: Wired Mojo swapBuffersEGL() first-frame callback to hide the 95% loading overlay automatically",
+      "Android: Forwarded SurfaceView's Surface to LWJGL3's exact libglfw.so handle and gave MobileGlues exclusive ANativeWindow ownership",
+      "Android: Remodeled Settings Appearance with live themes, gradients, and glass sliders",
+    ],
+  },
+  {
+    version: "6.4.139", date: "2026-12-25", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.139",
+    points: [
+      "PC: Synced version with Android Capri Craft OpenGL 3.3 wrapper release",
+      "PC: Includes fast update checks (1s startup, 15s throttle, 30s poll)",
+    ],
+  },
+  {
+    version: "6.4.139", date: "2026-12-25", platform: "android",
+    title: "Add libcapri_gl3.so OpenGL 3.3 wrapper + Mojo getProcAddress fix",
+    points: [
+      "Android: Added libcapri_gl3.so wrapper (unprefixed GL 3.3 sampler aliases + legacy compatibility stubs + glMapBufferRange fallback to libGLESv3)",
+      "Android: Fixed Mojo libglfw.so getProcAddressEGL() null client handle so gl4es_GetProcAddress resolves live",
+      "Android: Switched LWJGL3 renderer to GLES3 (libGLESv3.so) and refreshed libglfw.so/libglshim.so/libcapri_gl3.so into lwjgl3-natives dir",
+      "Android: MC 26.2 now passes GlSampler.<init>, opens the 854x480 window, loads ResourceManager, and runs 10 client ticks (shader layout() and GL_COPY_WRITE_BUFFER map still need GLES3/MobileGlues translator)",
+    ],
+  },
+  {
+    version: "6.4.138", date: "2026-12-25", platform: "pc",
+    title: "Instant update checks on PC",
+    points: [
+      "PC: Reduced startup update check delay from 6s to 1s, throttle from 60s to 15s, and poll interval from 2m to 30s",
+      "PC: Synced public/main.cjs UPDATE_FEED to raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json",
+    ],
+  },
+  {
+    version: "6.4.138", date: "2026-12-25", platform: "android",
+    title: "Clean Minecraft 26.2 classpath, writable temp dirs & readable JVM log",
+    points: [
+      "Android: Only run recursive libraries scan if client jar is invalid (stops conflicting old gson/guava/authlib/lwjgl/x86_64 netty jars from polluting 26.2 classpath)",
+      "Android: Filtered duplicate read-only -Djna.tmpdir, -Dorg.lwjgl.system.SharedLibraryExtractPath, and -Dio.netty.native.workdir flags injected by Mojang metadata",
+      "Android: Set capri-diag/jvm-output.txt permissions to 0644 (with fchmod) so adb pull can read the full JVM log during live debugging",
+    ],
+  },
+  {
+    version: "6.4.137", date: "2026-12-25", platform: "pc",
+    title: "Fix home buttons broken (UPDATE_LOG syntax error) + APK update feed fix",
+    points: [
+      "PC: Fixed broken unclosed object in UPDATE_LOG (line 3770) that caused a SyntaxError and prevented all app.js buttons (Settings, Apps, Craft, Cut) from running",
+      "PC: Verified all JS files pass node --check",
+    ],
+  },
+  {
+    version: "6.4.137", date: "2026-12-25", platform: "android",
+    title: "Fix home buttons broken + APK native updater now sees every release",
+    points: [
+      "Android: Fixed UPDATE_LOG SyntaxError in app.js so all home page buttons (Settings, Apps, Craft, Cut) work again",
+      "Android: Pointed native UpdateChecker.java to raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json (matching app.js) instead of the stale cp00004.github.io/capri/version.json feed stuck at v6.4.102",
+      "Android: Both feed URLs are now updated on release so older installed APKs also detect v6.4.137",
+    ],
+  },
+  {
     version: "6.4.136", date: "2026-12-25", platform: "pc",
     title: "Fix EXE update — Capri won't close to install",
     points: [
@@ -3767,8 +4022,6 @@ const UPDATE_LOG = [
       "Android: Same keystore for every build so Android accepts updates as same package",
     ],
   },
-  {
-    version: "6.4.132", date: "2026-12-25", platform: "pc",
   {
     version: "6.4.131", date: "2026-12-25", platform: "pc",
     title: "Fix all buttons broken — syntax error corrected in all builds",

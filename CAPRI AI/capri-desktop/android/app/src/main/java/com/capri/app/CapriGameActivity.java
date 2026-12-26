@@ -53,6 +53,44 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private FrameLayout errorOverlay;
     private FrameLayout controlsOverlay;
     private Button hudToggleBtn;
+    private Button editLayoutBtn;
+    private Button mouseToggleBtn;
+    private View virtualCursorView;
+    private View crosshairView;
+    private boolean virtualMouseEnabled = false;
+    private float cursorX = 0f;
+    private float cursorY = 0f;
+    private boolean cursorInitialized = false;
+    private float touchDownX = 0f;
+    private float touchDownY = 0f;
+    private float touchLastX = 0f;
+    private float touchLastY = 0f;
+    private boolean touchMoved = false;
+    private boolean longPressFired = false;
+    private long touchDownTime = 0L;
+    private long lastTapTime = 0L;
+    private LinearLayout editToolbar;
+    private TextView editScaleLabel;
+    private Button joyToggleBtn;
+    private View dpadView;
+    private View joystickView;
+    private boolean useJoystick = false;
+    private boolean joyW = false, joyA = false, joyS = false, joyD = false;
+    private boolean editLayoutMode = false;
+    private boolean directMouseDown = false;
+    private float directDownX = 0f;
+    private float directDownY = 0f;
+    private float directLastX = 0f;
+    private float directLastY = 0f;
+    private boolean directMoved = false;
+    private View selectedControlGroup = null;
+    private final java.util.List<View> controlGroups = new java.util.ArrayList<>();
+    private final java.util.Map<View, String> controlGroupIds = new java.util.HashMap<>();
+    private final java.util.List<Button> styleButtons = new java.util.ArrayList<>();
+    private int customBtnFillRgb = 0x0B0E14;
+    private int customBtnStrokeRgb = 0xFFFFFF;
+    private int customBtnOpacityPct = 55;
+    private static final String PREFS_TOUCH_LAYOUT = "capri_touch_layout";
     private Button retryBtn;
     private TextView errorDetailView;
     private boolean hudVisible = true;
@@ -62,6 +100,12 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private volatile boolean launchStarted = false;
     private volatile boolean launchFinished = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable longPressRunnable = () -> {
+        if (virtualMouseEnabled && !touchMoved) {
+            longPressFired = true;
+            fireRightClickAt(cursorX, cursorY);
+        }
+    };
     private final AtomicLong launchStartTime = new AtomicLong(0);
     private String currentVersion = "";
     private String currentUsername = "";
@@ -114,14 +158,15 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
         buildControlsOverlay(root);
 
-        // ---- Polished launch overlay ----
+        // ---- Launch overlay (transparent background so game/splash shows by default) ----
         loadingOverlay = new FrameLayout(this);
-        loadingOverlay.setBackgroundColor(Color.BLACK);
+        loadingOverlay.setBackgroundColor(Color.TRANSPARENT);
+        loadingOverlay.setClickable(false);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
         panel.setBackgroundColor(0xAA101010);
-        panel.setPadding(40, 36, 40, 36);
+        panel.setPadding(40, 28, 40, 28);
 
         // Minecraft logo / branding
         logoView = new ImageView(this);
@@ -392,17 +437,36 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             String nativeDir = getApplicationInfo().nativeLibraryDir;
             boolean hasLibPath = false;
             boolean isLwjgl3 = spec.optBoolean("isLwjgl3", false);
-            File lwjglNativesDir = new File(CapriEngine.engineDir(getApplicationContext()), "lwjgl3-natives-" + currentVersion);
+            // Must match CapriCraft.launchSpec's lwjgl3-natives-<version> directory,
+            // which holds the Android-bionic liblwjgl.so extracted from Mojo's
+            // substitutions.json. A different directory makes LWJGL load desktop
+            // glibc natives (UnsatisfiedLinkError: Failed to locate liblwjgl.so).
+            File lwjglNativesDir = new File(CapriCraft.root(getApplicationContext()), "lwjgl3-natives-" + currentVersion);
             if (isLwjgl3 && !lwjglNativesDir.exists()) lwjglNativesDir.mkdirs();
 
-            // Copy bundled native libs from APK nativeLibraryDir into lwjglNativesDir
-            // so LWJGL3 can find libopenal.so, libglfw.so, etc. via org.lwjgl.librarypath.
             if (isLwjgl3) {
-                String[] bundled = { "libopenal.so", "libglfw.so", "libgl4es_114.so", "libfreetype.so" };
+                // Remove stale desktop glibc LWJGL3 extractions so LWJGL cannot
+                // accidentally load them instead of the Android-bionic natives.
+                File tmpDir = new File(CapriCraft.root(getApplicationContext()), "tmp");
+                File[] stale = tmpDir.listFiles();
+                if (stale != null) {
+                    for (File f : stale) {
+                        String n = f.getName();
+                        if (n.startsWith("3.") || n.startsWith("lwjgl_") || n.equals(".lwjgl")) {
+                            deleteRecursive(f);
+                        }
+                    }
+                }
+            }
+
+            // Copy bundled native libs from APK nativeLibraryDir into lwjglNativesDir
+            // so LWJGL3 always loads the latest APK binaries (not stale cached copies).
+            if (isLwjgl3) {
+                String[] bundled = { "libopenal.so", "libglfw.so", "libmobileglues.so", "libcapri_gl3.so", "libglshim.so", "libgl4es_114.so", "libfreetype.so" };
                 for (String name : bundled) {
                     File src = new File(nativeDir, name);
                     File dst = new File(lwjglNativesDir, name);
-                    if (src.isFile() && (!dst.isFile() || dst.length() != src.length())) {
+                    if (src.isFile() && (!dst.isFile() || dst.length() != src.length() || name.equals("libglfw.so") || name.equals("libmobileglues.so") || name.equals("libglshim.so") || name.equals("libcapri_gl3.so"))) {
                         try (FileChannel in = new FileInputStream(src).getChannel();
                              FileChannel out = new FileOutputStream(dst).getChannel()) {
                             out.transferFrom(in, 0, in.size());
@@ -419,7 +483,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                     if (!isLwjgl3 && !v.contains(nativeDir)) {
                         jvm.set(i, "-Djava.library.path=" + nativeDir + File.pathSeparator + v);
                     } else if (isLwjgl3 && (v.isEmpty() || !new File(v).isDirectory())) {
-                        jvm.set(i, "-Djava.library.path=" + nativeDir);
+                        jvm.set(i, "-Djava.library.path=" + lwjglNativesDir.getAbsolutePath() + File.pathSeparator + nativeDir);
                     }
                     hasLibPath = true;
                     break;
@@ -623,6 +687,17 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         }
     }
 
+    private static void deleteRecursive(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) deleteRecursive(c);
+            }
+        }
+        f.delete();
+    }
+
     private static String readLogTail(File f, int maxLines) {
         if (f == null || !f.isFile()) return "";
         try {
@@ -682,6 +757,14 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             if (loadingOverlay != null && !isFinishing()) loadingOverlay.setVisibility(View.GONE);
             if (controlsOverlay != null && !isFinishing()) controlsOverlay.setVisibility(View.VISIBLE);
             if (hudToggleBtn != null && !isFinishing()) hudToggleBtn.setVisibility(View.VISIBLE);
+            if (editLayoutBtn != null && !isFinishing()) editLayoutBtn.setVisibility(View.VISIBLE);
+            if (mouseToggleBtn != null && !isFinishing()) mouseToggleBtn.setVisibility(View.VISIBLE);
+            if (virtualCursorView != null && !isFinishing()) {
+                virtualCursorView.setVisibility(virtualMouseEnabled ? View.VISIBLE : View.GONE);
+            }
+            if (crosshairView != null && !isFinishing()) {
+                crosshairView.setVisibility(virtualMouseEnabled ? View.GONE : View.VISIBLE);
+            }
         });
     }
 
@@ -692,20 +775,219 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private Button makeControlButton(String label, int bgColor) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(11f);
+        b.setTextColor(0xFFF3F4F6);
+        b.setTextSize(10.5f);
         b.setAllCaps(false);
-        b.setPadding(dp(4), dp(2), dp(4), dp(2));
+        b.setPadding(dp(2), dp(2), dp(2), dp(2));
+        b.setMinWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumWidth(0);
+        b.setMinimumHeight(0);
+        b.setFocusable(false);
+        b.setFocusableInTouchMode(false);
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(bgColor);
-        gd.setCornerRadius(dp(10));
-        gd.setStroke(dp(1), 0x55FFFFFF);
+        gd.setCornerRadius(dp(6));
+        gd.setStroke(dp(1), 0x44FFFFFF);
         b.setBackground(gd);
+        b.setTag(Integer.valueOf(bgColor));
+        styleButtons.add(b);
         return b;
+    }
+
+    private void applyCustomButtonStyle() {
+        int alpha = Math.round(Math.max(10, Math.min(100, customBtnOpacityPct)) * 2.55f);
+        int fill = (alpha << 24) | (customBtnFillRgb & 0xFFFFFF);
+        int strokeAlpha = Math.min(255, alpha + 45);
+        int stroke = (strokeAlpha << 24) | (customBtnStrokeRgb & 0xFFFFFF);
+        for (Button b : styleButtons) {
+            if (b == null || b == mouseToggleBtn || b == editLayoutBtn || b == hudToggleBtn) continue;
+            if (b.getBackground() instanceof GradientDrawable) {
+                GradientDrawable gd = (GradientDrawable) b.getBackground();
+                gd.setColor(fill);
+                gd.setStroke(dp(1), stroke);
+            }
+        }
+        getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE).edit()
+                .putInt("style_fill_rgb", customBtnFillRgb)
+                .putInt("style_stroke_rgb", customBtnStrokeRgb)
+                .putInt("style_opacity_pct", customBtnOpacityPct)
+                .putBoolean("style_custom_on", true)
+                .apply();
+    }
+
+    private void loadCustomButtonStyle() {
+        android.content.SharedPreferences sp = getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE);
+        if (!sp.getBoolean("style_custom_on", false)) return;
+        customBtnFillRgb = sp.getInt("style_fill_rgb", 0x0B0E14);
+        customBtnStrokeRgb = sp.getInt("style_stroke_rgb", 0xFFFFFF);
+        customBtnOpacityPct = sp.getInt("style_opacity_pct", 55);
+        applyCustomButtonStyle();
+    }
+
+    private void showButtonStyleDialog() {
+        android.app.AlertDialog.Builder builder = new android.app.AlertDialog.Builder(this);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(14), dp(16), dp(10));
+        box.setBackgroundColor(0xFF101622);
+
+        TextView title = new TextView(this);
+        title.setText("Button Style");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16f);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        box.addView(title);
+
+        final int[] presets = new int[] { 0x0B0E14, 0x1E293B, 0x38BDF8, 0x10B981, 0xF43F5E, 0xF59E0B, 0xA855F7, 0xFFFFFF };
+
+        TextView fillLbl = new TextView(this);
+        fillLbl.setText("Button Color");
+        fillLbl.setTextColor(0xFFD1D5DB);
+        fillLbl.setPadding(0, dp(12), 0, dp(6));
+        box.addView(fillLbl);
+        LinearLayout fillRow = new LinearLayout(this);
+        for (int c : presets) {
+            View sw = new View(this);
+            GradientDrawable sg = new GradientDrawable();
+            sg.setColor(0xFF000000 | c);
+            sg.setCornerRadius(dp(6));
+            sg.setStroke(dp(1), 0x88FFFFFF);
+            sw.setBackground(sg);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            slp.rightMargin = dp(6);
+            final int rgb = c;
+            sw.setOnClickListener(v -> { customBtnFillRgb = rgb; applyCustomButtonStyle(); });
+            fillRow.addView(sw, slp);
+        }
+        box.addView(fillRow);
+
+        TextView strokeLbl = new TextView(this);
+        strokeLbl.setText("Outline Color");
+        strokeLbl.setTextColor(0xFFD1D5DB);
+        strokeLbl.setPadding(0, dp(12), 0, dp(6));
+        box.addView(strokeLbl);
+        LinearLayout strokeRow = new LinearLayout(this);
+        for (int c : presets) {
+            View sw = new View(this);
+            GradientDrawable sg = new GradientDrawable();
+            sg.setColor(0xFF000000 | c);
+            sg.setCornerRadius(dp(6));
+            sg.setStroke(dp(1), 0x88FFFFFF);
+            sw.setBackground(sg);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            slp.rightMargin = dp(6);
+            final int rgb = c;
+            sw.setOnClickListener(v -> { customBtnStrokeRgb = rgb; applyCustomButtonStyle(); });
+            strokeRow.addView(sw, slp);
+        }
+        box.addView(strokeRow);
+
+        // Custom Hex input for Fill & Outline
+        LinearLayout hexRow = new LinearLayout(this);
+        hexRow.setOrientation(LinearLayout.HORIZONTAL);
+        hexRow.setPadding(0, dp(10), 0, 0);
+        final android.widget.EditText fillHex = new android.widget.EditText(this);
+        fillHex.setHint("#0B0E14");
+        fillHex.setText(String.format("#%06X", customBtnFillRgb & 0xFFFFFF));
+        fillHex.setTextColor(Color.WHITE);
+        fillHex.setHintTextColor(0x88FFFFFF);
+        fillHex.setTextSize(12f);
+        final android.widget.EditText strokeHex = new android.widget.EditText(this);
+        strokeHex.setHint("#FFFFFF");
+        strokeHex.setText(String.format("#%06X", customBtnStrokeRgb & 0xFFFFFF));
+        strokeHex.setTextColor(Color.WHITE);
+        strokeHex.setHintTextColor(0x88FFFFFF);
+        strokeHex.setTextSize(12f);
+        hexRow.addView(fillHex, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        hexRow.addView(strokeHex, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(hexRow);
+
+        final TextView opLbl = new TextView(this);
+        opLbl.setText("Opacity: " + customBtnOpacityPct + "%");
+        opLbl.setTextColor(0xFFD1D5DB);
+        opLbl.setPadding(0, dp(12), 0, dp(4));
+        box.addView(opLbl);
+        android.widget.SeekBar opBar = new android.widget.SeekBar(this);
+        opBar.setMax(90); // 10..100
+        opBar.setProgress(Math.max(0, Math.min(90, customBtnOpacityPct - 10)));
+        opBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar sb, int progress, boolean fromUser) {
+                customBtnOpacityPct = progress + 10;
+                opLbl.setText("Opacity: " + customBtnOpacityPct + "%");
+                applyCustomButtonStyle();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar sb) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar sb) {}
+        });
+        box.addView(opBar);
+
+        sv.addView(box);
+        builder.setView(sv);
+        builder.setPositiveButton("Apply Hex", (d, w) -> {
+            try { customBtnFillRgb = Color.parseColor(fillHex.getText().toString().trim()) & 0xFFFFFF; } catch (Throwable ignored) {}
+            try { customBtnStrokeRgb = Color.parseColor(strokeHex.getText().toString().trim()) & 0xFFFFFF; } catch (Throwable ignored) {}
+            applyCustomButtonStyle();
+        });
+        builder.setNeutralButton("Reset", (d, w) -> {
+            customBtnFillRgb = 0x0B0E14;
+            customBtnStrokeRgb = 0xFFFFFF;
+            customBtnOpacityPct = 55;
+            applyCustomButtonStyle();
+        });
+        builder.setNegativeButton("Close", null);
+        android.app.AlertDialog dlg = builder.show();
+        if (dlg != null && dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xF5101622));
+        }
+    }
+
+    private void addEditableControl(String id, View child, int wDp, int hDp,
+                                    int gravity, int mLeftDp, int mTopDp, int mRightDp, int mBottomDp) {
+        FrameLayout wrapper = new FrameLayout(this) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                return editLayoutMode;
+            }
+        };
+        wrapper.addView(child, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(wDp), dp(hDp), gravity);
+        lp.setMargins(dp(mLeftDp), dp(mTopDp), dp(mRightDp), dp(mBottomDp));
+        controlsOverlay.addView(wrapper, lp);
+        registerControlGroup(wrapper, id);
+    }
+
+    private void addEditableKeyBtn(String id, String label, int lwjglKey, int bgColor,
+                                   int wDp, int hDp, int gravity, int mLeftDp, int mTopDp, int mRightDp, int mBottomDp) {
+        Button b = makeControlButton(label, bgColor);
+        bindKeyButton(b, lwjglKey);
+        addEditableControl(id, b, wDp, hDp, gravity, mLeftDp, mTopDp, mRightDp, mBottomDp);
+    }
+
+    private void addEditableMouseBtn(String id, String label, int mouseBtn, int bgColor,
+                                     int wDp, int hDp, int gravity, int mLeftDp, int mTopDp, int mRightDp, int mBottomDp) {
+        Button b = makeControlButton(label, bgColor);
+        bindMouseButton(b, mouseBtn);
+        addEditableControl(id, b, wDp, hDp, gravity, mLeftDp, mTopDp, mRightDp, mBottomDp);
+    }
+
+    private void toggleSoftKeyboard() {
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null && surfaceView != null) {
+                surfaceView.setFocusableInTouchMode(true);
+                surfaceView.requestFocus();
+                imm.toggleSoftInput(android.view.inputmethod.InputMethodManager.SHOW_FORCED, 0);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void bindKeyButton(Button b, final int lwjglKey) {
         b.setOnTouchListener((v, ev) -> {
+            if (editLayoutMode) return false;
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     v.setAlpha(0.65f);
@@ -724,6 +1006,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
 
     private void bindMouseButton(Button b, final int mouseBtn) {
         b.setOnTouchListener((v, ev) -> {
+            if (editLayoutMode) return false;
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     v.setAlpha(0.65f);
@@ -744,115 +1027,532 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         controlsOverlay = new FrameLayout(this);
         controlsOverlay.setVisibility(View.GONE);
 
-        // Top utility bar (ESC, CHAT, TAB, F5)
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        int[][] topKeys = new int[][] { {1}, {20}, {15}, {63} };
-        String[] topLabels = new String[] { "ESC", "CHAT", "TAB", "F5" };
-        for (int i = 0; i < topLabels.length; i++) {
-            Button b = makeControlButton(topLabels[i], 0x88121722);
-            bindKeyButton(b, topKeys[i][0]);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(34));
-            lp.rightMargin = dp(6);
-            topBar.addView(b, lp);
-        }
-        FrameLayout.LayoutParams topLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        topLp.setMargins(dp(12), dp(10), 0, 0);
-        controlsOverlay.addView(topBar, topLp);
+        // Dark translucent tile palette matching the user's reference layout
+        final int TILE = 0x7A0B0E14;
+        final int TILE_ATK = 0x88DC2626;
+        final int TILE_USE = 0x880284C7;
+        final int TILE_JMP = 0x8810B981;
+        final int TILE_HI = 0x88182232;
 
-        // Left Movement D-Pad (W/A/S/D + Sprint + Sneak)
+        // ---- Top-left utility grid (each button independently movable/resizable) ----
+        // Row 1: F1, F3, F4, KEYBOARD, TAB
+        addEditableKeyBtn("f1", "F1", 59, TILE, 42, 32, Gravity.TOP | Gravity.START, 8, 8, 0, 0);
+        addEditableKeyBtn("f3", "F3", 61, TILE, 42, 32, Gravity.TOP | Gravity.START, 52, 8, 0, 0);
+        addEditableKeyBtn("f4", "F4", 62, TILE, 42, 32, Gravity.TOP | Gravity.START, 96, 8, 0, 0);
+        Button kbBtn = makeControlButton("KEY", TILE);
+        kbBtn.setOnClickListener(v -> { if (!editLayoutMode) toggleSoftKeyboard(); });
+        addEditableControl("keyboard", kbBtn, 46, 32, Gravity.TOP | Gravity.START, 140, 8, 0, 0);
+        addEditableKeyBtn("tab", "TAB", 15, TILE, 44, 32, Gravity.TOP | Gravity.START, 188, 8, 0, 0);
+
+        // Row 2: F5, CHAT (T), ESC, F6
+        addEditableKeyBtn("f5", "F5", 63, TILE, 42, 32, Gravity.TOP | Gravity.START, 8, 42, 0, 0);
+        addEditableKeyBtn("chat", "CHAT", 20, TILE, 46, 32, Gravity.TOP | Gravity.START, 52, 42, 0, 0);
+        addEditableKeyBtn("esc", "ESC", 1, TILE, 46, 32, Gravity.TOP | Gravity.START, 100, 42, 0, 0);
+        addEditableKeyBtn("f6", "F6", 64, TILE, 42, 32, Gravity.TOP | Gravity.START, 148, 42, 0, 0);
+
+        // Row 3 (left edge): INV & OFFHAND
+        addEditableKeyBtn("inv", "INV", 18, TILE, 54, 32, Gravity.TOP | Gravity.START, 8, 76, 0, 0);
+        addEditableKeyBtn("offhand", "OFFHAND", 33, TILE, 66, 32, Gravity.TOP | Gravity.START, 8, 110, 0, 0);
+
+        // ---- Top-right utility buttons (below MOUSE/EDIT/HUD bar) ----
+        addEditableMouseBtn("mid", "MID", 2, TILE, 48, 32, Gravity.TOP | Gravity.END, 0, 48, 8, 0);
+
+        // ---- Bottom-left Movement Control (Arrow D-Pad OR Roblox-style Joystick) ----
+        FrameLayout moveContainer = new FrameLayout(this);
         GridLayout dpad = new GridLayout(this);
         dpad.setColumnCount(3);
-        dpad.setRowCount(4);
-        int btnSize = dp(48);
-        int gap = dp(4);
-
-        Button up = makeControlButton("▲", 0x88182232); bindKeyButton(up, 17);
-        Button left = makeControlButton("◀", 0x88182232); bindKeyButton(left, 30);
-        Button mid = makeControlButton("RUN", 0x88182232);
-        mid.setOnClickListener(v -> {
-            sprintOn = !sprintOn;
-            CapriJvm.inputKey(29, sprintOn);
-            v.setAlpha(sprintOn ? 1f : 0.7f);
-            ((GradientDrawable) v.getBackground()).setColor(sprintOn ? 0xCC10B981 : 0x88182232);
-        });
-        Button right = makeControlButton("▶", 0x88182232); bindKeyButton(right, 32);
-        Button down = makeControlButton("▼", 0x88182232); bindKeyButton(down, 31);
-        Button sneak = makeControlButton("SNEAK", 0x88182232);
-        sneak.setOnClickListener(v -> {
-            sneakOn = !sneakOn;
-            CapriJvm.inputKey(42, sneakOn);
-            ((GradientDrawable) v.getBackground()).setColor(sneakOn ? 0xCC0EA5E9 : 0x88182232);
-        });
-
+        dpad.setRowCount(3);
+        int btnSize = dp(46);
+        int gap = dp(3);
+        Button up = makeControlButton("▲", TILE_HI); bindKeyButton(up, 17);
+        Button left = makeControlButton("◀", TILE_HI); bindKeyButton(left, 30);
+        Button right = makeControlButton("▶", TILE_HI); bindKeyButton(right, 32);
+        Button down = makeControlButton("▼", TILE_HI); bindKeyButton(down, 31);
         dpad.addView(up, gridLp(1, 0, 1, btnSize, btnSize, gap));
         dpad.addView(left, gridLp(0, 1, 1, btnSize, btnSize, gap));
-        dpad.addView(mid, gridLp(1, 1, 1, btnSize, btnSize, gap));
         dpad.addView(right, gridLp(2, 1, 1, btnSize, btnSize, gap));
         dpad.addView(down, gridLp(1, 2, 1, btnSize, btnSize, gap));
-        dpad.addView(sneak, gridLp(0, 3, 3, btnSize * 3 + gap * 2, dp(36), gap));
+        dpadView = dpad;
+        moveContainer.addView(dpadView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        FrameLayout.LayoutParams dpadLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-        dpadLp.setMargins(dp(16), 0, 0, dp(64));
-        controlsOverlay.addView(dpad, dpadLp);
+        joystickView = new View(this) {
+            private final android.graphics.Paint outerFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint outerStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint knobFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint knobStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private float knobX = 0f, knobY = 0f;
+            private boolean active = false;
+            {
+                outerFill.setColor(0x440B0E14);
+                outerStroke.setColor(0x88FFFFFF);
+                outerStroke.setStyle(android.graphics.Paint.Style.STROKE);
+                outerStroke.setStrokeWidth(2f * getResources().getDisplayMetrics().density);
+                knobFill.setColor(0xCCFFFFFF);
+                knobStroke.setColor(0x88000000);
+                knobStroke.setStyle(android.graphics.Paint.Style.STROKE);
+                knobStroke.setStrokeWidth(1.5f * getResources().getDisplayMetrics().density);
+            }
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                float cx = getWidth() * 0.5f;
+                float cy = getHeight() * 0.5f;
+                float r = Math.min(cx, cy) - dp(4);
+                if (r <= 0) return;
+                canvas.drawCircle(cx, cy, r, outerFill);
+                canvas.drawCircle(cx, cy, r, outerStroke);
+                float kr = r * 0.40f;
+                float kx = active ? cx + knobX : cx;
+                float ky = active ? cy + knobY : cy;
+                canvas.drawCircle(kx, ky, kr, knobFill);
+                canvas.drawCircle(kx, ky, kr, knobStroke);
+            }
+            @Override
+            public boolean onTouchEvent(MotionEvent ev) {
+                if (editLayoutMode) return false;
+                float cx = getWidth() * 0.5f;
+                float cy = getHeight() * 0.5f;
+                float maxR = Math.max(1f, Math.min(cx, cy) * 0.62f);
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                    case MotionEvent.ACTION_MOVE: {
+                        active = true;
+                        float dx = ev.getX() - cx;
+                        float dy = ev.getY() - cy;
+                        float dist = (float) Math.hypot(dx, dy);
+                        if (dist > maxR) {
+                            dx = dx / dist * maxR;
+                            dy = dy / dist * maxR;
+                        }
+                        knobX = dx;
+                        knobY = dy;
+                        float nx = dx / maxR;
+                        float ny = dy / maxR;
+                        setJoyKey(17, ny < -0.22f, 0); // W
+                        setJoyKey(31, ny > 0.22f, 1);  // S
+                        setJoyKey(30, nx < -0.22f, 2); // A
+                        setJoyKey(32, nx > 0.22f, 3);  // D
+                        invalidate();
+                        return true;
+                    }
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        active = false;
+                        knobX = 0f;
+                        knobY = 0f;
+                        setJoyKey(17, false, 0);
+                        setJoyKey(31, false, 1);
+                        setJoyKey(30, false, 2);
+                        setJoyKey(32, false, 3);
+                        invalidate();
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        };
+        useJoystick = getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE).getBoolean("use_joystick", false);
+        dpadView.setVisibility(useJoystick ? View.GONE : View.VISIBLE);
+        joystickView.setVisibility(useJoystick ? View.VISIBLE : View.GONE);
+        moveContainer.addView(joystickView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Right Action Pad (ATK, USE, JMP, INV, DROP)
-        GridLayout actions = new GridLayout(this);
-        actions.setColumnCount(2);
-        actions.setRowCount(3);
-        int actW = dp(58);
-        int actH = dp(46);
+        int dpadDim = 46 * 3 + 3 * 2;
+        addEditableControl("dpad", moveContainer, dpadDim, dpadDim, Gravity.BOTTOM | Gravity.START, 14, 0, 0, 56);
 
-        Button atk = makeControlButton("ATK", 0x99DC2626); bindMouseButton(atk, 0);
-        Button use = makeControlButton("USE", 0x990284C7); bindMouseButton(use, 1);
-        Button inv = makeControlButton("INV", 0x88182232); bindKeyButton(inv, 18);
-        Button drop = makeControlButton("DROP", 0x88182232); bindKeyButton(drop, 16);
-        Button jmp = makeControlButton("JUMP", 0x9910B981); bindKeyButton(jmp, 57);
+        // Separate RUN, SNEAK, DROP buttons on left
+        Button runBtn = makeControlButton("RUN", TILE);
+        runBtn.setOnClickListener(v -> {
+            if (editLayoutMode) return;
+            sprintOn = !sprintOn;
+            CapriJvm.inputKey(29, sprintOn);
+            ((GradientDrawable) v.getBackground()).setColor(sprintOn ? 0xCC10B981 : TILE);
+        });
+        addEditableControl("run", runBtn, 50, 34, Gravity.BOTTOM | Gravity.START, 162, 0, 0, 108);
 
-        actions.addView(atk, gridLp(0, 0, 1, actW, actH, gap));
-        actions.addView(use, gridLp(1, 0, 1, actW, actH, gap));
-        actions.addView(inv, gridLp(0, 1, 1, actW, dp(38), gap));
-        actions.addView(drop, gridLp(1, 1, 1, actW, dp(38), gap));
-        actions.addView(jmp, gridLp(0, 2, 2, actW * 2 + gap, dp(44), gap));
+        Button sneakBtn = makeControlButton("SNEAK", TILE);
+        sneakBtn.setOnClickListener(v -> {
+            if (editLayoutMode) return;
+            sneakOn = !sneakOn;
+            CapriJvm.inputKey(42, sneakOn);
+            ((GradientDrawable) v.getBackground()).setColor(sneakOn ? 0xCC0EA5E9 : TILE);
+        });
+        addEditableControl("sneak", sneakBtn, 56, 34, Gravity.BOTTOM | Gravity.START, 162, 0, 0, 70);
 
-        FrameLayout.LayoutParams actLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        actLp.setMargins(0, 0, dp(16), dp(64));
-        controlsOverlay.addView(actions, actLp);
+        addEditableKeyBtn("drop", "DROP", 16, TILE, 54, 34, Gravity.BOTTOM | Gravity.START, 12, 0, 0, 12);
 
-        // Bottom 9-slot Hotbar
-        LinearLayout hotbar = new LinearLayout(this);
-        hotbar.setOrientation(LinearLayout.HORIZONTAL);
-        hotbar.setGravity(Gravity.CENTER);
+        // ---- Bottom-right Action buttons (each individually movable/resizable) ----
+        addEditableMouseBtn("atk", "ATK", 0, TILE_ATK, 60, 48, Gravity.BOTTOM | Gravity.END, 0, 0, 76, 108);
+        Button useBtn = makeControlButton("USE", TILE_USE);
+        useBtn.setOnTouchListener((v, ev) -> {
+            if (editLayoutMode) return false;
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.setAlpha(0.65f);
+                    // In MOUSE mode on a menu, USE left-clicks the hovered button.
+                    // In-game, USE acts as normal right-click (place block / use item).
+                    if (virtualMouseEnabled && !CapriJvm.isCursorGrabbed()) {
+                        fireLeftClickAt(cursorX, cursorY);
+                    } else {
+                        CapriJvm.inputMouseButton(1, true);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    v.setAlpha(1f);
+                    if (!(virtualMouseEnabled && !CapriJvm.isCursorGrabbed())) {
+                        CapriJvm.inputMouseButton(1, false);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        addEditableControl("use", useBtn, 60, 48, Gravity.BOTTOM | Gravity.END, 0, 0, 12, 108);
+        addEditableKeyBtn("jump", "JUMP", 57, TILE_JMP, 124, 46, Gravity.BOTTOM | Gravity.END, 0, 0, 12, 56);
+
+        // ---- Individual 1–9 Hotbar buttons (each movable & resizable separately!) ----
+        int slotW = 34;
+        int slotGap = 3;
+        int totalHotbarW = 9 * slotW + 8 * slotGap;
+        int startOff = -totalHotbarW / 2 + slotW / 2;
         for (int s = 1; s <= 9; s++) {
             final int keyCode = s + 1; // LWJGL KEY_1=2 .. KEY_9=10
-            Button slot = makeControlButton(String.valueOf(s), 0x88101622);
-            bindKeyButton(slot, keyCode);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(34), dp(34));
-            slp.setMargins(dp(2), 0, dp(2), 0);
-            hotbar.addView(slot, slp);
+            int cxOff = startOff + (s - 1) * (slotW + slotGap);
+            int ml = cxOff >= 0 ? cxOff * 2 : 0;
+            int mr = cxOff < 0 ? (-cxOff) * 2 : 0;
+            addEditableKeyBtn("hb" + s, String.valueOf(s), keyCode, TILE, slotW, 34,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, ml, 0, mr, 10);
         }
-        FrameLayout.LayoutParams hotLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        hotLp.setMargins(0, 0, 0, dp(12));
-        controlsOverlay.addView(hotbar, hotLp);
 
         root.addView(controlsOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        // Always-visible HUD toggle in top-right
+        controlsOverlay.post(() -> { loadTouchLayout(); loadCustomButtonStyle(); });
+
+        // Always-visible MOUSE, EDIT & HUD buttons in top-right
+        LinearLayout topRight = new LinearLayout(this);
+        topRight.setOrientation(LinearLayout.HORIZONTAL);
+        topRight.setGravity(Gravity.CENTER_VERTICAL);
+
+        virtualMouseEnabled = getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE)
+                .getBoolean("virtual_mouse", false);
+
+        mouseToggleBtn = makeControlButton("MOUSE", virtualMouseEnabled ? 0xCC10B981 : 0x99121722);
+        mouseToggleBtn.setVisibility(View.GONE);
+        mouseToggleBtn.setOnClickListener(v -> setVirtualMouseEnabled(!virtualMouseEnabled));
+        LinearLayout.LayoutParams mouseLp = new LinearLayout.LayoutParams(dp(62), dp(34));
+        mouseLp.rightMargin = dp(6);
+        topRight.addView(mouseToggleBtn, mouseLp);
+
+        editLayoutBtn = makeControlButton("EDIT", 0x99121722);
+        editLayoutBtn.setVisibility(View.GONE);
+        editLayoutBtn.setOnClickListener(v -> setEditLayoutMode(!editLayoutMode));
+        LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(52), dp(34));
+        editLp.rightMargin = dp(6);
+        topRight.addView(editLayoutBtn, editLp);
+
         hudToggleBtn = makeControlButton("HUD", 0x99121722);
         hudToggleBtn.setVisibility(View.GONE);
         hudToggleBtn.setOnClickListener(v -> {
             hudVisible = !hudVisible;
             controlsOverlay.setVisibility(hudVisible ? View.VISIBLE : View.GONE);
         });
-        FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(dp(52), dp(34), Gravity.TOP | Gravity.END);
-        hudLp.setMargins(0, dp(10), dp(12), 0);
-        root.addView(hudToggleBtn, hudLp);
+        LinearLayout.LayoutParams hudBtnLp = new LinearLayout.LayoutParams(dp(52), dp(34));
+        topRight.addView(hudToggleBtn, hudBtnLp);
+
+        // Mojo-style virtual PC cursor arrow (non-interactive overlay)
+        virtualCursorView = new View(this) {
+            private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint stroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path arrow = new android.graphics.Path();
+            {
+                fill.setColor(Color.WHITE);
+                fill.setStyle(android.graphics.Paint.Style.FILL);
+                stroke.setColor(0xEE000000);
+                stroke.setStyle(android.graphics.Paint.Style.STROKE);
+                stroke.setStrokeWidth(1.6f * getResources().getDisplayMetrics().density);
+                stroke.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            }
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                if (!virtualMouseEnabled || !cursorInitialized) return;
+                float s = dp(1);
+                arrow.reset();
+                arrow.moveTo(cursorX, cursorY);
+                arrow.lineTo(cursorX, cursorY + 20f * s);
+                arrow.lineTo(cursorX + 5.5f * s, cursorY + 15.5f * s);
+                arrow.lineTo(cursorX + 9.5f * s, cursorY + 23f * s);
+                arrow.lineTo(cursorX + 12.5f * s, cursorY + 21.5f * s);
+                arrow.lineTo(cursorX + 8.5f * s, cursorY + 14f * s);
+                arrow.lineTo(cursorX + 14.5f * s, cursorY + 14f * s);
+                arrow.close();
+                canvas.drawPath(arrow, fill);
+                canvas.drawPath(arrow, stroke);
+            }
+        };
+        virtualCursorView.setClickable(false);
+        virtualCursorView.setFocusable(false);
+        virtualCursorView.setVisibility(View.GONE);
+        root.addView(virtualCursorView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Centered '+' crosshair for singleplayer / multiplayer when MOUSE cursor is off
+        crosshairView = new View(this) {
+            private final android.graphics.Paint outline = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Paint inner = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            {
+                float d = getResources().getDisplayMetrics().density;
+                outline.setColor(0xAA000000);
+                outline.setStrokeWidth(3.6f * d);
+                outline.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                inner.setColor(0xEEFFFFFF);
+                inner.setStrokeWidth(1.8f * d);
+                inner.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            }
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                super.onDraw(canvas);
+                if (virtualMouseEnabled || editLayoutMode) return;
+                float cx = getWidth() * 0.5f;
+                float cy = getHeight() * 0.5f;
+                float arm = 7.5f * getResources().getDisplayMetrics().density;
+                canvas.drawLine(cx - arm, cy, cx + arm, cy, outline);
+                canvas.drawLine(cx, cy - arm, cx, cy + arm, outline);
+                canvas.drawLine(cx - arm, cy, cx + arm, cy, inner);
+                canvas.drawLine(cx, cy - arm, cx, cy + arm, inner);
+            }
+        };
+        crosshairView.setClickable(false);
+        crosshairView.setFocusable(false);
+        crosshairView.setVisibility(View.GONE);
+        root.addView(crosshairView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        trLp.setMargins(0, dp(10), dp(12), 0);
+        root.addView(topRight, trLp);
+
+        // Compact floating toolbar shown only while dragging/resizing control groups
+        editToolbar = new LinearLayout(this);
+        editToolbar.setOrientation(LinearLayout.HORIZONTAL);
+        editToolbar.setGravity(Gravity.CENTER_VERTICAL);
+        editToolbar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        GradientDrawable tbBg = new GradientDrawable();
+        tbBg.setColor(0xE6101622);
+        tbBg.setCornerRadius(dp(12));
+        tbBg.setStroke(dp(1), 0xAA38BDF8);
+        editToolbar.setBackground(tbBg);
+        editToolbar.setVisibility(View.GONE);
+
+        Button minusBtn = makeControlButton("-", 0x991E293B);
+        minusBtn.setOnClickListener(v -> adjustSelectedScale(-0.1f));
+        editScaleLabel = new TextView(this);
+        editScaleLabel.setText("100%");
+        editScaleLabel.setTextColor(Color.WHITE);
+        editScaleLabel.setTextSize(11f);
+        editScaleLabel.setPadding(dp(8), 0, dp(8), 0);
+        Button plusBtn = makeControlButton("+", 0x991E293B);
+        plusBtn.setOnClickListener(v -> adjustSelectedScale(0.1f));
+        Button styleBtn = makeControlButton("STYLE", 0xCC0284C7);
+        styleBtn.setOnClickListener(v -> showButtonStyleDialog());
+        joyToggleBtn = makeControlButton(useJoystick ? "PAD" : "JOY", 0xCC7C3AED);
+        joyToggleBtn.setOnClickListener(v -> toggleJoystickMode());
+        Button resetBtn = makeControlButton("RESET", 0x99DC2626);
+        resetBtn.setOnClickListener(v -> resetTouchLayout());
+        Button doneBtn = makeControlButton("DONE", 0xCC10B981);
+        doneBtn.setOnClickListener(v -> setEditLayoutMode(false));
+
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(36), dp(32));
+        sLp.rightMargin = dp(4);
+        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(dp(56), dp(32));
+        stLp.leftMargin = dp(8);
+        stLp.rightMargin = dp(4);
+        LinearLayout.LayoutParams jLp = new LinearLayout.LayoutParams(dp(46), dp(32));
+        jLp.rightMargin = dp(4);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(dp(56), dp(32));
+        rLp.rightMargin = dp(4);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(56), dp(32));
+
+        editToolbar.addView(minusBtn, sLp);
+        editToolbar.addView(editScaleLabel);
+        editToolbar.addView(plusBtn, new LinearLayout.LayoutParams(dp(36), dp(32)));
+        editToolbar.addView(styleBtn, stLp);
+        editToolbar.addView(joyToggleBtn, jLp);
+        editToolbar.addView(resetBtn, rLp);
+        editToolbar.addView(doneBtn, dLp);
+
+        FrameLayout.LayoutParams etLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        etLp.setMargins(0, dp(10), 0, 0);
+        root.addView(editToolbar, etLp);
+    }
+
+    private View wrapDraggableGroup(FrameLayout overlay, View child) {
+        FrameLayout.LayoutParams origLp = (FrameLayout.LayoutParams) child.getLayoutParams();
+        overlay.removeView(child);
+        FrameLayout wrapper = new FrameLayout(this) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent ev) {
+                return editLayoutMode;
+            }
+        };
+        FrameLayout.LayoutParams innerLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        wrapper.addView(child, innerLp);
+        overlay.addView(wrapper, origLp);
+        return wrapper;
+    }
+
+    private void registerControlGroup(final View group, final String id) {
+        controlGroups.add(group);
+        controlGroupIds.put(group, id);
+        group.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY, startTransX, startTransY;
+
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (!editLayoutMode) return false;
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        selectControlGroup(v);
+                        downRawX = ev.getRawX();
+                        downRawY = ev.getRawY();
+                        startTransX = v.getTranslationX();
+                        startTransY = v.getTranslationY();
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        float nx = startTransX + (ev.getRawX() - downRawX);
+                        float ny = startTransY + (ev.getRawY() - downRawY);
+                        v.setTranslationX(nx);
+                        v.setTranslationY(ny);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        saveTouchLayout();
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+    }
+
+    private void selectControlGroup(View group) {
+        selectedControlGroup = group;
+        updateEditHighlights();
+        if (editScaleLabel != null && group != null) {
+            editScaleLabel.setText(Math.round(group.getScaleX() * 100f) + "%");
+        }
+    }
+
+    private void updateEditHighlights() {
+        for (View g : controlGroups) {
+            if (!editLayoutMode) {
+                g.setBackground(null);
+            } else {
+                GradientDrawable gd = new GradientDrawable();
+                gd.setColor(g == selectedControlGroup ? 0x2638BDF8 : 0x14FFFFFF);
+                gd.setCornerRadius(dp(12));
+                gd.setStroke(dp(g == selectedControlGroup ? 2 : 1),
+                        g == selectedControlGroup ? 0xFF38BDF8 : 0x88FFFFFF, dp(6), dp(4));
+                g.setBackground(gd);
+            }
+        }
+    }
+
+    private void setEditLayoutMode(boolean enabled) {
+        editLayoutMode = enabled;
+        if (enabled && !hudVisible) {
+            hudVisible = true;
+            if (controlsOverlay != null) controlsOverlay.setVisibility(View.VISIBLE);
+        }
+        if (editToolbar != null) editToolbar.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        if (editLayoutBtn != null) editLayoutBtn.setText(enabled ? "DONE" : "EDIT");
+        if (enabled && selectedControlGroup == null && !controlGroups.isEmpty()) {
+            selectedControlGroup = controlGroups.get(1); // default to dpad
+        }
+        if (enabled && selectedControlGroup != null && editScaleLabel != null) {
+            editScaleLabel.setText(Math.round(selectedControlGroup.getScaleX() * 100f) + "%");
+        }
+        updateEditHighlights();
+        if (!enabled) saveTouchLayout();
+    }
+
+    private void adjustSelectedScale(float delta) {
+        View target = selectedControlGroup;
+        if (target == null && !controlGroups.isEmpty()) target = controlGroups.get(0);
+        if (target == null) return;
+        float next = Math.max(0.5f, Math.min(1.8f, Math.round((target.getScaleX() + delta) * 10f) / 10f));
+        target.setScaleX(next);
+        target.setScaleY(next);
+        if (editScaleLabel != null) editScaleLabel.setText(Math.round(next * 100f) + "%");
+        saveTouchLayout();
+    }
+
+    private void saveTouchLayout() {
+        android.content.SharedPreferences.Editor ed = getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE).edit();
+        for (View g : controlGroups) {
+            String id = controlGroupIds.get(g);
+            if (id == null) continue;
+            ed.putFloat(id + "_tx", g.getTranslationX());
+            ed.putFloat(id + "_ty", g.getTranslationY());
+            ed.putFloat(id + "_sc", g.getScaleX());
+        }
+        ed.apply();
+    }
+
+    private void loadTouchLayout() {
+        android.content.SharedPreferences sp = getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE);
+        for (View g : controlGroups) {
+            String id = controlGroupIds.get(g);
+            if (id == null) continue;
+            g.setTranslationX(sp.getFloat(id + "_tx", 0f));
+            g.setTranslationY(sp.getFloat(id + "_ty", 0f));
+            float sc = Math.max(0.5f, Math.min(1.8f, sp.getFloat(id + "_sc", 1f)));
+            g.setScaleX(sc);
+            g.setScaleY(sc);
+        }
+    }
+
+    private void setVirtualMouseEnabled(boolean enabled) {
+        virtualMouseEnabled = enabled;
+        getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE)
+                .edit().putBoolean("virtual_mouse", enabled).apply();
+        if (mouseToggleBtn != null && mouseToggleBtn.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) mouseToggleBtn.getBackground()).setColor(enabled ? 0xCC10B981 : 0x99121722);
+        }
+        if (enabled && !cursorInitialized && surfaceView != null) {
+            cursorX = Math.max(0f, surfaceView.getWidth() * 0.5f);
+            cursorY = Math.max(0f, surfaceView.getHeight() * 0.5f);
+            cursorInitialized = surfaceView.getWidth() > 0;
+            CapriJvm.inputMouseMove((int) cursorX, (int) cursorY);
+        }
+        if (virtualCursorView != null) {
+            virtualCursorView.setVisibility(enabled ? View.VISIBLE : View.GONE);
+            virtualCursorView.invalidate();
+        }
+        if (crosshairView != null) {
+            crosshairView.setVisibility(enabled ? View.GONE : View.VISIBLE);
+            crosshairView.invalidate();
+        }
+    }
+
+    private void resetTouchLayout() {
+        for (View g : controlGroups) {
+            g.setTranslationX(0f);
+            g.setTranslationY(0f);
+            g.setScaleX(1f);
+            g.setScaleY(1f);
+        }
+        getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE).edit()
+                .clear()
+                .putBoolean("virtual_mouse", virtualMouseEnabled)
+                .apply();
+        if (editScaleLabel != null) editScaleLabel.setText("100%");
     }
 
     private GridLayout.LayoutParams gridLp(int col, int row, int colSpan, int w, int h, int gap) {
@@ -869,24 +1569,175 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         return (v == null || v.trim().isEmpty()) ? def : v.trim();
     }
 
+    private void sendCursorPos(float x, float y) {
+        if (surfaceView != null && surfaceView.getWidth() > 0 && surfaceView.getHeight() > 0) {
+            float nx = Math.max(0f, Math.min(1f, x / surfaceView.getWidth()));
+            float ny = Math.max(0f, Math.min(1f, y / surfaceView.getHeight()));
+            CapriJvm.inputMouseMoveNorm(nx, ny);
+        } else {
+            CapriJvm.inputMouseMove((int) x, (int) y);
+        }
+    }
+
+    private void setJoyKey(int lwjglKey, boolean down, int idx) {
+        boolean prev = (idx == 0) ? joyW : (idx == 1) ? joyS : (idx == 2) ? joyA : joyD;
+        if (prev == down) return;
+        if (idx == 0) joyW = down;
+        else if (idx == 1) joyS = down;
+        else if (idx == 2) joyA = down;
+        else joyD = down;
+        CapriJvm.inputKey(lwjglKey, down);
+    }
+
+    private void toggleJoystickMode() {
+        useJoystick = !useJoystick;
+        if (!useJoystick) {
+            setJoyKey(17, false, 0);
+            setJoyKey(31, false, 1);
+            setJoyKey(30, false, 2);
+            setJoyKey(32, false, 3);
+        }
+        if (dpadView != null) dpadView.setVisibility(useJoystick ? View.GONE : View.VISIBLE);
+        if (joystickView != null) joystickView.setVisibility(useJoystick ? View.VISIBLE : View.GONE);
+        if (joyToggleBtn != null) joyToggleBtn.setText(useJoystick ? "PAD" : "JOY");
+        getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE)
+                .edit().putBoolean("use_joystick", useJoystick).apply();
+    }
+
+    private void fireLeftClickAt(final float x, final float y) {
+        // Pure Mojo-style FIFO click: exact cursor position queued immediately
+        // before press, then release 33ms (~2 frames) later.
+        sendCursorPos(x, y);
+        CapriJvm.inputMouseButton(0, true);
+        ui.postDelayed(() -> CapriJvm.inputMouseButton(0, false), 33);
+    }
+
+    private void fireRightClickAt(final float x, final float y) {
+        sendCursorPos(x, y);
+        CapriJvm.inputMouseButton(1, true);
+        ui.postDelayed(() -> CapriJvm.inputMouseButton(1, false), 33);
+    }
+
     private boolean handleSurfaceTouch(MotionEvent ev) {
+        if (editLayoutMode) return true;
+        if (virtualMouseEnabled) {
+            if (!cursorInitialized && surfaceView != null && surfaceView.getWidth() > 0) {
+                cursorX = surfaceView.getWidth() * 0.5f;
+                cursorY = surfaceView.getHeight() * 0.5f;
+                cursorInitialized = true;
+            }
+            float x = ev.getX();
+            float y = ev.getY();
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    touchDownX = x;
+                    touchDownY = y;
+                    touchLastX = x;
+                    touchLastY = y;
+                    touchMoved = false;
+                    longPressFired = false;
+                    touchDownTime = android.os.SystemClock.uptimeMillis();
+                    ui.removeCallbacks(longPressRunnable);
+                    ui.postDelayed(longPressRunnable, 450);
+                    break;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = (x - touchLastX) * 1.25f;
+                    float dy = (y - touchLastY) * 1.25f;
+                    touchLastX = x;
+                    touchLastY = y;
+                    if (Math.hypot(x - touchDownX, y - touchDownY) > dp(10)) {
+                        touchMoved = true;
+                        ui.removeCallbacks(longPressRunnable);
+                    }
+                    int maxW = surfaceView != null ? Math.max(1, surfaceView.getWidth() - 1) : 1920;
+                    int maxH = surfaceView != null ? Math.max(1, surfaceView.getHeight() - 1) : 1080;
+                    cursorX = Math.max(0f, Math.min(maxW, cursorX + dx));
+                    cursorY = Math.max(0f, Math.min(maxH, cursorY + dy));
+                    sendCursorPos(cursorX, cursorY);
+                    if (virtualCursorView != null) virtualCursorView.invalidate();
+                    break;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    ui.removeCallbacks(longPressRunnable);
+                    long elapsed = android.os.SystemClock.uptimeMillis() - touchDownTime;
+                    if (!touchMoved && !longPressFired && elapsed < 420) {
+                        fireLeftClickAt(cursorX, cursorY);
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        }
+        // In-game camera drag mode: when Minecraft has grabbed the cursor (inside a world/server),
+        // dragging the screen ONLY rotates the camera and NEVER triggers left-click/mining.
+        if (CapriJvm.isCursorGrabbed()) {
+            float x = ev.getX();
+            float y = ev.getY();
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    directDownX = x;
+                    directDownY = y;
+                    directLastX = x;
+                    directLastY = y;
+                    directMoved = false;
+                    break;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = (x - directLastX) * 1.4f;
+                    float dy = (y - directLastY) * 1.4f;
+                    directLastX = x;
+                    directLastY = y;
+                    if (Math.hypot(x - directDownX, y - directDownY) > dp(6)) {
+                        directMoved = true;
+                    }
+                    CapriJvm.inputMouseDelta(dx, dy);
+                    break;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    break;
+                default:
+                    break;
+            }
+            return true;
+        }
+        // Direct touchscreen mode (Mojo InGUIEventProcessor equivalent):
+        // - Single tap anywhere clicks that exact GUI element via genuine mouse event.
+        // - Dragging moves with BUTTON_LEFT held so sliders, scrollbars & inventory drags work.
         int idx = ev.getActionIndex();
-        int x = (int) ev.getX(idx);
-        int y = (int) ev.getY(idx);
+        final float x = ev.getX(idx);
+        final float y = ev.getY(idx);
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN:
-                CapriJvm.inputMouseMove(x, y);
-                CapriJvm.inputMouseButton(0, true);
+                directDownX = x;
+                directDownY = y;
+                directMoved = false;
+                directMouseDown = false;
+                sendCursorPos(x, y);
                 break;
-            case MotionEvent.ACTION_MOVE:
-                CapriJvm.inputMouseMove((int) ev.getX(), (int) ev.getY());
+            case MotionEvent.ACTION_MOVE: {
+                float mx = ev.getX();
+                float my = ev.getY();
+                sendCursorPos(mx, my);
+                if (!directMouseDown && Math.hypot(mx - directDownX, my - directDownY) > dp(6)) {
+                    directMoved = true;
+                    directMouseDown = true;
+                    CapriJvm.inputMouseButton(0, true);
+                }
                 break;
+            }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
             case MotionEvent.ACTION_CANCEL:
-                CapriJvm.inputMouseMove(x, y);
-                CapriJvm.inputMouseButton(0, false);
+                sendCursorPos(x, y);
+                if (directMouseDown) {
+                    CapriJvm.inputMouseButton(0, false);
+                    directMouseDown = false;
+                } else if (!directMoved && ev.getActionMasked() != MotionEvent.ACTION_CANCEL) {
+                    fireLeftClickAt(x, y);
+                }
                 break;
             default:
                 break;

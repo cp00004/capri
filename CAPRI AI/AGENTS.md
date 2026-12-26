@@ -97,9 +97,18 @@ Mandatory release sequence:
 9. Run `node scripts/release/verify-build.cjs` — do not publish on failure.
 10. Publish both artifacts to the `capri-v4` GitHub release
     (`node scripts/release/gh-publish.cjs`).
-11. Run `node scripts/release/sync-root.cjs`, then commit and push so the
-    update feed serves the new version.
-12. Confirm with `node scripts/release/gh-verify.cjs`.
+11. Run `node scripts/release/sync-root.cjs` and `node scripts/release/push-feeds.cjs`
+    (updates `cp00004/cp00004.github.io/capri/version.json`,
+    `cp00004/cp00004.github.io/capri/public/version.json`, and
+    `cp00004/capri/version.json` via GitHub API so both PC and old/new APKs
+    receive the update — `cp00004/capri` overrides `/capri/` on Pages).
+    Then commit and push source changes.
+12. Confirm with `node scripts/release/gh-verify.cjs` and verify both live
+    `raw.githubusercontent.com` feed URLs return the new version + hash.
+
+Always run `node --check` on modified JS files (`app.js`, `public/app.js`,
+`dev.js`, `cut.js`, `craft.js`, `live.js`, `autosave.js`) before building —
+a syntax error in `UPDATE_LOG` or `boot()` breaks every button on APK and EXE.
 
 If either platform fails, the release is PARTIALLY FAILED, not successful.
 Never silently publish only one platform.

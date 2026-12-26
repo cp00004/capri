@@ -15,6 +15,7 @@ typedef struct {
     union {
         struct { int32_t glfw_code, code, state, mods; jchar codepoint; } k;
         struct { int32_t button, state, mods; } m;
+        struct { double x, y; int32_t relative; } p;
         struct { int32_t length, mods; jchar *codepoints; } u;
         struct { double xscroll, yscroll; } s;
     };

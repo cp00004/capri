@@ -325,6 +325,23 @@ static void swapBuffersEGL(_GLFWwindow* window)
 #endif
 
     eglSwapBuffers(_glfw.egl.display, window->context.egl.surface);
+#if defined(_GLFW_ANDROID)
+    {
+        static int s_notified = 0;
+        if (!s_notified)
+        {
+            s_notified = 1;
+            typedef void (*notify_fn)(void);
+            notify_fn fn = (notify_fn) _glfwPlatformGetModuleSymbol(NULL, "capri_notify_first_frame");
+            if (!fn)
+            {
+                void* capri = _glfwPlatformLoadModule("libcaprijvm.so");
+                if (capri) fn = (notify_fn) _glfwPlatformGetModuleSymbol(capri, "capri_notify_first_frame");
+            }
+            if (fn) fn();
+        }
+    }
+#endif
 }
 
 static void swapIntervalEGL(int interval)
@@ -356,9 +373,108 @@ static int extensionSupportedEGL(const char* extension)
 
 static GLFWglproc getProcAddressEGL(const char* procname)
 {
+#if defined(_GLFW_ANDROID)
+    _GLFWwindow* window = _glfwPlatformGetTls(&_glfw.contextSlot);
+    static void* s_cached_client = NULL;
+    static void* s_gles3 = NULL;
+    static int s_is_mobileglues = -1;
+    void* client = (window && window->context.egl.client) ? window->context.egl.client : s_cached_client;
+    if (!client)
+    {
+        client = mojoexec_acq_egl_handle();
+        if (!client) client = _glfwPlatformLoadModule("libmobileglues.so");
+        if (!client) client = _glfwPlatformLoadModule("libglshim.so");
+        if (!client) client = _glfwPlatformLoadModule("libgl4es_114.so");
+        if (client) s_cached_client = client;
+    }
+    if (s_is_mobileglues < 0 && client)
+    {
+        s_is_mobileglues = (_glfwPlatformGetModuleSymbol(client, "gl4es_GetProcAddress") == NULL &&
+                            _glfwPlatformGetModuleSymbol(client, "glXGetProcAddress") != NULL) ? 1 : 0;
+    }
+    if (client && s_is_mobileglues == 1)
+    {
+        typedef GLFWglproc (*glx_gpa_fn)(const char*);
+        glx_gpa_fn mg_gpa = (glx_gpa_fn) _glfwPlatformGetModuleSymbol(client, "glXGetProcAddress");
+        if (mg_gpa)
+        {
+            const GLFWglproc p = mg_gpa(procname);
+            if (p) return p;
+        }
+        const GLFWglproc sym = _glfwPlatformGetModuleSymbol(client, procname);
+        if (sym) return sym;
+    }
+    const int log_sym = (procname && (strcmp(procname, "glGenSamplers") == 0 ||
+                                      strcmp(procname, "glBindSampler") == 0 ||
+                                      strcmp(procname, "glDeleteSamplers") == 0 ||
+                                      strcmp(procname, "glSamplerParameteri") == 0 ||
+                                      strcmp(procname, "glGetString") == 0));
+    if (client)
+    {
+        typedef GLFWglproc (*gl4es_gpa_fn)(const char*);
+        gl4es_gpa_fn gl4es_gpa = (gl4es_gpa_fn)
+            _glfwPlatformGetModuleSymbol(client, "gl4es_GetProcAddress");
+        if (gl4es_gpa)
+        {
+            const GLFWglproc p = gl4es_gpa(procname);
+            if (p)
+            {
+                if (log_sym) { fprintf(stderr, "[CapriGL] %s -> gl4es_gpa %p ctx=%p\n", procname, p, (void*)(window ? window->context.egl.handle : NULL)); fflush(stderr); }
+                return p;
+            }
+        }
+        const GLFWglproc sym = _glfwPlatformGetModuleSymbol(client, procname);
+        if (sym)
+        {
+            if (log_sym) { fprintf(stderr, "[CapriGL] %s -> client_sym %p ctx=%p\n", procname, sym, (void*)(window ? window->context.egl.handle : NULL)); fflush(stderr); }
+            return sym;
+        }
+        // Try gl4es_<name> directly (e.g. libglshim.so exports gl4es_glGenSamplers).
+        if (procname && strncmp(procname, "gl", 2) == 0 && strlen(procname) < 120)
+        {
+            char alt[140];
+            snprintf(alt, sizeof(alt), "gl4es_%s", procname);
+            const GLFWglproc asym = _glfwPlatformGetModuleSymbol(client, alt);
+            if (asym)
+            {
+                if (log_sym) { fprintf(stderr, "[CapriGL] %s -> %s %p ctx=%p\n", procname, alt, asym, (void*)(window ? window->context.egl.handle : NULL)); fflush(stderr); }
+                return asym;
+            }
+        }
+    }
+#endif
+
     const GLFWglproc proc = (GLFWglproc) eglGetProcAddress(procname);
     if (proc)
+    {
+#if defined(_GLFW_ANDROID)
+        if (log_sym) { fprintf(stderr, "[CapriGL] %s -> egl_gpa %p\n", procname, proc); fflush(stderr); }
+#endif
         return proc;
+    }
+
+#if defined(_GLFW_ANDROID)
+    // Fall back to Android's native libGLESv3.so for GL 3.0-3.3 entry points
+    // such as glGenSamplers/glBindSampler when the shim does not export them.
+    if (!s_gles3)
+        s_gles3 = _glfwPlatformLoadModule("libGLESv3.so");
+    if (s_gles3 && procname)
+    {
+        const GLFWglproc es = _glfwPlatformGetModuleSymbol(s_gles3, procname);
+        if (es)
+        {
+            if (log_sym) { fprintf(stderr, "[CapriGL] %s -> libGLESv3 %p ctx=%p\n", procname, es, (void*)(window ? window->context.egl.handle : NULL)); fflush(stderr); }
+            return es;
+        }
+    }
+    static int miss_count = 0;
+    if (procname && (log_sym || miss_count < 40))
+    {
+        miss_count++;
+        fprintf(stderr, "[CapriGL-MISS] %s ctx=%p\n", procname, (void*)(window ? window->context.egl.handle : NULL));
+        fflush(stderr);
+    }
+#endif
 
     if (!_glfw.egl.KHR_get_all_proc_addresses)
     {

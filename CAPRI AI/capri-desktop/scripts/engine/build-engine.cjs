@@ -102,11 +102,26 @@ function buildNative() {
     const out = path.join(outDir, "libcaprijvm.so");
     execFileSync(ndk.clang, [
       `--target=${target}`,
-      "-shared", "-fPIC", "-O2", "-Wall", "-Wextra",
+      "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Wl,--no-undefined",
       "-o", out, ...srcs,
       "-llog", "-ldl", "-lm", "-landroid", "-lEGL", "-lGLESv2",
     ], { stdio: "inherit" });
     console.log(`native: ${path.relative(root, out)} (${fs.statSync(out).size} bytes)`);
+
+    // Build libcapri_gl3.so wrapper (exports unprefixed GL 3.3 sampler aliases
+    // and overrides glXGetProcAddress to fall back to gl4es_* and libGLESv3).
+    const gl3Src = path.join(root, "android", "engine", "native", "capri_gl3.c");
+    const gl3Out = path.join(outDir, "libcapri_gl3.so");
+    if (fs.existsSync(gl3Src) && fs.existsSync(path.join(outDir, "libglshim.so"))) {
+      execFileSync(ndk.clang, [
+        `--target=${target}`,
+        "-shared", "-fPIC", "-O2", "-Wall", "-Wextra", "-Wl,--no-undefined",
+        `-L${outDir}`, "-Wl,--no-as-needed",
+        "-o", gl3Out, gl3Src,
+        "-lglshim", "-llog", "-ldl",
+      ], { stdio: "inherit" });
+      console.log(`native: ${path.relative(root, gl3Out)} (${fs.statSync(gl3Out).size} bytes)`);
+    }
   }
 }
 

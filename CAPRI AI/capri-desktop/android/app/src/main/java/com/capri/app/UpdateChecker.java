@@ -31,7 +31,8 @@ import java.security.MessageDigest;
 // tap downloads the APK, proves the file is the one we published, and opens the
 // system installer - the app never has to be launched.
 final class UpdateChecker {
-	static final String VERSION_URL = "https://cp00004.github.io/capri/version.json";
+	static final String VERSION_URL = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
+	static final String VERSION_API_URL = "https://api.github.com/repos/cp00004/capri/contents/version.json";
 	static final String CHANNEL = "capri_updates";
 	static final int NOTIFICATION_ID = 4712;
 	private static final String PREFS = "capri-updates";
@@ -40,7 +41,11 @@ final class UpdateChecker {
 
 	static void check(Context context) {
 		try {
-			String json = fetch(VERSION_URL + "?t=" + System.currentTimeMillis(), 8_000);
+			// Query GitHub API first (zero Fastly CDN lag), fall back to raw.githubusercontent.com.
+			String json = fetch(VERSION_API_URL + "?t=" + System.currentTimeMillis(), 8_000, "application/vnd.github.raw+json");
+			if (json == null || !json.trim().startsWith("{")) {
+				json = fetch(VERSION_URL + "?t=" + System.currentTimeMillis(), 8_000, "application/json");
+			}
 			if (json == null) return;
 			JSONObject feed = new JSONObject(json);
 			String version = feed.optString("version", "").trim();
@@ -318,13 +323,21 @@ final class UpdateChecker {
 	}
 
 	private static String fetch(String link, int timeout) {
+		return fetch(link, timeout, "application/json");
+	}
+
+	private static String fetch(String link, int timeout, String accept) {
 		HttpURLConnection conn = null;
 		try {
 			conn = (HttpURLConnection) new URL(link).openConnection();
 			conn.setConnectTimeout(timeout);
 			conn.setReadTimeout(timeout);
+			conn.setUseCaches(false);
 			conn.setInstanceFollowRedirects(true);
 			conn.setRequestProperty("User-Agent", "Capri-Android");
+			conn.setRequestProperty("Accept", accept);
+			conn.setRequestProperty("Cache-Control", "no-cache, no-store");
+			conn.setRequestProperty("Pragma", "no-cache");
 			if (conn.getResponseCode() != 200) return null;
 			StringBuilder out = new StringBuilder();
 			try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"))) {

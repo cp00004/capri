@@ -31,11 +31,42 @@ static int g_width = 0;
 static int g_height = 0;
 static pthread_mutex_t g_activity_lock = PTHREAD_MUTEX_INITIALIZER;
 static jobject g_game_activity = NULL;
+static jobject g_jsurface = NULL;
+static JavaVM *g_java_vm = NULL;
 static jmethodID g_first_frame_method = NULL;
 static int g_first_frame_notified = 0;
 
+jobject capri_egl_get_jsurface(void) { return g_jsurface; }
+
+// Safe to call from any native thread (including Mojo's libglfw.so swapBuffersEGL).
+// Hides CapriGameActivity's "Launching 95%" overlay once Minecraft presents its first frame.
+__attribute__((visibility("default")))
+void capri_notify_first_frame(void) {
+    if (g_first_frame_notified) return;
+    g_first_frame_notified = 1;
+    pthread_mutex_lock(&g_activity_lock);
+    JavaVM *vm = g_java_vm;
+    jobject act = g_game_activity;
+    jmethodID mid = g_first_frame_method;
+    pthread_mutex_unlock(&g_activity_lock);
+    if (!vm || !act || !mid) return;
+    JNIEnv *env = NULL;
+    int attached = 0;
+    if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK || !env) {
+        if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK || !env) return;
+        attached = 1;
+    }
+    (*env)->CallVoidMethod(env, act, mid);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (attached) (*vm)->DetachCurrentThread(vm);
+    LOGI("First frame presented -> hid loading overlay");
+}
+
 int capri_egl_width(void) { return g_width; }
 int capri_egl_height(void) { return g_height; }
+ANativeWindow *capri_egl_get_native_window(void) { return g_window; }
+
+extern const char *capri_glfw_path(void);
 
 static void capri_get_main_fb_size(int *w, int *h) {
     if (w) *w = g_width > 0 ? g_width : 1280;
@@ -45,10 +76,18 @@ static void capri_get_main_fb_size(int *w, int *h) {
 static void ensure_gl4es_initialized(void) {
     static int done = 0;
     if (done) return;
-    void *h = dlopen("libgl4es_114.so", RTLD_NOW | RTLD_NOLOAD);
-    if (!h) h = dlopen("libgl4es_114.so", RTLD_NOW | RTLD_GLOBAL);
-    if (!h) h = dlopen("libglshim.so", RTLD_NOW | RTLD_NOLOAD);
+    // Skip GL4ES initialization when MobileGlues is loaded.
+    void *mg = dlopen("libmobileglues.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!mg) mg = dlopen("libmobileglues.so", RTLD_NOW | RTLD_GLOBAL);
+    if (mg) {
+        LOGI("MobileGlues detected; skipping GL4ES init");
+        done = 1;
+        return;
+    }
+    void *h = dlopen("libglshim.so", RTLD_NOW | RTLD_NOLOAD);
     if (!h) h = dlopen("libglshim.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!h) h = dlopen("libgl4es_114.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!h) h = dlopen("libgl4es_114.so", RTLD_NOW | RTLD_GLOBAL);
     if (!h) {
         LOGE("gl4es/glshim not available for init: %s", dlerror());
         return;
@@ -70,7 +109,12 @@ static void ensure_gl4es_initialized(void) {
 
 static void *get_glfw_handle(void) {
     static void *gh = NULL;
-    if (!gh) gh = dlopen("libglfw.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!gh) {
+        const char *game_path = capri_glfw_path();
+        if (game_path && game_path[0]) gh = dlopen(game_path, RTLD_NOW | RTLD_GLOBAL);
+        if (!gh) gh = dlopen("libglfw.so", RTLD_NOW | RTLD_GLOBAL);
+        if (!gh) LOGE("glfw surface callback: libglfw.so unavailable (%s)", dlerror());
+    }
     return gh;
 }
 
@@ -159,6 +203,24 @@ Java_com_capri_app_CapriJvm_surfaceCreated(JNIEnv *env, jclass clazz, jobject js
         pthread_mutex_unlock(&g_lock);
         return -2;
     }
+    g_width = w;
+    g_height = h;
+    g_first_frame_notified = 0;
+    if (g_jsurface) { (*env)->DeleteGlobalRef(env, g_jsurface); g_jsurface = NULL; }
+    g_jsurface = (*env)->NewGlobalRef(env, jsurface);
+    if (w > 0 && h > 0) ANativeWindow_setBuffersGeometry(g_window, w, h, 0);
+    // When MobileGlues is present (LWJGL 3 / MC 1.13+), Mojo's libglfw.so creates
+    // the real EGLDisplay/EGLContext/EGLSurface on this ANativeWindow. Do NOT
+    // claim the ANativeWindow with a second eglCreateWindowSurface() here — Android
+    // allows only one BufferQueue producer per Surface!
+    void *mg = dlopen("libmobileglues.so", RTLD_NOW | RTLD_NOLOAD);
+    if (!mg) mg = dlopen("libmobileglues.so", RTLD_NOW | RTLD_GLOBAL);
+    if (mg) {
+        forward_glfw_surface_created(env, clazz, jsurface);
+        pthread_mutex_unlock(&g_lock);
+        LOGI("Surface handed exclusively to Mojo/MobileGlues %dx%d", w, h);
+        return 0;
+    }
     g_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (g_display == EGL_NO_DISPLAY || !eglInitialize(g_display, NULL, NULL)) {
         LOGE("eglInitialize failed");
@@ -188,10 +250,6 @@ Java_com_capri_app_CapriJvm_surfaceCreated(JNIEnv *env, jclass clazz, jobject js
         pthread_mutex_unlock(&g_lock);
         return -6;
     }
-    g_width = w;
-    g_height = h;
-    g_first_frame_notified = 0;
-    if (w > 0 && h > 0) ANativeWindow_setBuffersGeometry(g_window, w, h, 0);
     forward_glfw_surface_created(env, clazz, jsurface);
     // The game thread makes the context current when LWJGL starts.
     eglMakeCurrent(g_display, g_surface, g_surface, g_context);
@@ -205,6 +263,7 @@ JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_setGameActivity(JNIEnv *env, jclass clazz, jobject activity) {
     (void) clazz;
     pthread_mutex_lock(&g_activity_lock);
+    (*env)->GetJavaVM(env, &g_java_vm);
     if (g_game_activity) (*env)->DeleteGlobalRef(env, g_game_activity);
     g_game_activity = activity ? (*env)->NewGlobalRef(env, activity) : NULL;
     g_first_frame_method = NULL;
@@ -235,8 +294,10 @@ Java_com_capri_app_CapriJvm_surfaceDestroyed(JNIEnv *env, jclass clazz) {
     pthread_mutex_lock(&g_lock);
     forward_glfw_surface_destroyed(env, clazz);
     destroy_locked();
+    if (g_jsurface) { (*env)->DeleteGlobalRef(env, g_jsurface); g_jsurface = NULL; }
     pthread_mutex_unlock(&g_lock);
     pthread_mutex_lock(&g_activity_lock);
+    (*env)->GetJavaVM(env, &g_java_vm);
     if (g_game_activity) (*env)->DeleteGlobalRef(env, g_game_activity);
     g_game_activity = NULL;
     g_first_frame_method = NULL;

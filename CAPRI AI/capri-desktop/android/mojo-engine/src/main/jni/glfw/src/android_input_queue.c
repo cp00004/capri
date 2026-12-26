@@ -39,6 +39,11 @@ void _input_queue_wait_unlock(queue_top_t* top) {
 void _input_queue_push(queue_top_t* top, input_event_t* event) {
     queue_t *current = &top->queues[atomic_load(&top->index)];
     uint16_t ev_idx = atomic_fetch_add(&current->events_total, 1);
+    if (ev_idx >= (uint16_t) (sizeof(current->events) / sizeof(current->events[0]))) {
+        // Queue full and not being drained (an input consumer that never polls).
+        // Drop the event instead of writing out of bounds.
+        return;
+    }
     input_event_t *put_event = &current->events[ev_idx];
     memcpy(put_event, event, sizeof(input_event_t));
     pthread_cond_broadcast(&top->wait_cond);

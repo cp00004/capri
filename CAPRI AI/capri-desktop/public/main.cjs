@@ -295,7 +295,7 @@ function waitForServer(retries = 40) {
 }
 
 // ── Updater ──────────────────────────────────────────────────────────────────
-const UPDATE_FEED = process.env.CAPRI_UPDATE_FEED || "https://cp00004.github.io/capri/version.json";
+const UPDATE_FEED = process.env.CAPRI_UPDATE_FEED || "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 
 function cmpVersion(a, b) {
   const x = String(a || "").split(".").map((n) => Number(n) || 0);

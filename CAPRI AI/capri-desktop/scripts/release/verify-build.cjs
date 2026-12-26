@@ -316,6 +316,19 @@ ok("own engine GLFW JNI bridge jar present", fs.existsSync(bridgeJar) && fs.stat
 const glfwJvmNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c"), "utf8");
 ok("own engine initializes GLFW JNI bridge before Minecraft starts",
   glfwJvmNative.includes("Java_git_artdeell_dnbootstrap_glfw_GLFW_initialize"));
+ok("own engine initializes GLFW bridge on LWJGL3's exact libglfw.so",
+  glfwJvmNative.includes("open_game_glfw") && glfwJvmNative.includes("capri_glfw_path"));
+ok("own engine configures GL4ES EGL renderer via MojoExec",
+  glfwJvmNative.includes("Java_git_artdeell_mojoexec_MojoExec_prepareEgl"));
+ok("native glue exports capri_egl_get_native_window and links with --no-undefined",
+  eglNative.includes("ANativeWindow *capri_egl_get_native_window(void)")
+    && eglNative.includes("capri_glfw_path()")
+    && /-Wl,--no-undefined/.test(engineBuild));
+const craftTextFull = fs.readFileSync(craftJava, "utf8");
+ok("LWJGL3 classpath excludes desktop glibc natives jars",
+  craftTextFull.includes('lower.contains("natives-")') && craftTextFull.includes('lower.endsWith("-natives")'));
+ok("LWJGL3 native directory matches between installer and game activity",
+  gameActivity.includes('new File(CapriCraft.root(getApplicationContext()), "lwjgl3-natives-" + currentVersion)'));
 const gradleText = fs.readFileSync(path.join(process.cwd(), "android", "app", "build.gradle"), "utf8");
 ok("own engine can unpack xz runtime archives", /org\.tukaani:xz:/.test(gradleText));
 const engineJava = path.join(appJavaDir, "CapriEngine.java");

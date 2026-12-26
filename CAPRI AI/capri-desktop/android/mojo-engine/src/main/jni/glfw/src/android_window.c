@@ -52,14 +52,15 @@
 #define GLFW_ANDROID_WINDOW_MODE_SURFACE 2
 
 #define GLFW_ANDROID_EVENT_TYPE_EMPTY 0
+#define GLFW_ANDROID_EVENT_TYPE_CURSOR_POS 1
 #define GLFW_ANDROID_EVENT_TYPE_MOUSE_BUTTONS 2
 #define GLFW_ANDROID_EVENT_TYPE_KEYBOARD_KEY 3
 #define GLFW_ANDROID_EVENT_TYPE_UNICODE_CHARS 4
 #define GLFW_ANDROID_EVENT_TYPE_MOUSE_SCROLL 5
 #define GLFW_ANDROID_EVENT_TYPE_JOYSTICK_STATE 6
 
-#define FLAG_MOUSE_POS (1 >> 0)
-#define FLAG_APP_FOCUS (1 >> 1)
+#define FLAG_MOUSE_POS (1u << 0)
+#define FLAG_APP_FOCUS (1u << 1)
 
 static _GLFWwindow *surfaceOwner = NULL;
 static _Atomic GLFWbool surfaceDestroyed = true;
@@ -240,11 +241,31 @@ static void android_dequeue_event(input_event_t* evp) {
     switch (event.type) {
         case GLFW_ANDROID_EVENT_TYPE_EMPTY:
             break;
+        case GLFW_ANDROID_EVENT_TYPE_CURSOR_POS:
+            if (event.p.relative) {
+                _glfw.android.xcursor += event.p.x;
+                _glfw.android.ycursor += event.p.y;
+            } else {
+                _glfw.android.xcursor = event.p.x;
+                _glfw.android.ycursor = event.p.y;
+            }
+            _glfwInputCursorPos(surfaceOwner, _glfw.android.xcursor, _glfw.android.ycursor);
+            break;
         case GLFW_ANDROID_EVENT_TYPE_KEYBOARD_KEY:
             if(event.k.glfw_code != 0) _glfwInputKey(surfaceOwner, event.k.glfw_code, event.k.code, event.k.state, event.k.mods);
             if(event.k.codepoint != 0) _glfwInputChar(surfaceOwner, event.k.codepoint, event.k.mods, true);
             break;
         case GLFW_ANDROID_EVENT_TYPE_MOUSE_BUTTONS:
+            // Guarantee cursor entered + exact cursor position in FIFO order
+            // right before dispatching the mouse click callback.
+            {
+                static int s_entered = 0;
+                if (!s_entered) {
+                    s_entered = 1;
+                    _glfwInputCursorEnter(surfaceOwner, GLFW_TRUE);
+                }
+            }
+            _glfwInputCursorPos(surfaceOwner, _glfw.android.xcursor, _glfw.android.ycursor);
             _glfwInputMouseClick(surfaceOwner, event.m.button, event.m.state, event.m.mods);
             break;
         case GLFW_ANDROID_EVENT_TYPE_UNICODE_CHARS:
@@ -1401,6 +1422,23 @@ Java_git_artdeell_dnbootstrap_glfw_GLFW_nativeSurfaceCreated(JNIEnv *env, jclass
         pthread_cond_broadcast(&nw_vulkan_cond);
         pthread_mutex_unlock(&nw_vulkan_mutex);
     }
+    (void) clazz;
+}
+
+// Pure-C handoff so Capri's embedded OpenJDK JVM can attach the Activity's
+// ANativeWindow* directly without passing an Android ART jobject across JVMs.
+__attribute__((visibility("default")))
+void capri_glfw_set_native_window(ANativeWindow* window) {
+    if (!window) return;
+    ANativeWindow_acquire(window);
+    LOGI("Capri set native window: %p", window);
+    nativeWindow = window;
+    surfaceDestroyed = false;
+    if(ownedByVulkan) {
+        pthread_mutex_lock(&nw_vulkan_mutex);
+        pthread_cond_broadcast(&nw_vulkan_cond);
+        pthread_mutex_unlock(&nw_vulkan_mutex);
+    }
 }
 
 JNIEXPORT void JNICALL
@@ -1434,6 +1472,44 @@ Java_git_artdeell_dnbootstrap_glfw_GLFW_sendMousePosition0__DD(JNIEnv *env, jcla
     _glfw.android.ycursor = v2;
     update_flags |= FLAG_MOUSE_POS;
     _input_queue_wait_unlock(&input_queue);
+}
+
+// Queue cursor position strictly in FIFO order alongside mouse button events
+// so rapid move -> press -> release sequences can never be reordered or lost.
+__attribute__((visibility("default")))
+void capri_glfw_send_mouse_pos_norm(double nx, double ny) {
+    if (nx < 0.0) nx = 0.0;
+    if (nx > 1.0) nx = 1.0;
+    if (ny < 0.0) ny = 0.0;
+    if (ny > 1.0) ny = 1.0;
+    double w = (surfaceOwner && surfaceOwner->android.width > 0) ? (double) surfaceOwner->android.width : 1280.0;
+    double h = (surfaceOwner && surfaceOwner->android.height > 0) ? (double) surfaceOwner->android.height : 720.0;
+    input_event_t ev = {
+        .type = GLFW_ANDROID_EVENT_TYPE_CURSOR_POS,
+        .p.x = nx * w,
+        .p.y = ny * h,
+        .p.relative = 0
+    };
+    android_send_event(&ev);
+}
+
+// Pure-C query so Android knows whether Minecraft has grabbed the cursor
+// (in-game FPS camera = GLFW_CURSOR_DISABLED / 212995) vs menu (= 212993).
+__attribute__((visibility("default")))
+int capri_glfw_get_cursor_mode(void) {
+    return surfaceOwner ? surfaceOwner->cursorMode : GLFW_CURSOR_NORMAL;
+}
+
+// Pure-C relative camera delta helper for in-game drag-to-look without mining.
+__attribute__((visibility("default")))
+void capri_glfw_send_mouse_delta(double dx, double dy) {
+    input_event_t ev = {
+        .type = GLFW_ANDROID_EVENT_TYPE_CURSOR_POS,
+        .p.x = dx,
+        .p.y = dy,
+        .p.relative = 1
+    };
+    android_send_event(&ev);
 }
 
 JNIEXPORT void JNICALL

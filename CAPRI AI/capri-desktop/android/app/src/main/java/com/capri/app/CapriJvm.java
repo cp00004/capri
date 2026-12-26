@@ -29,6 +29,9 @@ final class CapriJvm {
     // Input forwarding into the running game JVM (LWJGL key/mouse codes).
     static native void inputKey(int code, boolean down);
     static native void inputMouseMove(int x, int y);
+    static native void inputMouseMoveNorm(float nx, float ny);
+    static native void inputMouseDelta(float dx, float dy);
+    static native boolean isCursorGrabbed();
     static native void inputMouseButton(int button, boolean down);
     static native void inputGrab(boolean grab);
     static native void inputResize(int width, int height);

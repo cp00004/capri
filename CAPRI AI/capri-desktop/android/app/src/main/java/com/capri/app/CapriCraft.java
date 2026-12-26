@@ -972,7 +972,6 @@ final class CapriCraft {
                                         Log.w(TAG, "LWJGL3 sub native fetch failed for " + lname + ": " + err.getMessage());
                                     }
                                     if (nf.isFile()) {
-                                        cp.append(nf.getAbsolutePath()).append(File.pathSeparator);
                                         extractNativeSos(nf, lwjglNativesDir);
                                     }
                                 }
@@ -990,6 +989,10 @@ final class CapriCraft {
                     path = mavenPath(lname);
                 }
                 if (path == null) continue;
+                // Desktop glibc LWJGL3 natives jars on the classpath cause LWJGL to
+                // extract and dlopen them instead of our Android-bionic natives.
+                String lower = (lname + " " + path).toLowerCase(java.util.Locale.ROOT);
+                if (isLwjgl3 && (lower.contains("natives-") || lower.endsWith("-natives"))) continue;
                 File f = new File(libDir, path);
                 if (f.isFile()) cp.append(f.getAbsolutePath()).append(File.pathSeparator);
             }
@@ -1024,7 +1027,6 @@ final class CapriCraft {
                             File nf = new File(libDir, npath);
                             fetch(nobj.getString("url"), nf, nobj.optString("sha1", ""), nobj.optLong("size", 0));
                             if (nf.isFile()) {
-                                cp.append(nf.getAbsolutePath()).append(File.pathSeparator);
                                 extractNativeSos(nf, lwjglNativesDir);
                             }
                         }
@@ -1093,6 +1095,11 @@ final class CapriCraft {
                     // which older HotSpot builds reject as unrecognized (fatal on first JNI_CreateJavaVM attempt).
                     if (a.startsWith("--sun-misc-unsafe-memory-access=")) continue;
                     if (a.startsWith("--enable-native-access=")) continue;
+                    // Mojang injects these pointing into natives_directory (read-only app lib dir).
+                    // We set writable tmpDir equivalents below.
+                    if (a.startsWith("-Djna.tmpdir=")) continue;
+                    if (a.startsWith("-Dorg.lwjgl.system.SharedLibraryExtractPath=")) continue;
+                    if (a.startsWith("-Dio.netty.native.workdir=")) continue;
                     jvm.add(a);
                 }
             }
@@ -1122,13 +1129,27 @@ final class CapriCraft {
             jvm.add("-Dorg.lwjgl.util.Debug=true");
             jvm.add("-Dorg.lwjgl.util.DebugLoader=true");
             jvm.add("-Dorg.lwjgl.glfw.libname=libglfw.so");
-            jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
+            // Prefer libmobileglues.so (full OpenGL 3.3+/4.x & GLSL 330-460 -> GLES 3.x
+            // translator required by Minecraft 26.2 Blaze3D), falling back to our wrapper/GL4ES.
+            String openglLib = new File(nativesDir, "libmobileglues.so").isFile()
+                    ? "libmobileglues.so"
+                    : (new File(nativesDir, "libcapri_gl3.so").isFile()
+                            ? "libcapri_gl3.so"
+                            : (new File(nativesDir, "libglshim.so").isFile() ? "libglshim.so" : "libgl4es_114.so"));
+            jvm.add("-Dorg.lwjgl.opengl.libname=" + openglLib);
             jvm.add("-Dorg.lwjgl.openal.libname=libopenal.so");
             jvm.add("-Dorg.lwjgl.freetype.libname=libfreetype.so");
         } else {
             jvm.add("-Dorg.lwjgl.librarypath=" + nativesDir);
             if (new File(nativesDir, "libgl4es_114.so").isFile()) {
-                jvm.add("-Dorg.lwjgl.opengl.libname=libgl4es_114.so");
+                // Prefer libmobileglues.so (full OpenGL 3.3+/4.x & GLSL 330-460 -> GLES 3.x
+            // translator required by Minecraft 26.2 Blaze3D), falling back to our wrapper/GL4ES.
+            String openglLib = new File(nativesDir, "libmobileglues.so").isFile()
+                    ? "libmobileglues.so"
+                    : (new File(nativesDir, "libcapri_gl3.so").isFile()
+                            ? "libcapri_gl3.so"
+                            : (new File(nativesDir, "libglshim.so").isFile() ? "libglshim.so" : "libgl4es_114.so"));
+            jvm.add("-Dorg.lwjgl.opengl.libname=" + openglLib);
             }
         }
         jvm.add("-Dlog4j2.formatMsgNoLookups=true");
@@ -1201,10 +1222,7 @@ final class CapriCraft {
                 }
             }
         }
-        // Last resort: scan entire libraries dir for any client jar containing net.minecraft.client.main
-        addJarsRecursive(cp, libDir);
-
-        // ---- Diagnostics: validate client JAR before launching ----
+        // ---- Diagnostics: validate client JAR before falling back to recursive scan ----
         String mainClass = v.optString("mainClass", "net.minecraft.client.main.Main");
         String mainClassPath = mainClass.replace('.', '/') + ".class";
         boolean clientJarValid = false;
@@ -1222,6 +1240,12 @@ final class CapriCraft {
             }
         } else {
             Log.w(TAG, "client jar not found at " + cj.getAbsolutePath());
+        }
+        // Only run the recursive libraries scan when the client jar is missing/invalid;
+        // scanning unconditionally pulls conflicting older versions (gson/guava/authlib/lwjgl/x86_64 netty)
+        // onto the classpath and breaks Minecraft startup.
+        if (!clientJarValid) {
+            addJarsRecursive(cp, libDir, isLwjgl3);
         }
         // Log the full resolved classpath for diagnosis.
         String cpStr = cp.toString();
@@ -1437,14 +1461,16 @@ final class CapriCraft {
         return group + "/" + artifact + "/" + version + "/" + artifact + "-" + version + classifier + ".jar";
     }
 
-    private static void addJarsRecursive(StringBuilder cp, File dir) {
+    private static void addJarsRecursive(StringBuilder cp, File dir, boolean skipNatives) {
         if (dir == null || !dir.isDirectory()) return;
         File[] files = dir.listFiles();
         if (files == null) return;
         for (File f : files) {
             if (f.isDirectory()) {
-                addJarsRecursive(cp, f);
+                addJarsRecursive(cp, f, skipNatives);
             } else if (f.getName().endsWith(".jar") && f.isFile()) {
+                String nm = f.getName().toLowerCase(java.util.Locale.ROOT);
+                if (skipNatives && (nm.contains("natives-") || nm.contains("-natives"))) continue;
                 String path = f.getAbsolutePath();
                 if (!cp.toString().contains(path)) {
                     if (cp.length() > 0) cp.append(File.pathSeparatorChar);

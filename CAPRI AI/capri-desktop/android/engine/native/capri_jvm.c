@@ -156,6 +156,67 @@ static jmethodID g_mid_mouse_button = NULL;
 static jmethodID g_mid_grab = NULL;
 static jmethodID g_mid_resize = NULL;
 
+static int g_input_log_count = 0;
+
+// True when the running game is LWJGL 3 / GLFW (Minecraft 1.13+). Detected from
+// the JVM args below. When false the game uses Capri's LWJGL2 AndroidDisplay
+// input bridge instead of the GLFW input queue, so we must NOT route input to
+// the (never-polled) GLFW queue.
+static int g_is_lwjgl3 = 0;
+// Latest known surface size in pixels. Used to convert normalized touch
+// coordinates back to display pixels for the AndroidDisplay (LWJGL2) bridge.
+static int g_input_w = 0;
+static int g_input_h = 0;
+
+// Direct LWJGL3 (Mojo) libglfw.so input hooks so touch taps & overlay buttons
+// work on Minecraft 1.13+ (including 26.2) where AndroidDisplay does not exist.
+typedef void (*glfw_mouse_pos_fn)(JNIEnv *, jclass, jdouble, jdouble);
+typedef void (*glfw_mouse_pos_norm_fn)(double, double);
+typedef void (*glfw_mouse_delta_fn)(double, double);
+typedef int (*glfw_get_cursor_mode_fn)(void);
+typedef void (*glfw_mouse_btn_fn)(JNIEnv *, jclass, jint, jint, jint);
+typedef void (*glfw_key_fn)(JNIEnv *, jclass, jint, jint, jint);
+static glfw_mouse_pos_fn g_glfw_send_mouse_pos = NULL;
+static glfw_mouse_pos_norm_fn g_glfw_send_mouse_pos_norm = NULL;
+static glfw_mouse_delta_fn g_glfw_send_mouse_delta = NULL;
+static glfw_get_cursor_mode_fn g_glfw_get_cursor_mode = NULL;
+static glfw_mouse_btn_fn g_glfw_send_mouse_btn = NULL;
+static glfw_key_fn g_glfw_send_key = NULL;
+
+static int lwjgl2_to_glfw_key(int code) {
+    switch (code) {
+        case 1: return 256;   // ESC
+        case 2: return 49;    // 1
+        case 3: return 50;    // 2
+        case 4: return 51;    // 3
+        case 5: return 52;    // 4
+        case 6: return 53;    // 5
+        case 7: return 54;    // 6
+        case 8: return 55;    // 7
+        case 9: return 56;    // 8
+        case 10: return 57;   // 9
+        case 15: return 258;  // TAB
+        case 16: return 81;   // Q (DROP)
+        case 17: return 87;   // W
+        case 18: return 69;   // E (INV)
+        case 20: return 84;   // T (CHAT)
+        case 28: return 257;  // ENTER
+        case 29: return 341;  // LCTRL (RUN)
+        case 30: return 65;   // A
+        case 31: return 83;   // S
+        case 32: return 68;   // D
+        case 33: return 70;   // F (OFFHAND)
+        case 42: return 340;  // LSHIFT (SNEAK)
+        case 57: return 32;   // SPACE (JUMP)
+        case 59: return 290;  // F1
+        case 61: return 292;  // F3
+        case 62: return 293;  // F4
+        case 63: return 294;  // F5 (3RD)
+        case 64: return 295;  // F6
+        default: return 0;
+    }
+}
+
 static JNIEnv *attach_game_env(void) {
     if (!g_jvm) return NULL;
     JNIEnv *env = NULL;
@@ -194,6 +255,8 @@ static void cache_input_bridge(JNIEnv *jenv) {
         jint height = capri_egl_height();
         if (width > 0 && height > 0) {
             (*jenv)->CallStaticVoidMethod(jenv, g_input_class, g_mid_resize, width, height);
+            g_input_w = (int) width;
+            g_input_h = (int) height;
             LOGI("Android display size set to EGL surface %dx%d", width, height);
         } else {
             LOGE("Android display resize skipped: EGL size unavailable %dx%d", width, height);
@@ -203,12 +266,100 @@ static void cache_input_bridge(JNIEnv *jenv) {
     LOGI("input bridge ready");
 }
 
+// Exact path of the libglfw.so loaded by LWJGL3 (from org.lwjgl.librarypath /
+// java.library.path). Shared with capri_egl.c so surface callbacks reach the
+// same copy of libglfw.so that Minecraft's GLFW JNI bridge initialized.
+static char g_glfw_path[4096] = {0};
+const char *capri_glfw_path(void) { return g_glfw_path[0] ? g_glfw_path : NULL; }
+
+// MojoExec.prepareEgl() configures libmojoexec.so's global renderspec: it makes
+// GLFW translate desktop OpenGL contexts to GLES2 via GL4ES and supplies the
+// EGL client library handle. Without it, LWJGL3 requests OpenGL 3.3 core and
+// glfwCreateWindow fails with GLFW_API_UNAVAILABLE ("Driver does not support
+// OpenGL") on Android.
+static void prepare_mojoexec_egl(JNIEnv *jenv) {
+    void *mh = dlopen("libmojoexec.so", RTLD_NOW | RTLD_GLOBAL);
+    if (!mh) {
+        LOGE("MojoExec EGL setup skipped: libmojoexec.so unavailable (%s)", dlerror());
+        return;
+    }
+    typedef jboolean (*prepare_egl_fn)(JNIEnv *, jclass, jstring, jboolean, jboolean, jint);
+    prepare_egl_fn prepare = (prepare_egl_fn) dlsym(mh, "Java_git_artdeell_mojoexec_MojoExec_prepareEgl");
+    if (!prepare) {
+        LOGE("MojoExec EGL setup skipped: prepareEgl symbol missing");
+        return;
+    }
+    // Prefer libmobileglues.so (full OpenGL 3.3+/GLSL 330 translator for Minecraft 26.2),
+    // falling back to libglshim.so -> libgl4es_114.so for older versions.
+    const char *gl_lib = "libmobileglues.so";
+    void *test_gl = dlopen(gl_lib, RTLD_NOW | RTLD_NOLOAD);
+    if (!test_gl) test_gl = dlopen(gl_lib, RTLD_NOW | RTLD_GLOBAL);
+    int gles_ver = 3;
+    if (!test_gl) {
+        gl_lib = "libglshim.so";
+        test_gl = dlopen(gl_lib, RTLD_NOW | RTLD_NOLOAD);
+        if (!test_gl) test_gl = dlopen(gl_lib, RTLD_NOW | RTLD_GLOBAL);
+    }
+    if (!test_gl) {
+        gl_lib = "libgl4es_114.so";
+        gles_ver = 2;
+    }
+    jstring egl_path = (*jenv)->NewStringUTF(jenv, gl_lib);
+    jboolean ok = prepare(jenv, NULL, egl_path, JNI_FALSE, JNI_TRUE, gles_ver);
+    if ((*jenv)->ExceptionCheck(jenv)) (*jenv)->ExceptionClear(jenv);
+    if (egl_path) (*jenv)->DeleteLocalRef(jenv, egl_path);
+    LOGI("MojoExec EGL setup (%s -> GLES%d): %s", gl_lib, gles_ver, ok ? "ok" : "failed");
+}
+
+static void *open_game_glfw(JNIEnv *jenv, char *out_path, size_t out_cap) {
+    jclass sys_cls = (*jenv)->FindClass(jenv, "java/lang/System");
+    if (!sys_cls) { (*jenv)->ExceptionClear(jenv); return NULL; }
+    jmethodID get_property = (*jenv)->GetStaticMethodID(jenv, sys_cls, "getProperty",
+            "(Ljava/lang/String;)Ljava/lang/String;");
+    if (!get_property) return NULL;
+    const char *props[] = { "org.lwjgl.librarypath", "java.library.path" };
+    for (size_t pi = 0; pi < sizeof(props) / sizeof(props[0]); pi++) {
+        jstring key = (*jenv)->NewStringUTF(jenv, props[pi]);
+        jstring val = (jstring) (*jenv)->CallStaticObjectMethod(jenv, sys_cls, get_property, key);
+        (*jenv)->DeleteLocalRef(jenv, key);
+        if (!val) { (*jenv)->ExceptionClear(jenv); continue; }
+        const char *s = (*jenv)->GetStringUTFChars(jenv, val, NULL);
+        if (s) {
+            const char *p = s;
+            while (p && *p) {
+                const char *end = strchr(p, ':');
+                size_t len = end ? (size_t) (end - p) : strlen(p);
+                if (len > 0 && len + sizeof("/libglfw.so") < out_cap) {
+                    memcpy(out_path, p, len);
+                    memcpy(out_path + len, "/libglfw.so", sizeof("/libglfw.so"));
+                    void *h = dlopen(out_path, RTLD_NOW | RTLD_GLOBAL);
+                    if (h) {
+                        snprintf(g_glfw_path, sizeof(g_glfw_path), "%s", out_path);
+                        (*jenv)->ReleaseStringUTFChars(jenv, val, s);
+                        (*jenv)->DeleteLocalRef(jenv, val);
+                        return h;
+                    }
+                }
+                p = end ? end + 1 : NULL;
+            }
+            (*jenv)->ReleaseStringUTFChars(jenv, val, s);
+        }
+        (*jenv)->DeleteLocalRef(jenv, val);
+    }
+    snprintf(out_path, out_cap, "libglfw.so");
+    void *h = dlopen(out_path, RTLD_NOW | RTLD_GLOBAL);
+    if (h) snprintf(g_glfw_path, sizeof(g_glfw_path), "%s", out_path);
+    return h;
+}
+
 // libglfw.so's glfwInit() calls android_notify_init(), which dereferences the
 // JavaVM/global refs cached by GLFW_initialize(). Call that JNI entry point
 // once after the game JVM is up so modern LWJGL 3 / GLFW versions do not crash
 // with a null JavaVM dereference on the Render thread.
 static void init_glfw_jni_bridge(JNIEnv *jenv) {
-    void *gh = dlopen("libglfw.so", RTLD_NOW | RTLD_GLOBAL);
+    prepare_mojoexec_egl(jenv);
+    char glfw_path[4096];
+    void *gh = open_game_glfw(jenv, glfw_path, sizeof(glfw_path));
     if (!gh) {
         LOGE("GLFW initialize skipped: libglfw.so unavailable (%s)", dlerror());
         return;
@@ -240,13 +391,60 @@ static void init_glfw_jni_bridge(JNIEnv *jenv) {
     }
     init_fn(jenv, glfw_cls);
     if ((*jenv)->ExceptionCheck(jenv)) (*jenv)->ExceptionClear(jenv);
-    LOGI("GLFW JNI bridge initialized");
+    // Forward the SurfaceView's ANativeWindow* directly to THIS exact libglfw.so
+    // instance using pure C (never pass an ART jobject into OpenJDK's JNIEnv).
+    extern ANativeWindow *capri_egl_get_native_window(void);
+    ANativeWindow *nw = capri_egl_get_native_window();
+    if (nw) {
+        typedef void (*set_nw_fn)(ANativeWindow *);
+        set_nw_fn set_nw = (set_nw_fn) dlsym(gh, "capri_glfw_set_native_window");
+        if (set_nw) {
+            set_nw(nw);
+            LOGI("Attached ANativeWindow %p to LWJGL3 libglfw.so (%s)", nw, glfw_path);
+        } else {
+            LOGE("capri_glfw_set_native_window missing in %s", glfw_path);
+        }
+    } else {
+        LOGE("capri_egl_get_native_window() returned NULL");
+    }
+    // LWJGL 2 games (Minecraft 1.12.2 and older, e.g. the default 1.8.9) never
+    // call glfwInit/glfwPollEvents: they read input through org.lwjgl.opengl.
+    // AndroidDisplay instead. Routing input to this libglfw.so's queue would
+    // silently drop every mouse move/click (and overflow the undrained queue),
+    // so keep the GLFW hooks unset and let the JNI functions fall back to the
+    // AndroidDisplay bridge.
+    if (!g_is_lwjgl3) {
+        LOGI("LWJGL2 game detected: using AndroidDisplay input bridge, not GLFW (%s)", glfw_path);
+        return;
+    }
+    // Cache direct pure-C input symbols on THIS exact LWJGL3 libglfw.so handle.
+    g_glfw_send_mouse_pos = (glfw_mouse_pos_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_sendMousePosition0__DD");
+    g_glfw_send_mouse_pos_norm = (glfw_mouse_pos_norm_fn) dlsym(gh, "capri_glfw_send_mouse_pos_norm");
+    g_glfw_send_mouse_delta = (glfw_mouse_delta_fn) dlsym(gh, "capri_glfw_send_mouse_delta");
+    g_glfw_get_cursor_mode = (glfw_get_cursor_mode_fn) dlsym(gh, "capri_glfw_get_cursor_mode");
+    g_glfw_send_mouse_btn = (glfw_mouse_btn_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_sendMouseEvent");
+    g_glfw_send_key = (glfw_key_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_sendKeyEvent");
+    LOGI("GLFW input hooks: pos=%p norm=%p btn=%p key=%p",
+            (void *) g_glfw_send_mouse_pos, (void *) g_glfw_send_mouse_pos_norm,
+            (void *) g_glfw_send_mouse_btn, (void *) g_glfw_send_key);
+    fprintf(stderr, "[CapriGLFW] path=%s pos=%p norm=%p btn=%p key=%p\n",
+            glfw_path, (void *) g_glfw_send_mouse_pos, (void *) g_glfw_send_mouse_pos_norm,
+            (void *) g_glfw_send_mouse_btn, (void *) g_glfw_send_key);
+    fflush(stderr);
+    LOGI("GLFW JNI bridge initialized via %s", glfw_path);
 }
 
 JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_inputKey(JNIEnv *env, jclass clazz, jint code, jboolean down) {
     (void) env;
     (void) clazz;
+    if (g_glfw_send_key) {
+        int gkey = lwjgl2_to_glfw_key(code);
+        if (gkey != 0) {
+            g_glfw_send_key(NULL, NULL, gkey, down ? 1 : 0, 0);
+            return;
+        }
+    }
     JNIEnv *genv = attach_game_env();
     if (!genv || !g_input_class || !g_mid_key) return;
     (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_key, code, down);
@@ -257,6 +455,18 @@ JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_inputMouseMove(JNIEnv *env, jclass clazz, jint x, jint y) {
     (void) env;
     (void) clazz;
+    if (g_glfw_send_mouse_pos_norm && x <= 10000 && y <= 10000) {
+        // Fallback when raw pixel values are sent directly.
+    }
+    if (g_glfw_send_mouse_pos) {
+        if (g_input_log_count < 16) {
+            fprintf(stderr, "[CapriInput] move(%d,%d)\n", x, y);
+            fflush(stderr);
+            g_input_log_count++;
+        }
+        g_glfw_send_mouse_pos(NULL, NULL, (jdouble) x, (jdouble) y);
+        return;
+    }
     JNIEnv *genv = attach_game_env();
     if (!genv || !g_input_class || !g_mid_mouse_move) return;
     (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_move, x, y);
@@ -264,9 +474,69 @@ Java_com_capri_app_CapriJvm_inputMouseMove(JNIEnv *env, jclass clazz, jint x, ji
 }
 
 JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseMoveNorm(JNIEnv *env, jclass clazz, jfloat nx, jfloat ny) {
+    (void) env;
+    (void) clazz;
+    if (g_glfw_send_mouse_pos_norm) {
+        if (g_input_log_count < 24) {
+            fprintf(stderr, "[CapriInput] moveNorm(%.3f,%.3f)\n", (double) nx, (double) ny);
+            fflush(stderr);
+            g_input_log_count++;
+        }
+        g_glfw_send_mouse_pos_norm((double) nx, (double) ny);
+        return;
+    }
+    if (g_glfw_send_mouse_pos) {
+        g_glfw_send_mouse_pos(NULL, NULL, (jdouble) (nx * 1280.0f), (jdouble) (ny * 720.0f));
+        return;
+    }
+    // LWJGL2 / AndroidDisplay path (e.g. Minecraft 1.8.9): scale the normalized
+    // touch position back to display pixels so the tap lands on the exact GUI
+    // element instead of being dropped by the (unused) GLFW queue.
+    if (!g_input_class || !g_mid_mouse_move) return;
+    int w = g_input_w > 0 ? g_input_w : 1280;
+    int h = g_input_h > 0 ? g_input_h : 720;
+    int px = (int) (nx * (float) w + 0.5f);
+    int py = (int) (ny * (float) h + 0.5f);
+    JNIEnv *genv = attach_game_env();
+    if (!genv) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_move, px, py);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseDelta(JNIEnv *env, jclass clazz, jfloat dx, jfloat dy) {
+    (void) env;
+    (void) clazz;
+    if (g_glfw_send_mouse_delta) {
+        g_glfw_send_mouse_delta((double) dx, (double) dy);
+    }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_capri_app_CapriJvm_isCursorGrabbed(JNIEnv *env, jclass clazz) {
+    (void) env;
+    (void) clazz;
+    if (g_glfw_get_cursor_mode) {
+        // GLFW_CURSOR_DISABLED == 0x00034003 == 212995
+        return g_glfw_get_cursor_mode() == 212995 ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_inputMouseButton(JNIEnv *env, jclass clazz, jint button, jboolean down) {
     (void) env;
     (void) clazz;
+    if (g_glfw_send_mouse_btn) {
+        if (g_input_log_count < 32) {
+            fprintf(stderr, "[CapriInput] btn(%d,%d)\n", button, down ? 1 : 0);
+            fflush(stderr);
+            g_input_log_count++;
+        }
+        g_glfw_send_mouse_btn(NULL, NULL, button, down ? 1 : 0, 0);
+        return;
+    }
     JNIEnv *genv = attach_game_env();
     if (!genv || !g_input_class || !g_mid_mouse_button) return;
     (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_button, button, down);
@@ -287,6 +557,10 @@ JNIEXPORT void JNICALL
 Java_com_capri_app_CapriJvm_inputResize(JNIEnv *env, jclass clazz, jint w, jint h) {
     (void) env;
     (void) clazz;
+    if (w > 0 && h > 0) {
+        g_input_w = (int) w;
+        g_input_h = (int) h;
+    }
     JNIEnv *genv = attach_game_env();
     if (!genv || !g_input_class || !g_mid_resize) return;
     (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_resize, w, h);
@@ -408,9 +682,10 @@ static void redirect_output_to_file(const char *work_dir) {
     int diag_fd = open(diag_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (diag_fd < 0) {
         LOGE("cannot open %s: %s", diag_path, strerror(errno));
-        // Fallback to capri-diag/ (app-private, not adb-accessible).
+        // Fallback to capri-diag/ with 0644 so adb pull can read the full JVM log.
         snprintf(diag_path, sizeof(diag_path), "/storage/emulated/0/Android/data/com.capri.app/files/capri-diag/jvm-output.txt");
-        diag_fd = open(diag_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+        diag_fd = open(diag_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (diag_fd >= 0) fchmod(diag_fd, 0644);
         if (diag_fd < 0) {
             LOGE("cannot open %s: %s", diag_path, strerror(errno));
             diag_fd = -1;
@@ -542,10 +817,16 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
     signal(SIGBUS, crash_handler);
     setenv("JAVA_HOME", runtime_dir, 1);
     setenv("HOME", work_dir, 1);
-    // GL4ES configuration: translate OpenGL 2.1 calls to GLES2.
+    // GL4ES configuration: translate OpenGL calls to GLES2 (Mojo-compatible).
     setenv("LIBGL_ES", "2", 1);
     setenv("LIBGL_GL", "21", 1);
+    setenv("LIBGL_EGL", "libEGL.so", 1);
+    setenv("LIBGL_GLES", "libGLESv2.so", 1);
+    setenv("LIBGL_NOERROR", "1", 1);
     setenv("LIBGL_NOBANNER", "1", 1);
+    setenv("force_glsl_extensions_warn", "true", 1);
+    setenv("allow_higher_compat_version", "true", 1);
+    setenv("allow_glsl_extension_directive_midshader", "true", 1);
     // Keep JVM signal chaining compatible with Android/WebView in-process.
     setenv("JAVA_TOOL_OPTIONS", "-Xrs", 0);
     char tmpdir[4096];
@@ -572,6 +853,25 @@ Java_com_capri_app_CapriJvm_launch(JNIEnv *env, jclass clazz, jstring j_runtime_
         return -5;
     }
     write_diag_file("NATIVE_ARGS", "JVM args converted to C strings");
+    // Modern LWJGL 3 / GLFW games (e.g. Minecraft 26.2 Blaze3D) require OpenGL 3.3
+    // entry points such as glGenSamplers, which live in GLES 3.0 (libGLESv3.so).
+    for (int i = 0; i < jvm_argc; i++) {
+        if (strncmp(jvm_argv[i], "-Dorg.lwjgl.glfw.libname=", 25) == 0) {
+            g_is_lwjgl3 = 1;
+            setenv("LIBGL_ES", "3", 1);
+            setenv("LIBGL_GLES", "libGLESv3.so", 1);
+            setenv("LIBGL_GL", "33", 1);
+            setenv("LIBGL_LOGSHADERERROR", "1", 1);
+            setenv("LIBGL_SILENTSTUB", "1", 1);
+            // MobileGlues configuration directory (writable app storage).
+            char mg_dir[4096];
+            snprintf(mg_dir, sizeof(mg_dir), "%s/mobileglues", work_dir);
+            mkdir(mg_dir, 0755);
+            setenv("MG_DIR_PATH", mg_dir, 1);
+            LOGI("LWJGL3 detected: MobileGlues/GLES3 configured (MG_DIR_PATH=%s)", mg_dir);
+            break;
+        }
+    }
 
     // Update linker path and preload libc++_shared.so BEFORE loading libjvm.so
     // (Android OpenJDK 25's libjvm.so links against libc++_shared.so).

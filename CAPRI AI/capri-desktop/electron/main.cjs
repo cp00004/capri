@@ -296,6 +296,7 @@ function waitForServer(retries = 40) {
 
 // ── Updater ──────────────────────────────────────────────────────────────────
 const UPDATE_FEED = process.env.CAPRI_UPDATE_FEED || "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
+const UPDATE_FEED_API = "https://api.github.com/repos/cp00004/capri/contents/version.json";
 
 function cmpVersion(a, b) {
   const x = String(a || "").split(".").map((n) => Number(n) || 0);
@@ -637,12 +638,38 @@ async function installOverlay(feed, latest) {
 }
 
 let updateInFlight = false;
+async function fetchLatestFeed() {
+  const ts = Date.now();
+  const tryFetch = (url, headers = {}) => new Promise((resolve) => {
+    try {
+      const req = require("https").get(`${url}?t=${ts}`, {
+        headers: { "User-Agent": "Capri-Desktop", "Cache-Control": "no-cache", "Pragma": "no-cache", ...headers },
+        timeout: 8000,
+      }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return resolve(null); }
+        let body = "";
+        res.on("data", (c) => { body += c; });
+        res.on("end", () => { try { resolve(JSON.parse(body)); } catch { resolve(null); } });
+      });
+      req.on("error", () => resolve(null));
+      req.on("timeout", () => { req.destroy(); resolve(null); });
+    } catch { resolve(null); }
+  });
+  const [apiFeed, rawFeed] = await Promise.all([
+    tryFetch(UPDATE_FEED_API, { Accept: "application/vnd.github.raw+json" }),
+    tryFetch(UPDATE_FEED),
+  ]);
+  if (apiFeed?.version && rawFeed?.version) {
+    return cmpVersion(apiFeed.version, rawFeed.version) >= 0 ? apiFeed : rawFeed;
+  }
+  return apiFeed || rawFeed;
+}
 async function checkForUpdates() {
-  if (updateInFlight || Date.now() - lastUpdateCheckAt < 60_000) return;
+  if (updateInFlight || Date.now() - lastUpdateCheckAt < 5_000) return;
   lastUpdateCheckAt = Date.now();
   updateInFlight = true;
   try {
-    const feed = await fetchJson(`${UPDATE_FEED}?t=${Date.now()}`);
+    const feed = await fetchLatestFeed();
     const latest = String(feed?.version || "");
     const current = app.getVersion();
     if (!latest || cmpVersion(latest, current) <= 0) return;
@@ -1036,9 +1063,9 @@ function createWindow() {
     }
     if (updateChecked) return;
     updateChecked = true;
-    setTimeout(checkForUpdates, 6000);
-    // Poll every 2 minutes and on window focus so open apps detect & load new builds right away.
-    setInterval(checkForUpdates, 2 * 60_000);
+    setTimeout(checkForUpdates, 500);
+    // Poll every 10 seconds and on window focus so open apps detect & load new builds immediately.
+    setInterval(checkForUpdates, 10_000);
     win.on("focus", () => { checkForUpdates().catch(() => {}); });
   });
 
