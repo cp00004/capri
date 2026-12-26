@@ -1660,8 +1660,28 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             }
             float x = ev.getX();
             float y = ev.getY();
+            int maxW = surfaceView != null ? Math.max(1, surfaceView.getWidth() - 1) : 1920;
+            int maxH = surfaceView != null ? Math.max(1, surfaceView.getHeight() - 1) : 1080;
             switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_HOVER_MOVE:
+                    // Physical mouse hover moves the virtual cursor directly to
+                    // the pointed button; a double-click then activates it.
+                    cursorX = Math.max(0f, Math.min(maxW, x));
+                    cursorY = Math.max(0f, Math.min(maxH, y));
+                    cursorInitialized = true;
+                    sendCursorPos(cursorX, cursorY);
+                    if (virtualCursorView != null) virtualCursorView.invalidate();
+                    break;
                 case MotionEvent.ACTION_DOWN:
+                    if (ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+                        // Physical mouse: the pointer itself is the hovered
+                        // button, so place the virtual cursor on the pointer.
+                        cursorX = Math.max(0f, Math.min(maxW, x));
+                        cursorY = Math.max(0f, Math.min(maxH, y));
+                        cursorInitialized = true;
+                        sendCursorPos(cursorX, cursorY);
+                        if (virtualCursorView != null) virtualCursorView.invalidate();
+                    }
                     touchDownX = x;
                     touchDownY = y;
                     touchLastX = x;
@@ -1673,16 +1693,25 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                     ui.postDelayed(longPressRunnable, 450);
                     break;
                 case MotionEvent.ACTION_MOVE: {
-                    float dx = (x - touchLastX) * 1.25f;
-                    float dy = (y - touchLastY) * 1.25f;
-                    touchLastX = x;
-                    touchLastY = y;
-                    if (Math.hypot(x - touchDownX, y - touchDownY) > dp(10)) {
+                    float travel = (float) Math.hypot(x - touchDownX, y - touchDownY);
+                    if (!touchMoved && travel <= dp(10)) {
+                        // Finger jitter during a hover/double-tap must not nudge
+                        // the cursor off the button it is resting on.
+                        break;
+                    }
+                    float dx;
+                    float dy;
+                    if (!touchMoved) {
+                        dx = (x - touchDownX) * 1.25f;
+                        dy = (y - touchDownY) * 1.25f;
                         touchMoved = true;
                         ui.removeCallbacks(longPressRunnable);
+                    } else {
+                        dx = (x - touchLastX) * 1.25f;
+                        dy = (y - touchLastY) * 1.25f;
                     }
-                    int maxW = surfaceView != null ? Math.max(1, surfaceView.getWidth() - 1) : 1920;
-                    int maxH = surfaceView != null ? Math.max(1, surfaceView.getHeight() - 1) : 1080;
+                    touchLastX = x;
+                    touchLastY = y;
                     cursorX = Math.max(0f, Math.min(maxW, cursorX + dx));
                     cursorY = Math.max(0f, Math.min(maxH, cursorY + dy));
                     sendCursorPos(cursorX, cursorY);

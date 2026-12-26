@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.153";
+const APP_VERSION = "6.4.154";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,22 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.154", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.154",
+    points: [
+      "PC: Version parity with Android v6.4.154 CapriCraft touch/mouse settings fix",
+    ],
+  },
+  {
+    version: "6.4.154", date: "2026-12-26", platform: "android",
+    title: "CapriCraft touchscreen & mouse settings: tap GUI buttons normally, hover then double-click in MOUSE mode",
+    points: [
+      "Android: Fixed Minecraft 1.8.9 / LWJGL2 GUI clicks being delivered at (0,0) and duplicated — taps now carry the exact tapped coordinates, so Singleplayer, Multiplayer and all other menu buttons respond to a normal tap",
+      "Android: Fixed finger jitter nudging the virtual cursor off the hovered button, and enabled physical mouse hover so MOUSE mode positions the cursor over a button before a double-click activates it",
+      "Android: Touchscreen mode remains the default; MOUSE mode can be toggled in the in-game top bar",
+    ],
+  },
   {
     version: "6.4.153", date: "2026-12-26", platform: "pc",
     title: "Maintenance release synced with Android v6.4.153",

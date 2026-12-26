@@ -311,6 +311,16 @@ ok("launch failures hide the progress bar and show the status message",
     && /statusView\.setText\(msg\)/.test(gameActivity));
 const probeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-probe.jar");
 ok("own engine probe jar present", fs.existsSync(probeJar) && fs.statSync(probeJar).size > 0);
+const capriInputSrc = fs.readFileSync(
+  path.join(process.cwd(), "android", "engine", "java", "com", "capri", "engine", "CapriInput.java"), "utf8");
+ok("LWJGL2 GUI clicks use tapped coordinates instead of (0,0)",
+  /putMouseEventWithCoords\.invoke\(null, \(byte\) button, \(byte\) \(down \? 1 : 0\),\s*x, y, 0, System\.nanoTime\(\)\)/.test(capriInputSrc)
+  && !/putMouseEventWithCoords\.invoke\(null, \(byte\) button, \(byte\) \(down \? 1 : 0\), 0, 0, 0/.test(capriInputSrc));
+ok("touchscreen direct tap clicks GUI and MOUSE mode supports hover then double-tap",
+  /fireLeftClickAt\(x, y\)/.test(gameActivity)
+  && /lastVirtualTapTime < 380/.test(gameActivity)
+  && /ACTION_HOVER_MOVE/.test(gameActivity)
+  && /InputDevice\.SOURCE_MOUSE/.test(gameActivity));
 const bridgeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-glfw-bridge.jar");
 ok("own engine GLFW JNI bridge jar present", fs.existsSync(bridgeJar) && fs.statSync(bridgeJar).size > 0);
 const glfwJvmNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c"), "utf8");

@@ -18,6 +18,8 @@ public final class CapriInput {
     private static Field windowWidth;
     private static Field windowHeight;
 
+    private static int clickLogCount = 0;
+
     private CapriInput() {}
 
     private static synchronized void init() {
@@ -61,9 +63,34 @@ public final class CapriInput {
         init();
         if (display == null) return;
         try {
-            setMouseButtonInGrabMode.invoke(null, (byte) button, (byte) (down ? 1 : 0));
-            if (button == 0) mouseLeft.setBoolean(null, down);
-            putMouseEventWithCoords.invoke(null, (byte) button, (byte) (down ? 1 : 0), 0, 0, 0, System.nanoTime());
+            boolean grabbed = grab != null && grab.getBoolean(null);
+            if (grabbed) {
+                // In grab mode AndroidDisplay ignores coordinate events and
+                // pollMouse() reports mouseX - mouseLastX as camera look.
+                // setMouseButtonInGrabMode queues a single zero-delta button
+                // event without resetting mouseLastX/mouseLastY (which
+                // putMouseEventWithCoords would do, causing a camera jump).
+                if (setMouseButtonInGrabMode != null) {
+                    setMouseButtonInGrabMode.invoke(null, (byte) button, (byte) (down ? 1 : 0));
+                }
+            } else {
+                // In GUI mode LWJGL's Mouse.next() reads absolute event_x and
+                // event_y from the queued event (not from AndroidDisplay.mouseX/Y).
+                // Passing (0,0) made every tap click the top-left corner instead
+                // of Singleplayer/Multiplayer/other touched GUI buttons.
+                int x = mouseX != null ? mouseX.getInt(null) : 0;
+                int y = mouseY != null ? mouseY.getInt(null) : 0;
+                if (putMouseEventWithCoords != null) {
+                    putMouseEventWithCoords.invoke(null, (byte) button, (byte) (down ? 1 : 0),
+                            x, y, 0, System.nanoTime());
+                    if (down && clickLogCount < 12) {
+                        clickLogCount++;
+                        System.err.println("[CapriInput] gui click button=" + button
+                                + " at (" + x + "," + y + ")");
+                    }
+                }
+            }
+            if (button == 0 && mouseLeft != null) mouseLeft.setBoolean(null, down);
         } catch (Throwable ignored) { /* keep the game alive */ }
     }
 
