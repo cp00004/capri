@@ -105,7 +105,12 @@ void glfwMakeContextCurrent(void *window) {
 
 void glfwSwapBuffers(void *window) {
     (void) window;
-    // No-op: Capri handles swap buffers via nSwapBuffers.
+    // Capri/MobileGlues own the EGL surface, so this stays a no-op for
+    // presentation. LWJGL3's render thread calls it every frame though, which
+    // makes it a reliable first-frame signal to lift Capri's "Launching
+    // Minecraft..." overlay (idempotent).
+    extern void capri_notify_first_frame(void);
+    capri_notify_first_frame();
 }
 
 int glfwInit(void) {

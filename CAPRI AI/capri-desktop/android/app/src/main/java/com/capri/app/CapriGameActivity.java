@@ -67,6 +67,9 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private float touchLastY = 0f;
     private boolean touchMoved = false;
     private boolean longPressFired = false;
+    // Mouse (virtual cursor) mode: time of the last tap, used to detect a
+    // double-tap that performs the click at the cursor position.
+    private long lastVirtualTapTime = 0L;
     private long touchDownTime = 0L;
     private long lastTapTime = 0L;
     private LinearLayout editToolbar;
@@ -99,6 +102,10 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private volatile boolean surfaceReady = false;
     private volatile boolean launchStarted = false;
     private volatile boolean launchFinished = false;
+    // Once the game view is revealed, the custom launch overlay must never cover
+    // the Minecraft window again (even if the native first-frame callback is
+    // never delivered on this device).
+    private volatile boolean gameViewRevealed = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable longPressRunnable = () -> {
         if (virtualMouseEnabled && !touchMoved) {
@@ -586,6 +593,12 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             writeLaunchDiag("PRE_LAUNCH", version, javaMajor, mainClass,
                     CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath(),
                     workDir.getAbsolutePath(), jvmArgsArr, gameArgsArr, spec.optBoolean("clientJarValid", false));
+            // The custom "Launching Minecraft..." overlay must never stay on top
+            // of the game. Reveal the in-game view (controls + Minecraft window)
+            // shortly after the native JVM starts, so the player always lands in
+            // the Minecraft launcher screen even if the native first-frame
+            // callback is not delivered on this device.
+            ui.postDelayed(this::revealGameView, 2500);
             int rc;
             try {
                 rc = CapriJvm.launch(runtimeDir.getAbsolutePath(), workDir.getAbsolutePath(), mainClass, jvmArgsArr, gameArgsArr);
@@ -607,6 +620,9 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                     CapriEngine.runtimeDir(getApplicationContext(), javaMajor).getAbsolutePath(),
                     workDir.getAbsolutePath(), jvmArgsArr, gameArgsArr, spec.optBoolean("clientJarValid", false),
                     "RC=" + rc + " ELAPSED=" + launchElapsed + "ms");
+            // The JVM returned (game closed) - make sure the game view is shown
+            // rather than dropping the player back onto the launch overlay.
+            revealGameView();
 
             if (rc != 0) {
                 handleLaunchFailure(rc, workDir);
@@ -735,7 +751,9 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         Log.i(TAG, msg);
         ui.post(() -> {
             boolean failed = msg.startsWith("Launch failed:") || msg.startsWith("Minecraft exited (");
-            loadingOverlay.setVisibility(View.VISIBLE);
+            // Never re-cover the running game with the launch overlay.
+            if (!gameViewRevealed) loadingOverlay.setVisibility(View.VISIBLE);
+            if (gameViewRevealed) return;
             statusView.setVisibility(View.VISIBLE);
             statusView.setText(msg);
             if (!indeterminate && !failed) {
@@ -749,20 +767,34 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     // Native EGL calls this after Minecraft successfully presents its first
     // frame. Transition from launch overlay to gameplay UI.
     void onMinecraftFirstFrame() {
+        revealGameView();
+    }
+
+    // Hide the custom "Launching Minecraft..." overlay and show the in-game
+    // controls over the Minecraft window. Idempotent, and safe to call from any
+    // thread. Called by the native first-frame callback AND as a fallback when
+    // the JVM starts, so the player is never left staring at a stuck 95% screen.
+    private void revealGameView() {
+        if (gameViewRevealed) return;
+        gameViewRevealed = true;
         launchFinished = true;
         CapriCraft.report(null, "launched", 100, "Minecraft is running");
         ui.post(() -> {
-            pctView.setText("100%");
-            progressView.setProgress(100);
-            if (loadingOverlay != null && !isFinishing()) loadingOverlay.setVisibility(View.GONE);
-            if (controlsOverlay != null && !isFinishing()) controlsOverlay.setVisibility(View.VISIBLE);
-            if (hudToggleBtn != null && !isFinishing()) hudToggleBtn.setVisibility(View.VISIBLE);
-            if (editLayoutBtn != null && !isFinishing()) editLayoutBtn.setVisibility(View.VISIBLE);
-            if (mouseToggleBtn != null && !isFinishing()) mouseToggleBtn.setVisibility(View.VISIBLE);
-            if (virtualCursorView != null && !isFinishing()) {
+            if (isFinishing()) return;
+            if (pctView != null) pctView.setText("100%");
+            if (progressView != null) {
+                progressView.setIndeterminate(false);
+                progressView.setProgress(100);
+            }
+            if (loadingOverlay != null) loadingOverlay.setVisibility(View.GONE);
+            if (controlsOverlay != null) controlsOverlay.setVisibility(View.VISIBLE);
+            if (hudToggleBtn != null) hudToggleBtn.setVisibility(View.VISIBLE);
+            if (editLayoutBtn != null) editLayoutBtn.setVisibility(View.VISIBLE);
+            if (mouseToggleBtn != null) mouseToggleBtn.setVisibility(View.VISIBLE);
+            if (virtualCursorView != null) {
                 virtualCursorView.setVisibility(virtualMouseEnabled ? View.VISIBLE : View.GONE);
             }
-            if (crosshairView != null && !isFinishing()) {
+            if (crosshairView != null) {
                 crosshairView.setVisibility(virtualMouseEnabled ? View.GONE : View.VISIBLE);
             }
         });
@@ -1661,8 +1693,18 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 case MotionEvent.ACTION_CANCEL:
                     ui.removeCallbacks(longPressRunnable);
                     long elapsed = android.os.SystemClock.uptimeMillis() - touchDownTime;
-                    if (!touchMoved && !longPressFired && elapsed < 420) {
-                        fireLeftClickAt(cursorX, cursorY);
+                    // Mouse mode: a single tap does NOT click. The player drags to
+                    // move the cursor arrow over the target, then DOUBLE-TAPS the
+                    // screen to click at wherever the cursor is resting.
+                    if (ev.getActionMasked() == MotionEvent.ACTION_UP
+                            && !touchMoved && !longPressFired && elapsed < 420) {
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if (now - lastVirtualTapTime < 380) {
+                            lastVirtualTapTime = 0;
+                            fireLeftClickAt(cursorX, cursorY);
+                        } else {
+                            lastVirtualTapTime = now;
+                        }
                     }
                     break;
                 default:

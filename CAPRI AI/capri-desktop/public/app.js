@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.151";
+const APP_VERSION = "6.4.152";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,23 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.152", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.152",
+    points: [
+      "PC: Version parity with Android v6.4.152 launch-overlay + touch/mouse fix",
+    ],
+  },
+  {
+    version: "6.4.152", date: "2026-12-26", platform: "android",
+    title: "Play now enters the game (no more stuck 95% launch overlay)",
+    points: [
+      "Android: Pressing Play no longer leaves the custom 'Launching Minecraft...' overlay covering the game — the in-game controls and the Minecraft launcher screen now appear",
+      "Android: The game view is revealed by the native first-frame callback and by a launch fallback, so a missing first-frame signal can no longer strand the player at 95%",
+      "Android: A normal tap in touchscreen mode (MOUSE off) clicks the exact GUI element, so Singleplayer/Multiplayer can be tapped directly",
+      "Android: In MOUSE (cursor) mode the cursor is positioned by dragging and a double-tap on the screen performs the click at the cursor",
+    ],
+  },
   {
     version: "6.4.151", date: "2026-12-26", platform: "pc",
     title: "Maintenance release synced with Android v6.4.151",
