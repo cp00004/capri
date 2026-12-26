@@ -80,6 +80,36 @@ extern ANativeWindow *capri_egl_get_native_window(void);
 // is loaded by LWJGL, so the dynamic linker uses our wrappers instead.
 static void *g_real_dlopen = NULL;
 
+// Real glfwPollEvents from the game's libglfw.so, cached in
+// init_glfw_jni_bridge(). Because Capri's glfw* wrappers are interposed
+// globally (make_symbols_global), Minecraft's LWJGL3 glfwPollEvents() would
+// otherwise resolve to our own no-op wrapper and libglfw.so's Android input
+// queue would never be drained -- every injected touch/mouse/key event would
+// silently pile up. This is exactly how MojoLauncher works: it lets the real
+// glfwPollEvents run each frame.
+typedef void (*glfw_poll_events_fn)(void);
+static glfw_poll_events_fn g_real_glfw_poll_events = NULL;
+
+// The remaining real libglfw.so entry points, cached from the game's
+// libglfw.so handle in init_glfw_jni_bridge(). Modern (LWJGL3) Minecraft must
+// drive GLFW itself -- exactly the way MojoLauncher does -- so these wrappers
+// forward instead of faking:
+//   * only libglfw.so's own glfwCreateWindow() reaches _glfwCreateWindowAndroid(),
+//     which sets surfaceOwner (required by android_dequeue_event(), otherwise
+//     every injected touch/mouse/key event is dropped) and creates the real EGL
+//     context/surface on the ANativeWindow Capri handed over;
+//   * only libglfw.so's glfwMakeContextCurrent() binds that context to Minecraft's
+//     Render thread (otherwise it aborts with "No context is current");
+//   * only libglfw.so's glfwInit() initialises the Android input queue.
+typedef void *(*glfw_create_window_fn)(int, int, const char *, void *, void *);
+typedef void (*glfw_make_context_current_fn)(void *);
+typedef void (*glfw_swap_buffers_fn)(void *);
+typedef int (*glfw_init0_fn)(void);
+static glfw_create_window_fn g_real_glfw_create_window = NULL;
+static glfw_make_context_current_fn g_real_glfw_make_context_current = NULL;
+static glfw_swap_buffers_fn g_real_glfw_swap_buffers = NULL;
+static glfw_init0_fn g_real_glfw_init = NULL;
+
 static void *real_glfwCreateWindow(int w, int h, const char *title, void *monitor, void *share);
 static void real_glfwMakeContextCurrent(void *window);
 static void real_glfwSwapBuffers(void *window);
@@ -91,30 +121,43 @@ static void real_glfwGetFramebufferSize(void *window, int *w, int *h);
 static void real_glfwGetWindowSize(void *window, int *w, int *h);
 
 void *glfwCreateWindow(int w, int h, const char *title, void *monitor, void *share) {
-    (void) w; (void) h; (void) title; (void) monitor; (void) share;
-    // Return Capri's existing SurfaceView ANativeWindow as the GLFW window handle.
+    // Hand creation to libglfw.so exactly like MojoLauncher does. This is the one
+    // path that runs _glfwCreateWindowAndroid(): it sets surfaceOwner (without
+    // which android_dequeue_event() drops every input event) and builds the real
+    // EGL context surface on the ANativeWindow Capri already attached with
+    // capri_glfw_set_native_window().
+    if (g_real_glfw_create_window) {
+        void *win = g_real_glfw_create_window(w, h, title, monitor, share);
+        LOGI("glfwCreateWindow -> libglfw window=%p (%dx%d)", win, w, h);
+        if (!win) LOGE("libglfw glfwCreateWindow returned NULL (no EGL surface?)");
+        return win;
+    }
     ANativeWindow *win = capri_egl_get_native_window();
     LOGI("glfwCreateWindow wrapper: returning Capri SurfaceView ANativeWindow=%p", win);
     return win;
 }
 
 void glfwMakeContextCurrent(void *window) {
-    (void) window;
-    // No-op: Capri already manages the EGL context via nMakeCurrent.
+    // Let libglfw.so bind its own EGL context to the calling thread. Minecraft
+    // creates its window on one thread and renders on the "Render thread", so a
+    // no-op here leaves that thread with no current context and the JVM aborts
+    // ("No context is current") inside RenderSystem.initRenderer.
+    if (g_real_glfw_make_context_current) g_real_glfw_make_context_current(window);
 }
 
 void glfwSwapBuffers(void *window) {
-    (void) window;
-    // Capri/MobileGlues own the EGL surface, so this stays a no-op for
-    // presentation. LWJGL3's render thread calls it every frame though, which
-    // makes it a reliable first-frame signal to lift Capri's "Launching
-    // Minecraft..." overlay (idempotent).
+    // Present through libglfw.so's EGL surface (MojoLauncher's path), then signal
+    // Capri's "Launching Minecraft..." overlay that the first frame is on screen
+    // (idempotent).
+    if (g_real_glfw_swap_buffers) g_real_glfw_swap_buffers(window);
     extern void capri_notify_first_frame(void);
     capri_notify_first_frame();
 }
 
 int glfwInit(void) {
-    // No-op: GLFW is already initialized via Capri's surfaceCreated.
+    // Run libglfw.so's real platform init (monitors, input queue, EGL). The
+    // Android input queue is created here; skipping this loses every event.
+    if (g_real_glfw_init) return g_real_glfw_init();
     return 1;
 }
 
@@ -128,7 +171,10 @@ int glfwWindowShouldClose(void *window) {
 }
 
 void glfwPollEvents(void) {
-    // No-op: Input is forwarded via CapriInput bridge.
+    // Forward to libglfw.so's real poll so its Android input queue is drained
+    // each frame (the same path MojoLauncher relies on). Without this, all
+    // touch/mouse/key events Capri injects never reach Minecraft.
+    if (g_real_glfw_poll_events) g_real_glfw_poll_events();
 }
 
 void glfwGetFramebufferSize(void *window, int *w, int *h) {
@@ -369,6 +415,12 @@ static void init_glfw_jni_bridge(JNIEnv *jenv) {
         LOGE("GLFW initialize skipped: libglfw.so unavailable (%s)", dlerror());
         return;
     }
+    // Cache the real glfwPollEvents from THIS exact libglfw.so handle. dlsym on
+    // a specific handle returns the symbol defined by that module, so this is
+    // libglfw.so's implementation, not our interposed wrapper. Forwarding to it
+    // drains the Android input queue each frame (MojoLauncher's behaviour).
+    g_real_glfw_poll_events = (glfw_poll_events_fn) dlsym(gh, "glfwPollEvents");
+    LOGI("GLFW real glfwPollEvents: %p (%s)", (void *) g_real_glfw_poll_events, glfw_path);
     typedef void (*glfw_init_fn)(JNIEnv *, jclass);
     glfw_init_fn init_fn = (glfw_init_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_initialize");
     if (!init_fn) {
@@ -422,6 +474,16 @@ static void init_glfw_jni_bridge(JNIEnv *jenv) {
         LOGI("LWJGL2 game detected: using AndroidDisplay input bridge, not GLFW (%s)", glfw_path);
         return;
     }
+    // Modern LWJGL3 / GLFW: forward the whole GLFW lifecycle to libglfw.so so the
+    // game drives real GLFW exactly like MojoLauncher. dlsym on this module handle
+    // returns libglfw.so's own definitions, bypassing our interposed wrappers.
+    g_real_glfw_init = (glfw_init0_fn) dlsym(gh, "glfwInit");
+    g_real_glfw_create_window = (glfw_create_window_fn) dlsym(gh, "glfwCreateWindow");
+    g_real_glfw_make_context_current = (glfw_make_context_current_fn) dlsym(gh, "glfwMakeContextCurrent");
+    g_real_glfw_swap_buffers = (glfw_swap_buffers_fn) dlsym(gh, "glfwSwapBuffers");
+    LOGI("GLFW lifecycle hooks: init=%p create=%p makeCurrent=%p swap=%p",
+            (void *) g_real_glfw_init, (void *) g_real_glfw_create_window,
+            (void *) g_real_glfw_make_context_current, (void *) g_real_glfw_swap_buffers);
     // Cache direct pure-C input symbols on THIS exact LWJGL3 libglfw.so handle.
     g_glfw_send_mouse_pos = (glfw_mouse_pos_fn) dlsym(gh, "Java_git_artdeell_dnbootstrap_glfw_GLFW_sendMousePosition0__DD");
     g_glfw_send_mouse_pos_norm = (glfw_mouse_pos_norm_fn) dlsym(gh, "capri_glfw_send_mouse_pos_norm");

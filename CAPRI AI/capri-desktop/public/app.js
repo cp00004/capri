@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.152";
+const APP_VERSION = "6.4.153";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,23 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.153", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.153",
+    points: [
+      "PC: Version parity with Android v6.4.153 real GLFW input pipeline fix",
+    ],
+  },
+  {
+    version: "6.4.153", date: "2026-12-26", platform: "android",
+    title: "Touch & mouse now work - real GLFW input pipeline (MojoLauncher model)",
+    points: [
+      "Android: Minecraft's LWJGL3 now drives the bundled GLFW itself, exactly like MojoLauncher, instead of Capri faking glfwInit/glfwCreateWindow/glfwMakeContextCurrent",
+      "Android: Fixed the fatal 'No context is current' crash on the Render thread - the renderer now gets a real current EGL context",
+      "Android: Fixed touch, taps and mouse clicks being silently dropped - the GLFW input queue is now created and drained every frame",
+      "Android: In-game look, GUI taps, inventory drags and the MOUSE (drag-to-position + double-tap) mode all route through the real GLFW event queue",
+    ],
+  },
   {
     version: "6.4.152", date: "2026-12-26", platform: "pc",
     title: "Maintenance release synced with Android v6.4.152",
