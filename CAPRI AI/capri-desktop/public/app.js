@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.154";
+const APP_VERSION = "6.4.155";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,22 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.155", date: "2026-12-27", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.155",
+    points: [
+      "PC: Version parity with Android v6.4.155 CapriCraft MojoLauncher input port",
+    ],
+  },
+  {
+    version: "6.4.155", date: "2026-12-27", platform: "android",
+    title: "CapriCraft: replaced custom touch/MOUSE input with MojoLauncher's mouse & touch controls",
+    points: [
+      "Android: Deleted Capri's custom double-tap MOUSE mode, jitter logic and direct-tap handler; CapriCraft now uses MojoLauncher's InGUIEventProcessor / InGameEventProcessor, TapDetector and PointerTracker/Scroller",
+      "Android: Normal touchscreen tap clicks the exact tapped GUI button; dragging in MOUSE mode moves Mojo's ic_mouse_pointer.webp arrow by relative motion and a tap clicks where the arrow rests; two-finger drag scrolls",
+      "Android: Physical mouse hover, scroll and buttons plus Mojo left/right click gestures and camera look work through the same Mojo event model",
+    ],
+  },
   {
     version: "6.4.154", date: "2026-12-26", platform: "pc",
     title: "Maintenance release synced with Android v6.4.154",

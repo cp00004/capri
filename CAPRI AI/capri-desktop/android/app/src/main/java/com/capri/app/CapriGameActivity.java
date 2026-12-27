@@ -56,22 +56,12 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private Button editLayoutBtn;
     private Button mouseToggleBtn;
     private View virtualCursorView;
-    private View crosshairView;
+    // MojoLauncher / PojavLauncher touch & virtual-mouse input model.
     private boolean virtualMouseEnabled = false;
     private float cursorX = 0f;
     private float cursorY = 0f;
     private boolean cursorInitialized = false;
-    private float touchDownX = 0f;
-    private float touchDownY = 0f;
-    private float touchLastX = 0f;
-    private float touchLastY = 0f;
-    private boolean touchMoved = false;
-    private boolean longPressFired = false;
-    // Mouse (virtual cursor) mode: time of the last tap, used to detect a
-    // double-tap that performs the click at the cursor position.
-    private long lastVirtualTapTime = 0L;
-    private long touchDownTime = 0L;
-    private long lastTapTime = 0L;
+    private CapriMojoInput mojoInput;
     private LinearLayout editToolbar;
     private TextView editScaleLabel;
     private Button joyToggleBtn;
@@ -80,12 +70,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private boolean useJoystick = false;
     private boolean joyW = false, joyA = false, joyS = false, joyD = false;
     private boolean editLayoutMode = false;
-    private boolean directMouseDown = false;
-    private float directDownX = 0f;
-    private float directDownY = 0f;
-    private float directLastX = 0f;
-    private float directLastY = 0f;
-    private boolean directMoved = false;
     private View selectedControlGroup = null;
     private final java.util.List<View> controlGroups = new java.util.ArrayList<>();
     private final java.util.Map<View, String> controlGroupIds = new java.util.HashMap<>();
@@ -107,12 +91,6 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     // never delivered on this device).
     private volatile boolean gameViewRevealed = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable longPressRunnable = () -> {
-        if (virtualMouseEnabled && !touchMoved) {
-            longPressFired = true;
-            fireRightClickAt(cursorX, cursorY);
-        }
-    };
     private final AtomicLong launchStartTime = new AtomicLong(0);
     private String currentVersion = "";
     private String currentUsername = "";
@@ -159,6 +137,39 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         surfaceView = new SurfaceView(this);
         surfaceView.getHolder().addCallback(this);
         surfaceView.setOnTouchListener((v, ev) -> handleSurfaceTouch(ev));
+        mojoInput = new CapriMojoInput(new CapriMojoInput.Bridge() {
+            @Override public int dp(float value) { return CapriGameActivity.this.dp(value); }
+            @Override public int dpToPx(float value) {
+                return Math.round(value * getResources().getDisplayMetrics().density);
+            }
+            @Override public boolean isGrabbing() { return CapriJvm.isCursorGrabbed(); }
+            @Override public boolean touchpadDisplayed() { return virtualMouseEnabled; }
+            @Override public void sendCursorPosition(float x, float y) {
+                CapriGameActivity.this.sendCursorPosition(x, y);
+            }
+            @Override public void applyMoveVector(float dx, float dy) {
+                sendCursorPosition(cursorX + dx, cursorY + dy);
+            }
+            @Override public void applyLookVector(float dx, float dy) {
+                CapriJvm.inputMouseDelta(dx, dy);
+            }
+            @Override public void sendMouseButton(int button, boolean down) {
+                CapriJvm.inputMouseButton(button, down);
+            }
+            @Override public void performClick(int button) {
+                // Mojo CallbackBridge.performClick: press, then release ~2 frames
+                // later at the current cursor position.
+                sendCursorPos(cursorX, cursorY);
+                CapriJvm.inputMouseButton(button, true);
+                ui.postDelayed(() -> {
+                    sendCursorPos(cursorX, cursorY);
+                    CapriJvm.inputMouseButton(button, false);
+                }, 33);
+            }
+            @Override public void sendScroll(float horizontal, float vertical) {
+                CapriJvm.inputMouseScroll(horizontal, vertical);
+            }
+        });
         root.addView(surfaceView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -321,6 +332,13 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             }
             surfaceReady = true;
             CapriJvm.inputResize(width, height);
+            // Mojo Platform.resetCursorPosition(): cursor starts centered.
+            if (!cursorInitialized && width > 0 && height > 0) {
+                cursorX = width * 0.5f;
+                cursorY = height * 0.5f;
+                cursorInitialized = true;
+                if (virtualCursorView != null) virtualCursorView.invalidate();
+            }
             maybeLaunch();
         } else {
             CapriJvm.surfaceChanged(width, height);
@@ -794,14 +812,15 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             if (virtualCursorView != null) {
                 virtualCursorView.setVisibility(virtualMouseEnabled ? View.VISIBLE : View.GONE);
             }
-            if (crosshairView != null) {
-                crosshairView.setVisibility(virtualMouseEnabled ? View.GONE : View.VISIBLE);
-            }
         });
     }
 
-    private int dp(int v) {
+    private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private int dp(int v) {
+        return dp((float) v);
     }
 
     private Button makeControlButton(String label, int bgColor) {
@@ -1222,20 +1241,12 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     v.setAlpha(0.65f);
-                    // In MOUSE mode on a menu, USE left-clicks the hovered button.
-                    // In-game, USE acts as normal right-click (place block / use item).
-                    if (virtualMouseEnabled && !CapriJvm.isCursorGrabbed()) {
-                        fireLeftClickAt(cursorX, cursorY);
-                    } else {
-                        CapriJvm.inputMouseButton(1, true);
-                    }
+                    CapriJvm.inputMouseButton(1, true);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     v.setAlpha(1f);
-                    if (!(virtualMouseEnabled && !CapriJvm.isCursorGrabbed())) {
-                        CapriJvm.inputMouseButton(1, false);
-                    }
+                    CapriJvm.inputMouseButton(1, false);
                     return true;
                 default:
                     return false;
@@ -1294,73 +1305,29 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         LinearLayout.LayoutParams hudBtnLp = new LinearLayout.LayoutParams(dp(52), dp(34));
         topRight.addView(hudToggleBtn, hudBtnLp);
 
-        // Mojo-style virtual PC cursor arrow (non-interactive overlay)
+        // Exact MojoLauncher GameCursorView: draws ic_mouse_pointer.webp with
+        // bounds (0,0,36,54) translated to the current cursor position, and
+        // hides itself while Minecraft has grabbed the pointer (in-game look).
         virtualCursorView = new View(this) {
-            private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint stroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Path arrow = new android.graphics.Path();
+            private final android.graphics.drawable.Drawable cursorDrawable =
+                    androidx.core.content.ContextCompat.getDrawable(this.getContext(), R.drawable.ic_mouse_pointer);
             {
-                fill.setColor(Color.WHITE);
-                fill.setStyle(android.graphics.Paint.Style.FILL);
-                stroke.setColor(0xEE000000);
-                stroke.setStyle(android.graphics.Paint.Style.STROKE);
-                stroke.setStrokeWidth(1.6f * getResources().getDisplayMetrics().density);
-                stroke.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                if (cursorDrawable != null) cursorDrawable.setBounds(0, 0, 36, 54);
             }
             @Override
             protected void onDraw(android.graphics.Canvas canvas) {
                 super.onDraw(canvas);
-                if (!virtualMouseEnabled || !cursorInitialized) return;
-                float s = dp(1);
-                arrow.reset();
-                arrow.moveTo(cursorX, cursorY);
-                arrow.lineTo(cursorX, cursorY + 20f * s);
-                arrow.lineTo(cursorX + 5.5f * s, cursorY + 15.5f * s);
-                arrow.lineTo(cursorX + 9.5f * s, cursorY + 23f * s);
-                arrow.lineTo(cursorX + 12.5f * s, cursorY + 21.5f * s);
-                arrow.lineTo(cursorX + 8.5f * s, cursorY + 14f * s);
-                arrow.lineTo(cursorX + 14.5f * s, cursorY + 14f * s);
-                arrow.close();
-                canvas.drawPath(arrow, fill);
-                canvas.drawPath(arrow, stroke);
+                if (!virtualMouseEnabled || !cursorInitialized || CapriJvm.isCursorGrabbed()) return;
+                canvas.save();
+                canvas.translate((int) cursorX, (int) cursorY);
+                if (cursorDrawable != null) cursorDrawable.draw(canvas);
+                canvas.restore();
             }
         };
         virtualCursorView.setClickable(false);
         virtualCursorView.setFocusable(false);
         virtualCursorView.setVisibility(View.GONE);
         root.addView(virtualCursorView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        // Centered '+' crosshair for singleplayer / multiplayer when MOUSE cursor is off
-        crosshairView = new View(this) {
-            private final android.graphics.Paint outline = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            private final android.graphics.Paint inner = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            {
-                float d = getResources().getDisplayMetrics().density;
-                outline.setColor(0xAA000000);
-                outline.setStrokeWidth(3.6f * d);
-                outline.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-                inner.setColor(0xEEFFFFFF);
-                inner.setStrokeWidth(1.8f * d);
-                inner.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-            }
-            @Override
-            protected void onDraw(android.graphics.Canvas canvas) {
-                super.onDraw(canvas);
-                if (virtualMouseEnabled || editLayoutMode) return;
-                float cx = getWidth() * 0.5f;
-                float cy = getHeight() * 0.5f;
-                float arm = 7.5f * getResources().getDisplayMetrics().density;
-                canvas.drawLine(cx - arm, cy, cx + arm, cy, outline);
-                canvas.drawLine(cx, cy - arm, cx, cy + arm, outline);
-                canvas.drawLine(cx - arm, cy, cx + arm, cy, inner);
-                canvas.drawLine(cx, cy - arm, cx, cy + arm, inner);
-            }
-        };
-        crosshairView.setClickable(false);
-        crosshairView.setFocusable(false);
-        crosshairView.setVisibility(View.GONE);
-        root.addView(crosshairView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         FrameLayout.LayoutParams trLp = new FrameLayout.LayoutParams(
@@ -1550,26 +1517,26 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         }
     }
 
+    // MojoLauncher GameActivity.toggleMouse(): shows/hides the cursor view.
+    // No Capri double-tap mode flag; touchpad behavior is derived from
+    // virtualCursorView visibility (CapriMojoInput.Bridge.touchpadDisplayed).
     private void setVirtualMouseEnabled(boolean enabled) {
+        if (CapriJvm.isCursorGrabbed()) return;
         virtualMouseEnabled = enabled;
         getSharedPreferences(PREFS_TOUCH_LAYOUT, MODE_PRIVATE)
                 .edit().putBoolean("virtual_mouse", enabled).apply();
         if (mouseToggleBtn != null && mouseToggleBtn.getBackground() instanceof GradientDrawable) {
             ((GradientDrawable) mouseToggleBtn.getBackground()).setColor(enabled ? 0xCC10B981 : 0x99121722);
         }
-        if (enabled && !cursorInitialized && surfaceView != null) {
-            cursorX = Math.max(0f, surfaceView.getWidth() * 0.5f);
-            cursorY = Math.max(0f, surfaceView.getHeight() * 0.5f);
-            cursorInitialized = surfaceView.getWidth() > 0;
-            CapriJvm.inputMouseMove((int) cursorX, (int) cursorY);
+        if (enabled && !cursorInitialized && surfaceView != null && surfaceView.getWidth() > 0) {
+            // Mojo Platform.resetCursorPosition(): center of the game window.
+            cursorX = surfaceView.getWidth() * 0.5f;
+            cursorY = surfaceView.getHeight() * 0.5f;
+            cursorInitialized = true;
         }
         if (virtualCursorView != null) {
             virtualCursorView.setVisibility(enabled ? View.VISIBLE : View.GONE);
             virtualCursorView.invalidate();
-        }
-        if (crosshairView != null) {
-            crosshairView.setVisibility(enabled ? View.GONE : View.VISIBLE);
-            crosshairView.invalidate();
         }
     }
 
@@ -1599,6 +1566,16 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private String strExtra(String key, String def) {
         String v = getIntent() == null ? null : getIntent().getStringExtra(key);
         return (v == null || v.trim().isEmpty()) ? def : v.trim();
+    }
+
+    private void sendCursorPosition(float x, float y) {
+        int maxW = surfaceView != null ? Math.max(1, surfaceView.getWidth() - 1) : 1920;
+        int maxH = surfaceView != null ? Math.max(1, surfaceView.getHeight() - 1) : 1080;
+        cursorX = Math.max(0f, Math.min(maxW, x));
+        cursorY = Math.max(0f, Math.min(maxH, y));
+        cursorInitialized = true;
+        sendCursorPos(cursorX, cursorY);
+        if (virtualCursorView != null) virtualCursorView.invalidate();
     }
 
     private void sendCursorPos(float x, float y) {
@@ -1636,184 +1613,68 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
                 .edit().putBoolean("use_joystick", useJoystick).apply();
     }
 
-    private void fireLeftClickAt(final float x, final float y) {
-        // Pure Mojo-style FIFO click: exact cursor position queued immediately
-        // before press, then release 33ms (~2 frames) later.
-        sendCursorPos(x, y);
-        CapriJvm.inputMouseButton(0, true);
-        ui.postDelayed(() -> CapriJvm.inputMouseButton(0, false), 33);
-    }
-
-    private void fireRightClickAt(final float x, final float y) {
-        sendCursorPos(x, y);
-        CapriJvm.inputMouseButton(1, true);
-        ui.postDelayed(() -> CapriJvm.inputMouseButton(1, false), 33);
-    }
-
+    // MojoLauncher GameView.onTouchEvent(): physical mouse / stylus sets the
+    // cursor position directly from the event coordinates; normal fingers go
+    // to the Mojo InGUIEventProcessor / InGameEventProcessor pair.
     private boolean handleSurfaceTouch(MotionEvent ev) {
         if (editLayoutMode) return true;
-        if (virtualMouseEnabled) {
-            if (!cursorInitialized && surfaceView != null && surfaceView.getWidth() > 0) {
-                cursorX = surfaceView.getWidth() * 0.5f;
-                cursorY = surfaceView.getHeight() * 0.5f;
-                cursorInitialized = true;
-            }
-            float x = ev.getX();
-            float y = ev.getY();
-            int maxW = surfaceView != null ? Math.max(1, surfaceView.getWidth() - 1) : 1920;
-            int maxH = surfaceView != null ? Math.max(1, surfaceView.getHeight() - 1) : 1080;
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_HOVER_MOVE:
-                    // Physical mouse hover moves the virtual cursor directly to
-                    // the pointed button; a double-click then activates it.
-                    cursorX = Math.max(0f, Math.min(maxW, x));
-                    cursorY = Math.max(0f, Math.min(maxH, y));
-                    cursorInitialized = true;
-                    sendCursorPos(cursorX, cursorY);
-                    if (virtualCursorView != null) virtualCursorView.invalidate();
-                    break;
-                case MotionEvent.ACTION_DOWN:
-                    if (ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
-                        // Physical mouse: the pointer itself is the hovered
-                        // button, so place the virtual cursor on the pointer.
-                        cursorX = Math.max(0f, Math.min(maxW, x));
-                        cursorY = Math.max(0f, Math.min(maxH, y));
-                        cursorInitialized = true;
-                        sendCursorPos(cursorX, cursorY);
-                        if (virtualCursorView != null) virtualCursorView.invalidate();
-                    }
-                    touchDownX = x;
-                    touchDownY = y;
-                    touchLastX = x;
-                    touchLastY = y;
-                    touchMoved = false;
-                    longPressFired = false;
-                    touchDownTime = android.os.SystemClock.uptimeMillis();
-                    ui.removeCallbacks(longPressRunnable);
-                    ui.postDelayed(longPressRunnable, 450);
-                    break;
-                case MotionEvent.ACTION_MOVE: {
-                    float travel = (float) Math.hypot(x - touchDownX, y - touchDownY);
-                    if (!touchMoved && travel <= dp(10)) {
-                        // Finger jitter during a hover/double-tap must not nudge
-                        // the cursor off the button it is resting on.
-                        break;
-                    }
-                    float dx;
-                    float dy;
-                    if (!touchMoved) {
-                        dx = (x - touchDownX) * 1.25f;
-                        dy = (y - touchDownY) * 1.25f;
-                        touchMoved = true;
-                        ui.removeCallbacks(longPressRunnable);
-                    } else {
-                        dx = (x - touchLastX) * 1.25f;
-                        dy = (y - touchLastY) * 1.25f;
-                    }
-                    touchLastX = x;
-                    touchLastY = y;
-                    cursorX = Math.max(0f, Math.min(maxW, cursorX + dx));
-                    cursorY = Math.max(0f, Math.min(maxH, cursorY + dy));
-                    sendCursorPos(cursorX, cursorY);
-                    if (virtualCursorView != null) virtualCursorView.invalidate();
-                    break;
+        for (int i = 0; i < ev.getPointerCount(); i++) {
+            int toolType = ev.getToolType(i);
+            if (toolType == MotionEvent.TOOL_TYPE_MOUSE || toolType == MotionEvent.TOOL_TYPE_STYLUS) {
+                if (CapriJvm.isCursorGrabbed()) return false;
+                if (ev.getActionMasked() == MotionEvent.ACTION_DOWN
+                        || ev.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE
+                        || ev.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                    sendCursorPosition(ev.getX(i), ev.getY(i));
                 }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    ui.removeCallbacks(longPressRunnable);
-                    long elapsed = android.os.SystemClock.uptimeMillis() - touchDownTime;
-                    // Mouse mode: a single tap does NOT click. The player drags to
-                    // move the cursor arrow over the target, then DOUBLE-TAPS the
-                    // screen to click at wherever the cursor is resting.
-                    if (ev.getActionMasked() == MotionEvent.ACTION_UP
-                            && !touchMoved && !longPressFired && elapsed < 420) {
-                        long now = android.os.SystemClock.uptimeMillis();
-                        if (now - lastVirtualTapTime < 380) {
-                            lastVirtualTapTime = 0;
-                            fireLeftClickAt(cursorX, cursorY);
-                        } else {
-                            lastVirtualTapTime = now;
-                        }
-                    }
-                    break;
-                default:
-                    break;
+                return true;
             }
-            return true;
         }
-        // In-game camera drag mode: when Minecraft has grabbed the cursor (inside a world/server),
-        // dragging the screen ONLY rotates the camera and NEVER triggers left-click/mining.
-        if (CapriJvm.isCursorGrabbed()) {
-            float x = ev.getX();
-            float y = ev.getY();
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    directDownX = x;
-                    directDownY = y;
-                    directLastX = x;
-                    directLastY = y;
-                    directMoved = false;
-                    break;
-                case MotionEvent.ACTION_MOVE: {
-                    float dx = (x - directLastX) * 1.4f;
-                    float dy = (y - directLastY) * 1.4f;
-                    directLastX = x;
-                    directLastY = y;
-                    if (Math.hypot(x - directDownX, y - directDownY) > dp(6)) {
-                        directMoved = true;
-                    }
-                    CapriJvm.inputMouseDelta(dx, dy);
-                    break;
-                }
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    break;
-                default:
-                    break;
+        return mojoInput.processTouchEvent(ev);
+    }
+
+    // MojoLauncher GameView.dispatchGenericMotionEvent(): hover, scroll and
+    // physical mouse button press/release.
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        int mouseIndex = -1;
+        for (int i = 0; i < event.getPointerCount(); i++) {
+            int tool = event.getToolType(i);
+            if (tool == MotionEvent.TOOL_TYPE_MOUSE || tool == MotionEvent.TOOL_TYPE_STYLUS) {
+                mouseIndex = i;
+                break;
             }
-            return true;
         }
-        // Direct touchscreen mode (Mojo InGUIEventProcessor equivalent):
-        // - Single tap anywhere clicks that exact GUI element via genuine mouse event.
-        // - Dragging moves with BUTTON_LEFT held so sliders, scrollbars & inventory drags work.
-        int idx = ev.getActionIndex();
-        final float x = ev.getX(idx);
-        final float y = ev.getY(idx);
-        switch (ev.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-            case MotionEvent.ACTION_POINTER_DOWN:
-                directDownX = x;
-                directDownY = y;
-                directMoved = false;
-                directMouseDown = false;
-                sendCursorPos(x, y);
-                break;
-            case MotionEvent.ACTION_MOVE: {
-                float mx = ev.getX();
-                float my = ev.getY();
-                sendCursorPos(mx, my);
-                if (!directMouseDown && Math.hypot(mx - directDownX, my - directDownY) > dp(6)) {
-                    directMoved = true;
-                    directMouseDown = true;
-                    CapriJvm.inputMouseButton(0, true);
+        if (mouseIndex == -1) return super.dispatchGenericMotionEvent(event);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_HOVER_MOVE:
+                if (!CapriJvm.isCursorGrabbed()) {
+                    sendCursorPosition(event.getX(mouseIndex), event.getY(mouseIndex));
+                    return true;
                 }
-                break;
-            }
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_POINTER_UP:
-            case MotionEvent.ACTION_CANCEL:
-                sendCursorPos(x, y);
-                if (directMouseDown) {
-                    CapriJvm.inputMouseButton(0, false);
-                    directMouseDown = false;
-                } else if (!directMoved && ev.getActionMasked() != MotionEvent.ACTION_CANCEL) {
-                    fireLeftClickAt(x, y);
-                }
-                break;
+                return false;
+            case MotionEvent.ACTION_SCROLL:
+                CapriJvm.inputMouseScroll(
+                        event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+                        event.getAxisValue(MotionEvent.AXIS_VSCROLL));
+                return true;
+            case MotionEvent.ACTION_BUTTON_PRESS:
+                CapriJvm.inputMouseButton(mojoButton(event.getActionButton()), true);
+                return true;
+            case MotionEvent.ACTION_BUTTON_RELEASE:
+                CapriJvm.inputMouseButton(mojoButton(event.getActionButton()), false);
+                return true;
             default:
-                break;
+                return false;
         }
-        return true;
+    }
+
+    private static int mojoButton(int androidButton) {
+        switch (androidButton) {
+            case MotionEvent.BUTTON_SECONDARY: return 1;
+            case MotionEvent.BUTTON_TERTIARY: return 2;
+            default: return 0;
+        }
     }
 
     @Override

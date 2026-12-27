@@ -31,6 +31,7 @@ final class CapriJvm {
     static native void inputMouseMove(int x, int y);
     static native void inputMouseMoveNorm(float nx, float ny);
     static native void inputMouseDelta(float dx, float dy);
+    static native void inputMouseScroll(float horizontal, float vertical);
     static native boolean isCursorGrabbed();
     static native void inputMouseButton(int button, boolean down);
     static native void inputGrab(boolean grab);

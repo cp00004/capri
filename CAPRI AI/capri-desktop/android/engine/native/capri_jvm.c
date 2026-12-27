@@ -205,6 +205,9 @@ static jmethodID g_mid_key = NULL;
 static jmethodID g_mid_mouse_move = NULL;
 static jmethodID g_mid_mouse_button = NULL;
 static jmethodID g_mid_grab = NULL;
+static jmethodID g_mid_grabbed = NULL;
+static jmethodID g_mid_mouse_delta = NULL;
+static jmethodID g_mid_mouse_scroll = NULL;
 static jmethodID g_mid_resize = NULL;
 
 static int g_input_log_count = 0;
@@ -297,6 +300,9 @@ static void cache_input_bridge(JNIEnv *jenv) {
     g_mid_mouse_move = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseMove", "(II)V");
     g_mid_mouse_button = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseButton", "(IZ)V");
     g_mid_grab = (*jenv)->GetStaticMethodID(jenv, g_input_class, "grab", "(Z)V");
+    g_mid_grabbed = (*jenv)->GetStaticMethodID(jenv, g_input_class, "grabbed", "()Z");
+    g_mid_mouse_delta = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseDelta", "(FF)V");
+    g_mid_mouse_scroll = (*jenv)->GetStaticMethodID(jenv, g_input_class, "mouseScroll", "(II)V");
     g_mid_resize = (*jenv)->GetStaticMethodID(jenv, g_input_class, "resize", "(II)V");
     // AndroidDisplay initializes its static size to a desktop default (1280x800).
     // Apply the real Surface size after loading the bridge so Minecraft renders
@@ -577,6 +583,16 @@ Java_com_capri_app_CapriJvm_inputMouseDelta(JNIEnv *env, jclass clazz, jfloat dx
     (void) clazz;
     if (g_glfw_send_mouse_delta) {
         g_glfw_send_mouse_delta((double) dx, (double) dy);
+        return;
+    }
+    // LWJGL2 / Minecraft 1.8.9: Mojo-style relative camera look through
+    // AndroidDisplay.pollMouse() (mouseX - mouseLastX in grab mode).
+    if (g_mid_mouse_delta) {
+        JNIEnv *genv = attach_game_env();
+        if (genv) {
+            (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_delta, dx, dy);
+            if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+        }
     }
 }
 
@@ -587,6 +603,14 @@ Java_com_capri_app_CapriJvm_isCursorGrabbed(JNIEnv *env, jclass clazz) {
     if (g_glfw_get_cursor_mode) {
         // GLFW_CURSOR_DISABLED == 0x00034003 == 212995
         return g_glfw_get_cursor_mode() == 212995 ? JNI_TRUE : JNI_FALSE;
+    }
+    if (g_mid_grabbed) {
+        JNIEnv *genv = attach_game_env();
+        if (genv) {
+            jboolean grabbed = (*genv)->CallStaticBooleanMethod(genv, g_input_class, g_mid_grabbed);
+            if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+            return grabbed;
+        }
     }
     return JNI_FALSE;
 }
@@ -607,6 +631,18 @@ Java_com_capri_app_CapriJvm_inputMouseButton(JNIEnv *env, jclass clazz, jint but
     JNIEnv *genv = attach_game_env();
     if (!genv || !g_input_class || !g_mid_mouse_button) return;
     (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_button, button, down);
+    if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
+}
+
+JNIEXPORT void JNICALL
+Java_com_capri_app_CapriJvm_inputMouseScroll(JNIEnv *env, jclass clazz, jfloat horizontal, jfloat vertical) {
+    (void) env;
+    (void) clazz;
+    if (!g_mid_mouse_scroll) return;
+    JNIEnv *genv = attach_game_env();
+    if (!genv) return;
+    (*genv)->CallStaticVoidMethod(genv, g_input_class, g_mid_mouse_scroll,
+                                  (jint) horizontal, (jint) vertical);
     if ((*genv)->ExceptionCheck(genv)) (*genv)->ExceptionClear(genv);
 }
 

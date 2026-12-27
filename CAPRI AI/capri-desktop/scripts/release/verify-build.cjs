@@ -316,11 +316,23 @@ const capriInputSrc = fs.readFileSync(
 ok("LWJGL2 GUI clicks use tapped coordinates instead of (0,0)",
   /putMouseEventWithCoords\.invoke\(null, \(byte\) button, \(byte\) \(down \? 1 : 0\),\s*x, y, 0, System\.nanoTime\(\)\)/.test(capriInputSrc)
   && !/putMouseEventWithCoords\.invoke\(null, \(byte\) button, \(byte\) \(down \? 1 : 0\), 0, 0, 0/.test(capriInputSrc));
-ok("touchscreen direct tap clicks GUI and MOUSE mode supports hover then double-tap",
-  /fireLeftClickAt\(x, y\)/.test(gameActivity)
-  && /lastVirtualTapTime < 380/.test(gameActivity)
-  && /ACTION_HOVER_MOVE/.test(gameActivity)
-  && /InputDevice\.SOURCE_MOUSE/.test(gameActivity));
+const mojoInputSrc = fs.readFileSync(path.join(appJavaDir, "CapriMojoInput.java"), "utf8");
+ok("MojoLauncher InGUI/InGame touch processors replace Capri custom touch",
+  /InGUIEventProcessor/.test(mojoInputSrc)
+  && /InGameEventProcessor/.test(mojoInputSrc)
+  && /TapDetector/.test(mojoInputSrc)
+  && /LeftClickGesture/.test(mojoInputSrc)
+  && /RightClickGesture/.test(mojoInputSrc)
+  && /mojoInput\.processTouchEvent\(ev\)/.test(gameActivity));
+ok("Capri custom double-tap / direct-tap touch code is deleted",
+  !/lastVirtualTapTime/.test(gameActivity)
+  && !/fireLeftClickAt/.test(gameActivity)
+  && !/directMouseDown/.test(gameActivity)
+  && !/longPressRunnable/.test(gameActivity));
+ok("Mojo ic_mouse_pointer.webp cursor asset is packaged",
+  fs.existsSync(path.join(process.cwd(), "android", "app", "src", "main", "res", "drawable", "ic_mouse_pointer.webp"))
+  && /ic_mouse_pointer/.test(gameActivity)
+  && /ACTION_HOVER_MOVE/.test(gameActivity));
 const bridgeJar = path.join(process.cwd(), "android", "app", "src", "main", "assets", "engine", "capri-glfw-bridge.jar");
 ok("own engine GLFW JNI bridge jar present", fs.existsSync(bridgeJar) && fs.statSync(bridgeJar).size > 0);
 const glfwJvmNative = fs.readFileSync(path.join(process.cwd(), "android", "engine", "native", "capri_jvm.c"), "utf8");
