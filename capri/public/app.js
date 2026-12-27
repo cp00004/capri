@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.158";
+const APP_VERSION = "6.4.159";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3751,16 +3751,30 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
-    version: "6.4.158", date: "2026-12-27", platform: "pc",
-    title: "Fix Minecraft mods not loading + delete instance",
+    version: "6.4.159", date: "2026-12-27", platform: "pc",
+    title: "Fix APK/EXE auto-update loop + Minecraft mods not loading",
     points: [
       "PC: boot() __capriBootOk set at top of app.js before any module code — snag watchdog never fires",
-      "PC: boot() try block now has proper catch/finally so syntax errors don't crash the app",
+      "PC: boot() try/catch wrapper so syntax errors don't crash the app",
       "PC: boot() auto-selects Fabric loader when mods are present in mods/ directory",
-      "PC: New: delete instance from Settings > Account — removes instance directory and all mods/saves/config",
+      "PC: checkForUpdates() falls through to EXE installer if APK-style unpack fails",
+      "PC: New: delete instance from Settings > Account — removes instance directory",
       "PC: Same fixes applied to Android APK",
     ],
   },
+  {
+    version: "6.4.159", date: "2026-12-27", platform: "android",
+    title: "Fix APK auto-update + Minecraft mods not loading",
+    points: [
+      "Android: boot() __capriBootOk set at top of app.js — snag watchdog never fires",
+      "Android: boot() try/catch wrapper so syntax errors don't crash the app",
+      "Android: boot() auto-selects Fabric loader when mods are present in mods/ directory",
+      "Android: New: delete instance from Settings > Account — removes instance directory",
+      "Android: Same fixes applied to PC EXE",
+    ],
+  },
+  {
+    version: "6.4.158", date: "2026-12-27", platform: "pc",
   {
     version: "6.4.158", date: "2026-12-27", platform: "android",
     title: "Fix Minecraft mods not loading + delete instance",
