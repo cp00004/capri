@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.155";
+const APP_VERSION = "6.4.156";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,22 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.156", date: "2026-12-27", platform: "pc",
+    title: "Fix Minecraft mods not loading - auto-select Fabric loader",
+    points: [
+      "PC: boot() try block now auto-selects Fabric loader when mods are present in the instance's mods/ directory but no loader was chosen - vanilla Minecraft previously ignored all mods",
+      "PC: Same fix applied to Android APK - mods placed in the instance's mods/ folder now load automatically with Fabric",
+    ],
+  },
+  {
+    version: "6.4.156", date: "2026-12-27", platform: "android",
+    title: "Fix Minecraft mods not loading - auto-select Fabric loader",
+    points: [
+      "Android: boot() try block now auto-selects Fabric loader when mods are present in the instance's mods/ directory but no loader was chosen - vanilla Minecraft previously ignored all mods",
+      "Android: Mods installed via Settings > Mods now load on launch without requiring manual loader selection",
+    ],
+  },
   {
     version: "6.4.155", date: "2026-12-27", platform: "pc",
     title: "Maintenance release synced with Android v6.4.155",
