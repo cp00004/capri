@@ -11,6 +11,7 @@ import android.provider.MediaStore;
 import android.util.Log;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
@@ -23,6 +24,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
@@ -89,6 +91,211 @@ final class CapriCraft {
 
     static File versionDir(Context context, String id) {
         return new File(versionsDir(context), id);
+    }
+
+    // ---- instances & mods ----
+
+    static String safeInstanceName(String name) {
+        String s = name == null ? "" : name.trim();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isLetterOrDigit(c) || c == '_' || c == '-' || c == '.') out.append(c);
+            else out.append('_');
+        }
+        String res = out.toString();
+        while (res.startsWith(".")) res = res.substring(1);
+        if (res.isEmpty() || "instances".equals(res) || "default".equalsIgnoreCase(res)) res = "default";
+        return res;
+    }
+
+    static File instancesRoot(Context context) {
+        return new File(root(context), "instances");
+    }
+
+    // Resolves an instance name (or a path inside Capri's minecraft root) to its
+    // real game directory. The default directory stays root(context) so vanilla
+    // worlds and saves keep working without an instance selected.
+    static File resolveInstanceDir(Context context, String instance) {
+        if (instance == null || instance.trim().isEmpty()) return root(context);
+        String s = instance.trim().replace('\\', '/');
+        String rootPath = root(context).getAbsolutePath().replace('\\', '/');
+        if (s.equals(rootPath) || s.startsWith(rootPath + "/")) return new File(s);
+        return new File(instancesRoot(context), safeInstanceName(s));
+    }
+
+    static File instanceDir(Context context, String instance) {
+        File dir = resolveInstanceDir(context, instance);
+        if (!dir.exists()) dir.mkdirs();
+        for (String sub : new String[] { "mods", "saves", "config", "resourcepacks", "shaderpacks" }) {
+            File d = new File(dir, sub);
+            if (!d.exists()) d.mkdirs();
+        }
+        return dir;
+    }
+
+    static File modsDir(Context context, String instance) {
+        File m = new File(resolveInstanceDir(context, instance), "mods");
+        if (!m.exists()) m.mkdirs();
+        return m;
+    }
+
+    static String cleanModName(String filename, String url) {
+        String raw = filename == null ? "" : filename.trim();
+        if (raw.isEmpty() && url != null) {
+            try {
+                String path = new URL(url).getPath();
+                int slash = path.lastIndexOf('/');
+                raw = slash >= 0 ? path.substring(slash + 1) : path;
+            } catch (Exception ignored) {}
+        }
+        int slash = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
+        if (slash >= 0) raw = raw.substring(slash + 1);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '-' || c == '+' || c == '(' || c == ')') out.append(c);
+            else out.append('_');
+        }
+        String name = out.toString();
+        while (name.startsWith(".")) name = name.substring(1);
+        if (name.isEmpty()) name = "mod.jar";
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (!lower.endsWith(".jar") && !lower.endsWith(".zip")) name += ".jar";
+        return name;
+    }
+
+    static JSONArray listMods(Context context, String instance) {
+        JSONArray arr = new JSONArray();
+        File[] files = modsDir(context, instance).listFiles((d, n) ->
+                !n.startsWith(".") && (n.toLowerCase(Locale.ROOT).endsWith(".jar") || n.toLowerCase(Locale.ROOT).endsWith(".zip")));
+        if (files == null) return arr;
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File f : files) if (f.isFile()) arr.put(f.getName());
+        return arr;
+    }
+
+    // Installs a real mod JAR into the active instance's mods directory, either
+    // by downloading its URL or by copying an already-downloaded local file.
+    static JSONObject installMod(Context context, String instance, String url,
+                                 String filename, String sourcePath) throws Exception {
+        File dir = modsDir(context, instance);
+        String name = cleanModName(filename, url);
+        File dest = new File(dir, name);
+        File tmp = new File(dir, "." + name + ".tmp");
+        if (tmp.exists()) tmp.delete();
+        try {
+            if (sourcePath != null && !sourcePath.trim().isEmpty()) {
+                File src = new File(sourcePath.trim());
+                if (!src.isFile()) throw new IOException("mod file not found: " + src.getPath());
+                try (InputStream in = new FileInputStream(src); OutputStream os = new FileOutputStream(tmp)) {
+                    copy(in, os);
+                }
+            } else {
+                if (url == null || !url.startsWith("http")) throw new IOException("missing mod download URL");
+                fetch(url, tmp, "", 0);
+            }
+            try (FileInputStream in = new FileInputStream(tmp)) {
+                if (in.read() != 'P' || in.read() != 'K') {
+                    throw new IOException("downloaded file is not a valid JAR/ZIP");
+                }
+            }
+            if (dest.exists() && !dest.delete()) throw new IOException("cannot replace existing mod " + name);
+            if (!tmp.renameTo(dest)) throw new IOException("cannot install mod into " + dir.getAbsolutePath());
+        } finally {
+            if (tmp.exists()) tmp.delete();
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("filename", name);
+        out.put("dir", dir.getAbsolutePath());
+        out.put("path", dest.getAbsolutePath());
+        Log.i(TAG, "installed mod " + name + " -> " + dest.getAbsolutePath());
+        return out;
+    }
+
+    static JSONObject removeMod(Context context, String instance, String filename) throws Exception {
+        String name = cleanModName(filename, "");
+        File f = new File(modsDir(context, instance), name);
+        boolean ok = f.isFile() && f.delete();
+        JSONObject out = new JSONObject();
+        out.put("ok", ok);
+        out.put("filename", name);
+        return out;
+    }
+
+    static JSONObject createInstance(Context context, String name, String version, String loader) throws IOException, JSONException {
+        File dir = instanceDir(context, name);
+        // Carry the player's existing worlds over to the new instance so mods
+        // apply to the world they were already playing.
+        copyTreeIfEmpty(new File(root(context), "saves"), new File(dir, "saves"));
+        File options = new File(root(context), "options.txt");
+        File instOptions = new File(dir, "options.txt");
+        if (options.isFile() && !instOptions.exists()) {
+            try (InputStream in = new FileInputStream(options); OutputStream out = new FileOutputStream(instOptions)) {
+                copy(in, out);
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("name", dir.getName());
+        out.put("path", dir.getAbsolutePath());
+        out.put("modsDir", new File(dir, "mods").getAbsolutePath());
+        out.put("version", version == null ? "" : version);
+        out.put("loader", loader == null ? "vanilla" : loader);
+        Log.i(TAG, "created instance " + dir.getName() + " at " + dir.getAbsolutePath());
+        return out;
+    }
+
+    // Delete an entire Minecraft instance directory (mods, saves, config, etc.).
+    static JSONObject deleteInstance(Context context, String name) throws Exception {
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("instance name is required");
+        }
+        File dir = instanceDir(context, name);
+        if (!dir.exists()) {
+            JSONObject out = new JSONObject();
+            out.put("ok", false);
+            out.put("error", "instance not found: " + name);
+            return out;
+        }
+        deleteTree(dir);
+        Log.i(TAG, "deleted instance " + dir.getName() + " at " + dir.getAbsolutePath());
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("name", dir.getName());
+        return out;
+    }
+
+    private static void deleteTree(File dir) {
+        if (dir == null || !dir.exists()) return;
+        File[] kids = dir.listFiles();
+        if (kids != null) {
+            for (File kid : kids) {
+                if (kid.isDirectory()) deleteTree(kid);
+                else kid.delete();
+            }
+        }
+        dir.delete();
+    }
+
+    private static void copyTreeIfEmpty(File src, File dst) throws IOException {
+        if (src == null || !src.isDirectory() || dst == null) return;
+        String[] existing = dst.list();
+        if (existing != null && existing.length > 0) return;
+        File[] kids = src.listFiles();
+        if (kids == null) return;
+        for (File kid : kids) {
+            File target = new File(dst, kid.getName());
+            if (kid.isDirectory()) {
+                if (!target.exists()) target.mkdirs();
+                copyTreeIfEmpty(kid, target);
+            } else if (kid.isFile() && !target.exists()) {
+                try (InputStream in = new FileInputStream(kid); OutputStream out = new FileOutputStream(target)) {
+                    copy(in, out);
+                }
+            }
+        }
     }
 
     // ---- status ----
@@ -301,6 +508,11 @@ final class CapriCraft {
     // Starts installing (if needed) and launching a version. Returns a short
     // status token to the web UI; progress is read through statusJson().
     static String start(final Context context, final String version, final String username, final String server) {
+        return start(context, version, username, server, "", "vanilla");
+    }
+
+    static String start(final Context context, final String version, final String username,
+                        final String server, final String instance, final String loader) {
         final Context app = context.getApplicationContext();
         currentApp = app;
         final String id = (version == null || version.trim().isEmpty()) ? DEFAULT_VERSION : version.trim();
@@ -326,7 +538,7 @@ final class CapriCraft {
                     install(app, id, true);
                 }
                 report(null, "launch", 96, "Opening Minecraft " + id);
-                launchGame(app, id, username, server);
+                launchGame(app, id, username, server, instance, loader);
                 report(null, "launch", 97, "Minecraft is starting");
             } catch (Throwable err) {
                 lastError = String.valueOf(err.getMessage() == null ? err : err.getMessage());
@@ -875,7 +1087,8 @@ final class CapriCraft {
 
     // Builds the JVM/program arguments for a version and opens Capri's game
     // surface. The game itself runs inside Capri's OpenJDK runtime.
-    private static void launchGame(Context app, String id, String username, String server) throws Exception {
+    private static void launchGame(Context app, String id, String username, String server,
+                                   String instance, String loader) throws Exception {
         File vdir = versionDir(app, id);
         if (!new File(vdir, id + ".json").isFile()) throw new IOException("version not installed: " + id);
         String name = sanitizeUsername(username);
@@ -884,14 +1097,37 @@ final class CapriCraft {
                 .putExtra("version", id)
                 .putExtra("username", name)
                 .putExtra("server", serverAddr)
+                .putExtra("instance", instance == null ? "" : instance.trim())
+                .putExtra("loader", loader == null ? "" : loader.trim())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         app.startActivity(i);
     }
 
     static JSONObject launchSpec(Context app, String id, String username, String server) throws Exception {
+        return launchSpec(app, id, username, server, "", "vanilla");
+    }
+
+    static JSONObject launchSpec(Context app, String id, String username, String server,
+                                 String instance, String loader) throws Exception {
         File vdir = versionDir(app, id);
         JSONObject v = new JSONObject(readText(new File(vdir, id + ".json")));
         boolean isLwjgl3 = false;
+
+        // ---- Auto-select Fabric loader when mods are present but no loader chosen ----
+        // Vanilla Minecraft does NOT scan the mods/ directory, so any mods installed
+        // via Capri's Mods & Packs tab would be silently ignored. Detect mods in the
+        // instance's mods folder and auto-switch to Fabric so they actually load.
+        String l = loader == null ? "" : loader.trim().toLowerCase(Locale.ROOT);
+        if (l.isEmpty() || "vanilla".equals(l)) {
+            File modsDir = modsDir(app, instance);
+            File[] modFiles = modsDir.listFiles((d, n) ->
+                    !n.startsWith(".") && (n.toLowerCase(Locale.ROOT).endsWith(".jar") || n.toLowerCase(Locale.ROOT).endsWith(".zip")));
+            if (modFiles != null && modFiles.length > 0) {
+                loader = "fabric";
+                l = "fabric";
+                Log.i(TAG, "Auto-selected Fabric loader for instance '" + instance + "' because mods are present in mods/");
+            }
+        }
         JSONArray versionLibraries = v.optJSONArray("libraries");
         if (versionLibraries != null) {
             for (int i = 0; i < versionLibraries.length(); i++) {
@@ -911,6 +1147,7 @@ final class CapriCraft {
         String nativesDir = app.getApplicationInfo().nativeLibraryDir;
         String name = sanitizeUsername(username);
         seedMojoDefaults(app);
+        File gameDir = instanceDir(app, instance);
 
         // Classpath: our Android bridge first, then libraries, then the client.
         StringBuilder cp = new StringBuilder();
@@ -1050,7 +1287,7 @@ final class CapriCraft {
         java.util.Map<String, String> sub = new java.util.HashMap<>();
         sub.put("auth_player_name", name);
         sub.put("version_name", id);
-        sub.put("game_directory", root(app).getAbsolutePath());
+        sub.put("game_directory", gameDir.getAbsolutePath());
         sub.put("assets_root", assets.getAbsolutePath());
         sub.put("game_assets", assets.getAbsolutePath());
         sub.put("assets_index_name", assetIndexId);
@@ -1253,6 +1490,12 @@ final class CapriCraft {
         if (!clientJarValid) {
             Log.w(TAG, "WARNING: client JAR does not contain " + mainClass + "; Minecraft will fail with ClassNotFoundException");
         }
+
+        // Apply the selected mod loader (Fabric / Quilt / legacy Forge) so mods
+        // placed in the instance's mods folder are actually loaded by Minecraft.
+        String loaderMainClass = applyModLoader(app, id, loader, cp, jvm, game);
+        if (loaderMainClass != null && !loaderMainClass.isEmpty()) mainClass = loaderMainClass;
+        sub.put("classpath", cp.toString());
 
         JSONObject out = new JSONObject();
         out.put("mainClass", mainClass);
@@ -1647,6 +1890,135 @@ final class CapriCraft {
         StringBuilder sb = new StringBuilder(d.length * 2);
         for (byte b : d) sb.append(String.format("%02x", b & 0xff));
         return sb.toString();
+    }
+
+    // ---- mod loaders (Fabric, Quilt, legacy Forge) ----
+
+    // Adds the loader's libraries to the classpath and returns its entry point.
+    // Vanilla instances return null so their behaviour is completely unchanged.
+    private static String applyModLoader(Context app, String id, String loader,
+                                         StringBuilder cp, List<String> jvm, List<String> game) throws Exception {
+        String l = loader == null ? "" : loader.trim().toLowerCase(Locale.ROOT);
+        if (l.isEmpty() || "vanilla".equals(l) || "all".equals(l)) return null;
+        File loaderDir = new File(root(app), "loaders");
+        if (!loaderDir.exists()) loaderDir.mkdirs();
+        if ("fabric".equals(l) || "quilt".equals(l)) {
+            boolean fabric = "fabric".equals(l);
+            String versionsUrl = fabric
+                    ? "https://meta.fabricmc.net/v2/versions/loader/" + URLEncoder.encode(id, "UTF-8")
+                    : "https://meta.quiltmc.org/v3/versions/loader/" + URLEncoder.encode(id, "UTF-8");
+            JSONArray entries = new JSONArray(fetchText(versionsUrl));
+            JSONObject chosen = pickStableLoader(entries);
+            if (chosen == null) {
+                throw new IOException((fabric ? "Fabric" : "Quilt") + " has no loader for Minecraft " + id);
+            }
+            String loaderVer = chosen.optJSONObject("loader") == null ? "" : chosen.optJSONObject("loader").optString("version", "");
+            String profileUrl = fabric
+                    ? "https://meta.fabricmc.net/v2/versions/loader/" + URLEncoder.encode(id, "UTF-8") + "/" + URLEncoder.encode(loaderVer, "UTF-8") + "/profile/json"
+                    : "https://meta.quiltmc.org/v3/versions/loader/" + URLEncoder.encode(id, "UTF-8") + "/" + URLEncoder.encode(loaderVer, "UTF-8") + "/profile/json";
+            JSONObject profile = new JSONObject(fetchText(profileUrl));
+            File profileFile = new File(loaderDir, l + "-" + safeInstanceName(id) + ".json");
+            writeText(profileFile, profile.toString());
+            JSONArray libs = profile.optJSONArray("libraries");
+            if (libs != null) {
+                for (int i = 0; i < libs.length(); i++) {
+                    JSONObject lib = libs.optJSONObject(i);
+                    if (lib == null || !rulesAllow(lib.optJSONArray("rules"))) continue;
+                    JSONObject dl = lib.optJSONObject("downloads");
+                    JSONObject art = dl == null ? null : dl.optJSONObject("artifact");
+                    if (art == null || art.optString("url", "").isEmpty()) continue;
+                    String path = art.optString("path", mavenPath(lib.optString("name", "")));
+                    if (path == null || path.isEmpty()) continue;
+                    File jar = new File(librariesDir(app), path);
+                    fetch(art.getString("url"), jar, art.optString("sha1", ""), art.optLong("size", 0));
+                    if (jar.isFile()) cp.append(jar.getAbsolutePath()).append(File.pathSeparator);
+                }
+            }
+            JSONObject args = profile.optJSONObject("arguments");
+            JSONArray jarr = args == null ? null : args.optJSONArray("jvm");
+            if (jarr != null) {
+                for (int i = 0; i < jarr.length(); i++) {
+                    String a = jarr.optString(i, "");
+                    // Android's OpenJDK does not accept every desktop HotSpot -XX flag.
+                    if (a.startsWith("-XX:")) continue;
+                    if (a.startsWith("-DFabricMcEmu=")) a = "-DFabricMcEmu=net.minecraft.client.main.Main";
+                    if (!a.isEmpty() && !jvm.contains(a)) jvm.add(a);
+                }
+            }
+            JSONArray garr = args == null ? null : args.optJSONArray("game");
+            if (garr != null) game.addAll(expandArgs(garr, new java.util.HashMap<>(), false));
+            String mc = profile.optString("mainClass", "");
+            if (!mc.isEmpty()) return mc;
+            JSONObject lm = chosen.optJSONObject("launcherMeta");
+            JSONObject mcs = lm == null ? null : lm.optJSONObject("mainClass");
+            return mcs == null ? "" : mcs.optString("client", "");
+        }
+        if ("forge".equals(l)) {
+            String[] parts = id.split("\\.");
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1].replaceAll("[^0-9]", "")) : 99;
+            if (minor >= 13) {
+                throw new IOException("Forge for Minecraft " + id + " needs the desktop Forge installer; on Android use Fabric or Quilt for this version, or Forge on 1.7.10-1.12.2.");
+            }
+            String promos = fetchText("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json");
+            JSONObject map = new JSONObject(promos).optJSONObject("promos");
+            String build = map == null ? "" : map.optString(id + "-recommended", map.optString(id + "-latest", ""));
+            if (build.isEmpty()) throw new IOException("No Forge build found for Minecraft " + id);
+            String artifact = id + "-" + build + "-" + id;
+            File forgeJar = new File(loaderDir, "forge-" + artifact + "-universal.jar");
+            fetch("https://maven.minecraftforge.net/net/minecraftforge/forge/" + artifact
+                    + "/forge-" + artifact + "-universal.jar", forgeJar, "", 0);
+            cp.append(forgeJar.getAbsolutePath()).append(File.pathSeparator);
+            File launchwrapper = new File(loaderDir, "launchwrapper-1.12.jar");
+            fetch("https://libraries.minecraft.net/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar",
+                    launchwrapper, "", 0);
+            cp.append(launchwrapper.getAbsolutePath()).append(File.pathSeparator);
+            if (!game.contains("--tweakClass")) {
+                game.add("--tweakClass");
+                game.add("cpw.mods.fml.common.launcher.FMLTweaker");
+            }
+            if (!game.contains("--versionType")) {
+                game.add("--versionType");
+                game.add("Forge");
+            }
+            return "net.minecraft.launchwrapper.Launch";
+        }
+        if ("neoforge".equals(l)) {
+            throw new IOException("Mod loader '" + l + "' is not available on CapriCraft Android yet. Choose Fabric or Quilt (or Forge on 1.7.10-1.12.2).");
+        }
+        throw new IOException("Unknown mod loader: " + loader);
+    }
+
+    private static JSONObject pickStableLoader(JSONArray entries) throws Exception {
+        JSONObject first = null;
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject e = entries.optJSONObject(i);
+            if (e == null) continue;
+            if (first == null) first = e;
+            JSONObject lv = e.optJSONObject("loader");
+            boolean stable = e.optBoolean("stable", false) || (lv != null && lv.optBoolean("stable", false));
+            if (stable) return e;
+        }
+        return first;
+    }
+
+    private static String fetchText(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", USER_AGENT);
+        c.setRequestProperty("Accept-Encoding", "identity");
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new IOException("HTTP " + code + " for " + url);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            try (InputStream in = new BufferedInputStream(c.getInputStream(), 65536)) {
+                copy(in, bos);
+            }
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            c.disconnect();
+        }
     }
 
     private static void seedMojoDefaults(Context app) {

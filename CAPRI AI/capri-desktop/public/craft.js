@@ -371,6 +371,74 @@
     if (modSource === "installed") renderInstalledMods();
   }
 
+  async function deleteInstance(instancePath) {
+    if (!instancePath || !confirm("Delete instance \"" + instancePath + "\" and all its mods, saves, and config? This cannot be undone.")) return false;
+    const n = native();
+    if (!n || !n.craftDeleteInstance) {
+      log("Delete not supported on this build");
+      return false;
+    }
+    try {
+      const r = await n.craftDeleteInstance({ name: instancePath });
+      if (r && r.ok) {
+        log("Deleted instance " + instancePath);
+        // Clear selection if we deleted the active instance
+        if (settings.instanceDir === instancePath) {
+          settings.instanceDir = "";
+          settings.modsDir = "";
+          selectedVersion = "";
+          saveSettings();
+        }
+        renderInstancesList();
+        renderPickerDropdown();
+        updateSummaryUI();
+        return true;
+      } else {
+        log("Delete failed: " + (r?.error || "unknown"));
+        return false;
+      }
+    } catch (err) {
+      log("Delete failed: " + (err.message || err));
+      return false;
+    }
+  }
+
+  function renderInstancesList() {
+    const box = $("craftInstancesList");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!craftInstances.length) {
+      box.innerHTML = `<div style="padding:24px;text-align:center;color:var(--craft-muted);font-size:13px">No instances yet. Create one to get started.</div>`;
+      return;
+    }
+    craftInstances.forEach((inst) => {
+      const card = document.createElement("div");
+      card.className = "craft-mod-card";
+      const isActive = settings.instanceDir === inst.path;
+      card.innerHTML = `
+        <div class="craft-mod-info">
+          <div class="craft-mod-title">${esc(inst.name)}</div>
+          <div class="craft-mod-meta"><span>${esc(inst.version || "?")}</span> <span>${esc(inst.loader || "vanilla")}</span> <span>${isActive ? "Active" : ""}</span></div>
+        </div>
+        <div class="craft-mod-actions">
+          <button class="craft-btn danger" onclick="deleteInstance('${esc(inst.path)}')" title="Delete instance">Delete</button>
+        </div>`;
+      card.onclick = (e) => {
+        if (e.target.tagName === "BUTTON") return;
+        const inst = craftInstances.find((x) => x.path === inst.path);
+        if (inst && inst.version) { selectedVersion = inst.version; settings.version = inst.version; }
+        settings.instanceDir = inst.path;
+        settings.modsDir = inst.path.replace(/[\\/]+$/, "") + "/mods";
+        saveSettings();
+        renderInstancesList();
+        renderPickerDropdown();
+        updateSummaryUI();
+        renderPickerDropdown();
+      };
+      box.appendChild(card);
+    });
+  }
+
   function renderInstalledMods() {
     const box = $("craftModResults");
     if (!box) return;
@@ -1014,6 +1082,7 @@
     if ($("craftRamRange")) $("craftRamRange").value = settings.ram;
     if ($("craftModsDir")) $("craftModsDir").value = settings.modsDir;
     renderCraftInstances();
+    renderInstancesList();
     refreshVersions();
     refreshMods();
     refreshAccounts();
@@ -1092,7 +1161,7 @@
       const instance = { name, path: result.path, version: selectedVersion, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
       try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
-      settings.instanceDir = result.path; settings.modsDir = result.path + "\\mods"; saveSettings(); renderCraftInstances(); refreshMods();
+      settings.instanceDir = result.path; settings.modsDir = result.path + "\\mods"; saveSettings(); renderCraftInstances(); renderInstancesList(); refreshMods();
       log(`Created ${loader} instance folder for Minecraft ${selectedVersion}: ${result.path}`);
       if (loader !== "vanilla") {
         log(`Installing ${loader} loader for ${selectedVersion}...`);
@@ -1124,7 +1193,7 @@
       const instance = { name, path: result.path, version, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
       try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
-      settings.instanceDir = result.path; settings.modsDir = result.path.replace(/[\\/]+$/, "") + "\\mods"; saveSettings(); renderCraftInstances(); refreshMods(); updateSummaryUI(); renderPickerDropdown();
+      settings.instanceDir = result.path; settings.modsDir = result.path.replace(/[\\/]+$/, "") + "\\mods"; saveSettings(); renderCraftInstances(); renderInstancesList(); refreshMods(); updateSummaryUI(); renderPickerDropdown();
       log(`Created ${loader} instance folder for Minecraft ${version}: ${result.path}`);
       if (loader !== "vanilla") {
         log(`Installing ${loader} loader for ${version}...`);

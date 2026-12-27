@@ -372,10 +372,87 @@ public class MainActivity extends BridgeActivity {
 
 		@JavascriptInterface
 		public String launchMinecraft(String server, String version, String username) {
+			return launchMinecraft(server, version, username, "", "vanilla");
+		}
+
+		@JavascriptInterface
+		public String launchMinecraft(String server, String version, String username, String instance, String loader) {
 			String addr = String.valueOf(server == null ? "" : server).trim();
 			String ver = String.valueOf(version == null ? "" : version).trim();
 			String user = String.valueOf(username == null ? "" : username).trim();
-			return CapriCraft.start(MainActivity.this, ver, user, addr);
+			String inst = String.valueOf(instance == null ? "" : instance).trim();
+			String ldr = String.valueOf(loader == null ? "" : loader).trim();
+			return CapriCraft.start(MainActivity.this, ver, user, addr, inst, ldr);
+		}
+
+		// Real mod/instance storage for Capri Craft's Mods & Packs tab. Files
+		// placed here are read by Minecraft from the instance's game directory.
+		@JavascriptInterface
+		public String craftCreateInstance(String json) {
+			try {
+				JSONObject o = new JSONObject(String.valueOf(json == null ? "{}" : json));
+				return CapriCraft.createInstance(MainActivity.this,
+						o.optString("name", ""), o.optString("version", ""), o.optString("loader", "vanilla")).toString();
+			} catch (Exception err) {
+				return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(err.getMessage() == null ? err : err.getMessage())) + "}";
+			}
+		}
+
+		@JavascriptInterface
+		public String craftDeleteInstance(String json) {
+			try {
+				JSONObject o = new JSONObject(String.valueOf(json == null ? "{}" : json));
+				return CapriCraft.deleteInstance(MainActivity.this,
+						o.optString("name", "")).toString();
+			} catch (Exception err) {
+				return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(err.getMessage() == null ? err : err.getMessage())) + "}";
+			}
+		}
+
+		@JavascriptInterface
+		public String craftModsDir(String instance) {
+			try {
+				return CapriCraft.modsDir(MainActivity.this, String.valueOf(instance == null ? "" : instance)).getAbsolutePath();
+			} catch (Exception err) {
+				return "";
+			}
+		}
+
+		@JavascriptInterface
+		public String craftListMods(String instance) {
+			try {
+				JSONObject o = new JSONObject();
+				o.put("ok", true);
+				o.put("mods", CapriCraft.listMods(MainActivity.this, String.valueOf(instance == null ? "" : instance)));
+				o.put("dir", CapriCraft.modsDir(MainActivity.this, String.valueOf(instance == null ? "" : instance)).getAbsolutePath());
+				return o.toString();
+			} catch (Exception err) {
+				return "{\"ok\":false,\"mods\":[],\"error\":" + JSONObject.quote(String.valueOf(err.getMessage() == null ? err : err.getMessage())) + "}";
+			}
+		}
+
+		@JavascriptInterface
+		public String craftModInstall(String json) {
+			try {
+				JSONObject o = new JSONObject(String.valueOf(json == null ? "{}" : json));
+				return CapriCraft.installMod(MainActivity.this,
+						o.optString("instance", ""),
+						o.optString("url", ""),
+						o.optString("filename", ""),
+						o.optString("sourcePath", "")).toString();
+			} catch (Exception err) {
+				return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(err.getMessage() == null ? err : err.getMessage())) + "}";
+			}
+		}
+
+		@JavascriptInterface
+		public String craftModRemove(String json) {
+			try {
+				JSONObject o = new JSONObject(String.valueOf(json == null ? "{}" : json));
+				return CapriCraft.removeMod(MainActivity.this, o.optString("instance", ""), o.optString("filename", "")).toString();
+			} catch (Exception err) {
+				return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(err.getMessage() == null ? err : err.getMessage())) + "}";
+			}
 		}
 
 		@JavascriptInterface

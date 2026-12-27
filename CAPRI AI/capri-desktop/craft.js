@@ -2,6 +2,13 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const native = () => window.capriNative || null;
+  const device = () => window.CapriDevice || null;
+  // Android's WebView exposes real mod/instance storage through CapriDevice.
+  const androidMods = () => !!(window.CapriDevice && typeof window.CapriDevice.craftListMods === "function");
+  const joinPath = (dir, child) => {
+    const base = String(dir || "").replace(/[\\/]+$/, "");
+    return base ? base + (base.includes("\\") ? "\\" : "/") + child : child;
+  };
 
   const SETTINGS_KEY = "capri-craft-settings-v1";
   const SERVERS_KEY = "capri-craft-servers-v1";
@@ -18,6 +25,8 @@
     ram: 2048,
     version: "",
     modsDir: "",
+    instanceName: "",
+    instanceLoader: "vanilla",
     accountId: "",
     design: { preset: "emerald", c1: "#10b981", c2: "#06b6d4", glow: 75, glass: true },
     touch: { enabled: true, layout: "stick", scale: 100, opacity: 85, sens: 10 },
@@ -167,6 +176,24 @@
   const writeMobileVersions = (list) => { try { localStorage.setItem(MOBILE_VERSIONS_KEY, JSON.stringify(list)); } catch {} };
   const readMobileMods = () => { try { return JSON.parse(localStorage.getItem(MOBILE_MODS_KEY) || "[]"); } catch { return []; } };
   const writeMobileMods = (list) => { try { localStorage.setItem(MOBILE_MODS_KEY, JSON.stringify(list)); } catch {} };
+  const activeInstanceName = () => {
+    if (settings.instanceName) return settings.instanceName;
+    const found = craftInstances.find((x) => x.path === settings.instanceDir);
+    return found ? found.name : "";
+  };
+  const activeLoader = () => {
+    if (settings.instanceLoader && settings.instanceLoader !== "vanilla") return settings.instanceLoader;
+    const found = craftInstances.find((x) => x.path === settings.instanceDir);
+    return found ? (found.loader || "vanilla") : "vanilla";
+  };
+  const selectInstance = (inst) => {
+    settings.instanceDir = inst ? inst.path : "";
+    settings.instanceName = inst ? (inst.name || "") : "";
+    settings.instanceLoader = inst ? (inst.loader || "vanilla") : "vanilla";
+    settings.modsDir = inst ? joinPath(inst.path, "mods") : "";
+    if (inst && inst.version) { selectedVersion = inst.version; settings.version = inst.version; }
+    saveSettings();
+  };
   function triggerFileDownload(url, filename) {
     try {
       const a = document.createElement("a");

@@ -95,6 +95,8 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
     private String currentVersion = "";
     private String currentUsername = "";
     private String currentServer = "";
+    private String currentInstance = "";
+    private String currentLoader = "";
 
     // Seven real-time launch stages with accurate progress ranges.
     private enum LaunchStage {
@@ -359,13 +361,16 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
         currentVersion = strExtra("version", CapriCraft.DEFAULT_VERSION);
         currentUsername = strExtra("username", "Player");
         currentServer = strExtra("server", "");
+        currentInstance = strExtra("instance", "");
+        currentLoader = strExtra("loader", "vanilla");
         setStage(LaunchStage.PREPARING, "Preparing to launch " + currentVersion + "...", 0, true);
-        Thread t = new Thread(() -> runGame(currentVersion, currentUsername, currentServer), "capri-mc-main");
+        Thread t = new Thread(() -> runGame(currentVersion, currentUsername, currentServer,
+                currentInstance, currentLoader), "capri-mc-main");
         t.setDaemon(false);
         t.start();
     }
 
-    private void runGame(String version, String username, String server) {
+    private void runGame(String version, String username, String server, String instance, String loader) {
         try {
             // Stage 1: Preparing Minecraft
             setStage(LaunchStage.PREPARING, "Preparing Minecraft " + version + "...", 5, true);
@@ -388,7 +393,7 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             // Stage 3: Initializing Java
             setStage(LaunchStage.INITIALIZING_JAVA, "Building launch...", 30, true);
             CapriCraft.report(null, "launch", 30, "Building launch...");
-            JSONObject spec = CapriCraft.launchSpec(getApplicationContext(), version, username, server);
+            JSONObject spec = CapriCraft.launchSpec(getApplicationContext(), version, username, server, instance, loader);
             int javaMajor = spec.optInt("javaMajorVersion", 21);
 
             // Diagnostics: log the resolved Java major and runtime directory.
@@ -715,7 +720,8 @@ public class CapriGameActivity extends Activity implements SurfaceHolder.Callbac
             errorOverlay.setVisibility(View.GONE);
             loadingOverlay.setVisibility(View.VISIBLE);
             setStage(LaunchStage.PREPARING, "Preparing to launch " + currentVersion + "...", 0, true);
-            Thread t = new Thread(() -> runGame(currentVersion, currentUsername, currentServer), "capri-mc-retry");
+            Thread t = new Thread(() -> runGame(currentVersion, currentUsername, currentServer,
+                    currentInstance, currentLoader), "capri-mc-retry");
             t.setDaemon(false);
             t.start();
         }
