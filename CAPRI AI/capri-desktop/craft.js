@@ -333,10 +333,7 @@
       row.onclick = () => {
         if (item.kind === "instance") {
           const inst = craftInstances.find((x) => x.path === item.id);
-          if (inst && inst.version) { selectedVersion = inst.version; settings.version = inst.version; }
-          settings.instanceDir = item.id;
-          settings.modsDir = item.id.replace(/[\\/]+$/, "") + "\\mods";
-          saveSettings();
+          selectInstance(inst);
           renderCraftInstances();
           refreshMods();
           updateSummaryUI();
@@ -344,9 +341,7 @@
         } else if (item.kind === "version" || item.kind === "installed") {
           selectedVersion = item.id;
           settings.version = item.id;
-          settings.instanceDir = "";
-          settings.modsDir = "";
-          saveSettings();
+          selectInstance(null);
           renderCraftInstances();
           refreshMods();
           updateSummaryUI();
@@ -381,14 +376,34 @@
     filtered.forEach((file) => {
       const row = document.createElement("li"); row.innerHTML = `<span>${esc(file)}</span>`;
       const add = document.createElement("button"); add.type = "button"; add.className = "craft-btn"; add.textContent = "+"; add.setAttribute("aria-label", `Add ${file}`);
-      add.onclick = async () => { const target = settings.modsDir || $("craftModsDir")?.value || ""; const result = await n?.craftCopyFolderFile?.({ sourceDir: source, targetDir: target, name: file }); if (result?.ok) { add.textContent = "Added"; await refreshMods(); } else log(`Could not add ${file}: ${result?.error || "choose a target mods folder"}`); };
+      add.onclick = async () => {
+        if (androidMods()) {
+          const result = JSON.parse(String(device().craftModInstall(JSON.stringify({
+            instance: activeInstanceName(),
+            sourcePath: joinPath(source, file),
+            filename: file,
+          })) || "{}"));
+          if (result.ok) { add.textContent = "Added"; log(`Added ${result.filename} -> ${result.dir}`); await refreshMods(); }
+          else log(`Could not add ${file}: ${result.error || "install failed"}`);
+          return;
+        }
+        const target = settings.modsDir || $("craftModsDir")?.value || "";
+        const result = await n?.craftCopyFolderFile?.({ sourceDir: source, targetDir: target, name: file });
+        if (result?.ok) { add.textContent = "Added"; await refreshMods(); } else log(`Could not add ${file}: ${result?.error || "choose a target mods folder"}`);
+      };
       row.appendChild(add); list.appendChild(row);
     });
   }
 
   async function refreshMods() {
     const n = native();
-    if (n && n.craftListMods) {
+    if (androidMods()) {
+      try {
+        const r = JSON.parse(String(device().craftListMods(activeInstanceName()) || "{}"));
+        mods = Array.isArray(r.mods) ? r.mods : [];
+        if (r.dir) settings.modsDir = r.dir;
+      } catch { mods = []; }
+    } else if (n && n.craftListMods) {
       try { mods = await n.craftListMods(settings.modsDir); } catch { mods = []; }
     } else {
       mods = readMobileMods().map((m) => m.filename || m.title || m);
@@ -413,13 +428,15 @@
         <div class="craft-mod-icon" style="display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--craft-accent)">JAR</div>
         <div class="craft-mod-info">
           <div class="craft-mod-title">${esc(m)}</div>
-          <div class="craft-mod-meta"><span>${native() ? "Local file" : "Downloaded on device"}</span></div>
+          <div class="craft-mod-meta"><span>${(native() || androidMods()) ? "Local file" : "Downloaded on device"}</span></div>
         </div>`;
       const btn = document.createElement("button");
       btn.className = "craft-btn danger";
       btn.textContent = "Remove";
       btn.onclick = async () => {
-        if (native()?.craftRemoveMod) {
+        if (androidMods()) {
+          device().craftModRemove(JSON.stringify({ instance: activeInstanceName(), filename: m }));
+        } else if (native()?.craftRemoveMod) {
           await native().craftRemoveMod(m, settings.modsDir);
         } else {
           writeMobileMods(readMobileMods().filter((x) => (x.filename || x.title || x) !== m));
@@ -519,6 +536,44 @@
       btn.className = "craft-btn";
       btn.textContent = "Install";
       btn.onclick = async () => {
+        if (androidMods()) {
+          btn.disabled = true;
+          btn.textContent = "Downloading...";
+          try {
+            const ver = modVersionFilter !== "all" ? modVersionFilter : (settings.version || selectedVersion);
+            let fileUrl = "", fileName = `${h.slug || h.id}.jar`;
+            if (h.source === "modrinth") {
+              const vp = new URLSearchParams();
+              if (ver) vp.set("game_versions", JSON.stringify([ver]));
+              if (loader !== "all" && (type === "mod" || type === "modpack")) vp.set("loaders", JSON.stringify([loader]));
+              let vlist = await (await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(h.id)}/version?` + vp.toString())).json();
+              if (!Array.isArray(vlist) || !vlist.length) {
+                vlist = await (await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(h.id)}/version`)).json();
+              }
+              const chosen = Array.isArray(vlist) ? vlist[0] : null;
+              const file = chosen && ((chosen.files || []).find((f) => f.primary) || (chosen.files || [])[0]);
+              if (file && file.url) { fileUrl = file.url; fileName = file.filename || fileName; }
+            } else if (h.source === "curseforge") {
+              const cf = await (await fetch(`https://api.curse.tools/v1/cf/mods/${encodeURIComponent(h.id)}/files`)).json();
+              const files = cf.data || [];
+              const chosen = (ver ? files.find((f) => (f.gameVersions || []).includes(ver)) : null) || files[0];
+              if (chosen && chosen.downloadUrl) { fileUrl = chosen.downloadUrl; fileName = chosen.fileName || fileName; }
+            }
+            if (!fileUrl) throw new Error("Direct download unavailable");
+            const r = JSON.parse(String(device().craftModInstall(JSON.stringify({
+              instance: activeInstanceName(), url: fileUrl, filename: fileName,
+            })) || "{}"));
+            if (!r.ok) throw new Error(r.error || "install failed");
+            btn.textContent = "Installed";
+            log(`Installed ${r.filename} -> ${r.dir}`);
+            await refreshMods();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Install";
+            log(`Mod install failed: ${err.message || err}`);
+          }
+          return;
+        }
         if (!native()?.craftModInstall) {
           btn.disabled = true;
           btn.textContent = "Downloading...";
@@ -833,7 +888,7 @@
       if ($("craftProgressText")) $("craftProgressText").textContent = "1%";
       log("Starting Capri's built-in Minecraft Java engine (" + ver + ")...");
       let reply = "";
-      try { reply = String(device.launchMinecraft(serverAddr || "", ver, user) || ""); }
+      try { reply = String(device.launchMinecraft(serverAddr || "", ver, user, activeInstanceName(), activeLoader()) || ""); }
       catch (err) { reply = "err:" + (err.message || err); }
       if (reply.startsWith("err:")) {
         const code = reply.slice(4);
@@ -1109,17 +1164,19 @@
       const loader = $("craftVersionLoader")?.value || "vanilla";
       const nativeBridge2 = native();
       let result2 = null;
-      if (nativeBridge2?.craftCreateInstanceFolder) {
+      if (androidMods()) {
+        result2 = JSON.parse(String(device().craftCreateInstance(JSON.stringify({ name, version: selectedVersion, loader })) || "{}"));
+      } else if (nativeBridge2?.craftCreateInstanceFolder) {
         result2 = await nativeBridge2.craftCreateInstanceFolder({ name, parent, version: selectedVersion, loader });
       } else {
         const safeName = name.replace(/[^a-zA-Z0-9_-]/g, "_");
         result2 = { ok: true, path: "capri-craft://" + safeName + "/" + selectedVersion };
       }
       if (!result2?.ok) { log(`Could not create instance: ${result2?.error || "desktop app required"}`); return; }
-      const instance = { name, path: result.path, version: selectedVersion, loader };
+      const instance = { name: result.name || name, path: result.path, version: selectedVersion, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
       try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
-      settings.instanceDir = result.path; settings.modsDir = result.path + "\\mods"; saveSettings(); renderCraftInstances(); refreshMods();
+      selectInstance(instance); renderCraftInstances(); refreshMods();
       log(`Created ${loader} instance folder for Minecraft ${selectedVersion}: ${result.path}`);
       if (loader !== "vanilla") {
         log(`Installing ${loader} loader for ${selectedVersion}...`);
@@ -1140,7 +1197,9 @@
       if (!name) { log("Enter an instance name first."); return; }
       const nativeBridge = native();
       let result = null;
-      if (nativeBridge?.craftCreateInstanceFolder) {
+      if (androidMods()) {
+        result = JSON.parse(String(device().craftCreateInstance(JSON.stringify({ name, version, loader })) || "{}"));
+      } else if (nativeBridge?.craftCreateInstanceFolder) {
         result = await nativeBridge.craftCreateInstanceFolder({ name, version, loader });
       } else {
         // Mobile / no native bridge: create a virtual instance stored in localStorage
@@ -1148,10 +1207,10 @@
         result = { ok: true, path: "capri-craft://" + safeName + "/" + version };
       }
       if (!result?.ok) { log(`Could not create instance: ${result?.error || "desktop app required"}`); return; }
-      const instance = { name, path: result.path, version, loader };
+      const instance = { name: result.name || name, path: result.path, version, loader };
       craftInstances = [instance, ...craftInstances.filter((x) => x.path !== instance.path)];
       try { localStorage.setItem("capri-craft-instances-v1", JSON.stringify(craftInstances)); } catch {}
-      settings.instanceDir = result.path; settings.modsDir = result.path.replace(/[\\/]+$/, "") + "\\mods"; saveSettings(); renderCraftInstances(); refreshMods(); updateSummaryUI(); renderPickerDropdown();
+      selectInstance(instance); renderCraftInstances(); refreshMods(); updateSummaryUI(); renderPickerDropdown();
       log(`Created ${loader} instance folder for Minecraft ${version}: ${result.path}`);
       if (loader !== "vanilla") {
         log(`Installing ${loader} loader for ${version}...`);
@@ -1160,8 +1219,14 @@
       const f = $("craftNewInstanceForm"); if (f) f.style.display = "none";
     });
 
-    $("craftModsInstanceSelect")?.addEventListener("change", (e) => { settings.instanceDir = e.target.value || ""; settings.modsDir = settings.instanceDir ? settings.instanceDir + "\\mods" : ""; saveSettings(); refreshMods(); });
-    $("craftChooseModsTarget")?.addEventListener("click", async () => { const folder = await native()?.craftChooseFolder?.(settings.modsDir); if (folder) { settings.modsDir = folder; settings.instanceDir = ""; saveSettings(); renderCraftInstances(); refreshMods(); } });
+    $("craftModsInstanceSelect")?.addEventListener("change", (e) => {
+      const inst = craftInstances.find((x) => x.path === e.target.value) || null;
+      selectInstance(inst);
+      refreshMods();
+      updateSummaryUI();
+      renderPickerDropdown();
+    });
+    $("craftChooseModsTarget")?.addEventListener("click", async () => { const folder = await native()?.craftChooseFolder?.(settings.modsDir); if (folder) { selectInstance(null); settings.modsDir = folder; saveSettings(); renderCraftInstances(); refreshMods(); } });
 
     // Mods & Packs page
     document.querySelectorAll("#craftModSourceTabs .craft-chip").forEach((c) => {

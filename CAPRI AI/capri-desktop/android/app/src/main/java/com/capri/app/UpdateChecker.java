@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -36,18 +37,14 @@ final class UpdateChecker {
 	static final String CHANNEL = "capri_updates";
 	static final int NOTIFICATION_ID = 4712;
 	private static final String PREFS = "capri-updates";
+	private static final String TAG = "CapriUpdate";
 
 	private UpdateChecker() {}
 
 	static void check(Context context) {
 		try {
-			// Query GitHub API first (zero Fastly CDN lag), fall back to raw.githubusercontent.com.
-			String json = fetch(VERSION_API_URL + "?t=" + System.currentTimeMillis(), 8_000, "application/vnd.github.raw+json");
-			if (json == null || !json.trim().startsWith("{")) {
-				json = fetch(VERSION_URL + "?t=" + System.currentTimeMillis(), 8_000, "application/json");
-			}
-			if (json == null) return;
-			JSONObject feed = new JSONObject(json);
+			JSONObject feed = readFeed();
+			if (feed == null) return;
 			String version = feed.optString("version", "").trim();
 			String apk = feed.optString("apk", "").trim();
 			String sha = feed.optString("apkSha256", "").trim();
@@ -60,6 +57,41 @@ final class UpdateChecker {
 			prefs.edit().putString("notified", version).apply();
 		} catch (Exception err) {
 			/* offline or bad feed: the next alarm tries again */
+		}
+	}
+
+	// Both global feeds must agree on the announced version and APK hash. A
+	// half-propagated feed used to advertise a new build while the release still
+	// served the old APK, so the byte-for-byte check always failed.
+	private static JSONObject readFeed() {
+		String api = fetch(VERSION_API_URL + "?t=" + System.currentTimeMillis(), 8_000, "application/vnd.github.raw+json");
+		String raw = fetch(VERSION_URL + "?t=" + System.currentTimeMillis(), 8_000, "application/json");
+		JSONObject a = parseFeed(api);
+		JSONObject b = parseFeed(raw);
+		if (a == null) return b;
+		if (b == null) return a;
+		String av = a.optString("version", "").trim();
+		String bv = b.optString("version", "").trim();
+		if (!av.equals(bv)) {
+			Log.w(TAG, "update feeds disagree (" + av + " vs " + bv + "), waiting for both to converge");
+			return null;
+		}
+		String ash = a.optString("apkSha256", "").trim();
+		String bsh = b.optString("apkSha256", "").trim();
+		if (!ash.isEmpty() && !bsh.isEmpty() && !ash.equalsIgnoreCase(bsh)) {
+			Log.w(TAG, "update feeds disagree on apkSha256, waiting for both to converge");
+			return null;
+		}
+		return b;
+	}
+
+	private static JSONObject parseFeed(String json) {
+		if (json == null || !json.trim().startsWith("{")) return null;
+		try {
+			JSONObject o = new JSONObject(json);
+			return o.optString("version", "").trim().isEmpty() ? null : o;
+		} catch (Exception err) {
+			return null;
 		}
 	}
 
@@ -116,10 +148,11 @@ final class UpdateChecker {
 
 	// Already on disk and still the published build? Opening it is instant, so a
 	// cancelled installer or a second tap never re-downloads the whole APK.
-	static boolean installCached(Context context, String apkUrl, String sha, long size) {
-		try {
-			String[] meta = resolveMeta(apkUrl, sha, size);
-			long want = Long.parseLong(meta[1]);
+  	static boolean installCached(Context context, String apkUrl, String sha, long size) {
+  		try {
+  			String[] meta = resolveMeta(apkUrl, sha, size);
+  			if (meta == null) return false;
+  			long want = Long.parseLong(meta[1]);
 			File out = cacheFile(context);
 			if (!isReady(context, out, meta[0], want)) return false;
 			openInstaller(context, out);
@@ -147,8 +180,9 @@ final class UpdateChecker {
 	// caller opens the installer once this returns true.
 	static boolean downloadAndInstall(Context context, String apkUrl, String sha, long size, Progress progress) {
 		File out = cacheFile(context);
-		String[] meta = resolveMeta(apkUrl, sha, size);
-		String hash = meta[0];
+  		String[] meta = resolveMeta(apkUrl, sha, size);
+  		if (meta == null) return false;
+  		String hash = meta[0];
 		long want;
 		try { want = Long.parseLong(meta[1]); } catch (Exception err) { want = 0; }
 

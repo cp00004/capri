@@ -211,7 +211,31 @@ for (const f of ["clip-math.js", "stt-cache.js", "dev.js", "app.js", "cut.js", "
     }
     if (f === "app.js") {
       ok(`packaged app.js APP_VERSION is ${pkgVersion}`, text.includes(`APP_VERSION = "${pkgVersion}"`));
+      try {
+        execFileSync(process.execPath, ["--check", p], { stdio: "pipe" });
+        ok("packaged app.js has valid JavaScript syntax", true);
+      } catch (e) {
+        ok("packaged app.js has valid JavaScript syntax", false, String(e.stderr || e.message).split("\n")[1] || "");
+      }
     }
+    if (f === "index.html") {
+      ok(`packaged index.html cache-bust is ${pkgVersion}`, text.includes(`?v=${pkgVersion}`)
+        && !/\?v=6\.4\.(15[0-9])/.test(text));
+    }
+  }
+  const packagedCraft = path.join(appRoot, "public", "craft.js");
+  if (fs.existsSync(packagedCraft)) {
+    try {
+      execFileSync(process.execPath, ["--check", packagedCraft], { stdio: "pipe" });
+      ok("packaged craft.js has valid JavaScript syntax", true);
+    } catch (e) {
+      ok("packaged craft.js has valid JavaScript syntax", false);
+    }
+    const craftSrc = fs.readFileSync(packagedCraft, "utf8");
+    ok("packaged craft.js uses Android's native mod/instance bridge",
+      /androidMods\(\)/.test(craftSrc) && /device\(\)\.craftModInstall/.test(craftSrc)
+      && /device\(\)\.craftCreateInstance/.test(craftSrc)
+      && /launchMinecraft\(serverAddr \|\| "", ver, user, activeInstanceName\(\), activeLoader\(\)\)/.test(craftSrc));
   }
   try {
     execFileSync(process.execPath, [path.join(__dirname, "verify-cut.cjs"), appRoot], { stdio: "inherit" });
@@ -231,7 +255,16 @@ if (fs.existsSync(androidPub)) {
       const feed = JSON.parse(text);
       ok(`android feed version is ${pkgVersion}`, feed.version === pkgVersion, `got ${feed.version}`);
     }
-    if (f === "app.js") ok(`android app.js APP_VERSION is ${pkgVersion}`, text.includes(`APP_VERSION = "${pkgVersion}"`));
+    if (f === "app.js") {
+      ok(`android app.js APP_VERSION is ${pkgVersion}`, text.includes(`APP_VERSION = "${pkgVersion}"`));
+      ok("android assets app.js matches desktop public/app.js",
+        crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")
+          === crypto.createHash("sha256").update(fs.readFileSync("public/app.js")).digest("hex"));
+    }
+    if (f === "index.html") {
+      ok(`android assets index.html cache-bust is ${pkgVersion}`, text.includes(`?v=${pkgVersion}`)
+        && !/\?v=6\.4\.(15[0-9])/.test(text));
+    }
     if (f === "cut.js") ok("android card drags release the playhead hit area", text.includes('document.body.classList.add("cut-look-dragging")')
       && text.includes('document.body.classList.remove("cut-look-dragging")'));
     if (f === "cut.css") {
@@ -240,6 +273,12 @@ if (fs.existsSync(androidPub)) {
       ok("android playhead lets card drops pass through", text.includes("body.cut-look-dragging .cut-playhead")
         && text.includes("body.cut-look-dragging .cut-playhead::before"));
     }
+  }
+  const androidCraft = path.join(androidPub, "craft.js");
+  if (fs.existsSync(androidCraft)) {
+    ok("android assets craft.js matches desktop public/craft.js",
+      crypto.createHash("sha256").update(fs.readFileSync(androidCraft)).digest("hex")
+        === crypto.createHash("sha256").update(fs.readFileSync("public/craft.js")).digest("hex"));
   }
 }
 
@@ -373,7 +412,23 @@ if (fs.existsSync(mainActivityPath)) {
   ok("own engine bridge exposes probe/status", /engineProbe/.test(src) && /engineStatus/.test(src));
   ok("PLAY routes to CapriCraft (no PojavManager)", /CapriCraft\.start/.test(src) && !/PojavManager/.test(src));
   ok("CapriCraft status bridge exposed to web UI", /craftStatus/.test(src) && /launchMinecraft/.test(src));
+  ok("Android bridge creates, deletes, lists and installs real mods and instances",
+    /craftCreateInstance/.test(src) && /craftDeleteInstance/.test(src)
+    && /craftListMods/.test(src) && /craftModInstall/.test(src) && /craftModRemove/.test(src)
+    && /launchMinecraft\(String server, String version, String username, String instance, String loader\)/.test(src));
 }
+const mainCraftSrc = fs.existsSync(craftJava) ? fs.readFileSync(craftJava, "utf8") : "";
+ok("CapriCraft uses per-instance game_directory and applies mod loaders",
+  /resolveInstanceDir/.test(mainCraftSrc) && /instanceDir\(app, instance\)/.test(mainCraftSrc)
+  && /game_directory/.test(mainCraftSrc) && /applyModLoader/.test(mainCraftSrc)
+  && /Auto-selected Fabric loader/.test(mainCraftSrc));
+const updateCheckerSrc = fs.readFileSync(path.join(appJavaDir, "UpdateChecker.java"), "utf8");
+ok("Android updater requires both global feeds to agree before downloading",
+  /readFeed\(\)/.test(updateCheckerSrc) && /VERSION_API_URL/.test(updateCheckerSrc)
+  && /update feeds disagree/.test(updateCheckerSrc));
+const desktopMainSrc = fs.readFileSync(path.join(process.cwd(), "electron", "main.cjs"), "utf8");
+ok("Desktop updater waits for both feeds to agree before downloading",
+  /feeds disagree/.test(desktopMainSrc) && /UPDATE_FEED_API/.test(desktopMainSrc));
 const craftPath = path.join(appJavaDir, "CapriCraft.java");
 if (fs.existsSync(craftPath)) {
   const src = fs.readFileSync(craftPath, "utf8");

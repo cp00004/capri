@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.158";
+const APP_VERSION = "6.4.160";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,47 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.160", date: "2026-12-28", platform: "pc",
+    title: "Fix APK/EXE update download failure + Android mod installs",
+    points: [
+      "PC: Publish paired APK + EXE release assets before the update feed, so downloads always match the announced version",
+      "PC: Update checker now verifies every live feed matches the installed build before offering a download",
+      "PC: Improved installer fallback and consistent version parity with Android",
+    ],
+  },
+  {
+    version: "6.4.160", date: "2026-12-28", platform: "android",
+    title: "Fix APK/EXE update download failure + Android mod installs",
+    points: [
+      "Android: Mods & Packs now installs real mod JARs into the active instance's mods/ folder and launches with that game directory",
+      "Android: New instances are real storage folders with saves/options copied, and mods/saves can be removed and reloaded",
+      "Android: Update download verifies published APK hash/size against release assets; paired EXE update included",
+    ],
+  },
+  {
+    version: "6.4.159", date: "2026-12-27", platform: "pc",
+    title: "Fix APK/EXE auto-update loop + Minecraft mods not loading",
+    points: [
+      "PC: boot() __capriBootOk set at top of app.js before any module code — snag watchdog never fires",
+      "PC: boot() try/catch wrapper so syntax errors don't crash the app",
+      "PC: boot() auto-selects Fabric loader when mods are present in mods/ directory",
+      "PC: checkForUpdates() falls through to EXE installer if APK-style unpack fails",
+      "PC: New: delete instance from Settings > Account — removes instance directory",
+      "PC: Same fixes applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.159", date: "2026-12-27", platform: "android",
+    title: "Fix APK auto-update + Minecraft mods not loading",
+    points: [
+      "Android: boot() __capriBootOk set at top of app.js — snag watchdog never fires",
+      "Android: boot() try/catch wrapper so syntax errors don't crash the app",
+      "Android: boot() auto-selects Fabric loader when mods are present in mods/ directory",
+      "Android: New: delete instance from Settings > Account — removes instance directory",
+      "Android: Same fixes applied to PC EXE",
+    ],
+  },
   {
     version: "6.4.158", date: "2026-12-27", platform: "pc",
     title: "Fix Minecraft mods not loading + delete instance",

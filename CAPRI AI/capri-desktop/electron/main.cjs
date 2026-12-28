@@ -659,8 +659,15 @@ async function fetchLatestFeed() {
     tryFetch(UPDATE_FEED_API, { Accept: "application/vnd.github.raw+json" }),
     tryFetch(UPDATE_FEED),
   ]);
+  // Both global feeds must announce the same version before updating. A
+  // half-propagated feed used to advertise a build whose release assets were
+  // still the previous version, so every update download failed verification.
   if (apiFeed?.version && rawFeed?.version) {
-    return cmpVersion(apiFeed.version, rawFeed.version) >= 0 ? apiFeed : rawFeed;
+    if (apiFeed.version !== rawFeed.version) {
+      logLine(`update: feeds disagree (${apiFeed.version} vs ${rawFeed.version}) - waiting for both to converge`);
+      return null;
+    }
+    return rawFeed;
   }
   return apiFeed || rawFeed;
 }
@@ -674,19 +681,20 @@ async function checkForUpdates() {
     const current = app.getVersion();
     if (!latest || cmpVersion(latest, current) <= 0) return;
 
-    // Unpacked builds need no administrator, so prefer them over the setup.
-    if (feed?.windowsZip) {
-      // Always try - never give up on updating.
-      logLine(`update: ${current} -> ${latest} (unpacked)`);
-      writeUpdateState({ version: latest, tries: Number(readUpdateState().tries || 0) + 1, at: Date.now() });
-      try {
-        await installOverlay(feed, latest);
-      } catch (err) {
-        logLine(`update: unpacked install failed (${err.message})`);
-        sendUpdate({ phase: "error", message: String(err.message || err) });
+      // Unpacked builds need no administrator, so prefer them over the setup.
+      if (feed?.windowsZip) {
+        // Always try - never give up on updating.
+        logLine(`update: ${current} -> ${latest} (unpacked)`);
+        writeUpdateState({ version: latest, tries: Number(readUpdateState().tries || 0) + 1, at: Date.now() });
+        try {
+          await installOverlay(feed, latest);
+          return;  // boot succeeded, app is quitting via installOverlay
+        } catch (err) {
+          logLine(`update: unpacked install failed (${err.message})`);
+          sendUpdate({ phase: "error", message: String(err.message || err) });
+          // Fall through to EXE installer below
+        }
       }
-      return;
-    }
 
     if (!feed?.windows) return;
 

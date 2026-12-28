@@ -66,4 +66,28 @@ const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
   const claimed = (s.match(/^([a-f0-9]{64})/i) || [])[1];
   const real = sha256(fs.readFileSync("android/app/build/outputs/apk/release/app-release.apk"));
   console.log(`\napk sha256 sidecar ${claimed === real ? "PASS" : "FAIL"}: claims ${claimed?.slice(0, 16)}, actual ${real.slice(0, 16)}`);
+
+  // The exact failure we are fixing: a live feed advertised a new APK hash
+  // while the release still served the previous build, so every update failed
+  // byte-for-byte verification on APK and EXE alike.
+  const pkg = JSON.parse(fs.readFileSync("package.json", "utf8").replace(/^\uFEFF/, ""));
+  const localApk = fs.readFileSync("android/app/build/outputs/apk/release/app-release.apk");
+  const wantSize = localApk.length;
+  const feedUrls = [
+    "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json",
+    "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/public/version.json",
+    "https://api.github.com/repos/cp00004/capri/contents/version.json",
+  ];
+  for (const url of feedUrls) {
+    const headers = url.includes("api.github.com")
+      ? { ...H, Accept: "application/vnd.github.raw+json" } : H;
+    const res = await fetch(`${url}?t=${Date.now()}`, { headers, cache: "no-store" });
+    try {
+      const j = await res.json();
+      const match = res.ok && j.version === pkg.version && j.apkSha256 === real && j.apkSize === wantSize;
+      console.log(`feed ${match ? "PASS" : "FAIL"}  ${url}  version=${j.version} sha=${String(j.apkSha256 || "").slice(0, 12)}`);
+    } catch {
+      console.log(`feed FAIL  ${url}  HTTP ${res.status}`);
+    }
+  }
 })();
