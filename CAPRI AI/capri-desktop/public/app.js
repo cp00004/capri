@@ -189,7 +189,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.160";
+const APP_VERSION = "6.4.161";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -3750,6 +3750,24 @@ function paintAvatar(dataUrl) {
 /* -------------------------------------------------------------- update log */
 
 const UPDATE_LOG = [
+  {
+    version: "6.4.161", date: "2026-12-28", platform: "pc",
+    title: "Season 2 cyberpunk main page",
+    points: [
+      "PC: Main page redesigned — neon cyberpunk Season 2 theme on the header, rail, stage, command deck and chat",
+      "PC: Settings sheet restyled to match (tabs, fields, buttons, input focus)",
+      "PC: Sub-apps (Cut, Live, Craft, Dev) untouched",
+    ],
+  },
+  {
+    version: "6.4.161", date: "2026-12-28", platform: "android",
+    title: "Season 2 cyberpunk main page",
+    points: [
+      "Android: Main page redesigned — neon cyberpunk Season 2 theme on the header, rail, stage, command deck and chat",
+      "Android: Settings sheet restyled to match (tabs, fields, buttons, input focus)",
+      "Android: Sub-apps (Cut, Live, Craft, Dev) untouched",
+    ],
+  },
   {
     version: "6.4.160", date: "2026-12-28", platform: "pc",
     title: "Fix APK/EXE update download failure + Android mod installs",

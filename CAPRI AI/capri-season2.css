@@ -1,0 +1,622 @@
+/* ============================================================
+   CAPRI // SEASON 2 — NEON CYBERPUNK SHELL
+   Scope: the main page only (header, rail, stage, dock, chat,
+   settings sheet). Sub-apps (Cut / Live / Craft / Dev) keep
+   their own styles and are explicitly excluded.
+   ============================================================ */
+
+/* ---------- palette ---------- */
+html:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) {
+  --frame-clip: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px);
+  --s2-bg: #06030e;
+  --s2-bg-2: #0b0518;
+  --s2-panel: rgba(11, 5, 26, .82);
+  --s2-panel-2: rgba(17, 8, 38, .9);
+  --s2-line: rgba(150, 92, 255, .28);
+  --s2-line-hot: rgba(255, 45, 111, .6);
+  --s2-pink: #ff2d6f;
+  --s2-cyan: #21e6ff;
+  --s2-lime: #7dffb2;
+  --s2-violet: #9b6bff;
+  --s2-ink: #f1e9ff;
+  --s2-dim: #b3a1d4;
+  --s2-faint: #7b689d;
+
+  --bg: var(--s2-bg);
+  --panel: var(--s2-panel);
+  --line: var(--s2-line);
+  --line-2: rgba(163, 107, 255, .42);
+  --line-hot: var(--s2-line-hot);
+  --pink: var(--s2-pink);
+  --mint: var(--s2-lime);
+  --cyan: var(--s2-cyan);
+  --white: var(--s2-ink);
+  --ink: var(--s2-ink);
+  --ink-dim: var(--s2-dim);
+  --ink-faint: var(--s2-faint);
+  --accent: var(--user-accent, var(--s2-pink));
+  --accent-soft: var(--user-accent-soft, rgba(255, 45, 111, .18));
+  --font: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+/* ---------- ambient canvas: neon grid + horizon glow ---------- */
+html:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) {
+  background:
+    radial-gradient(1200px 700px at 50% -10%, rgba(155, 107, 255, .16), transparent 62%),
+    radial-gradient(900px 600px at 12% 108%, rgba(33, 230, 255, .10), transparent 64%),
+    radial-gradient(820px 520px at 92% -8%, rgba(255, 45, 111, .12), transparent 62%),
+    linear-gradient(rgba(150, 92, 255, .05) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(90deg, rgba(150, 92, 255, .05) 1px, transparent 1px) 0 0 / 46px 46px,
+    linear-gradient(180deg, #06030e 0%, #080414 46%, #0a0518 100%) !important;
+  background-attachment: fixed !important;
+  color: var(--s2-ink);
+  font-family: var(--font);
+}
+
+/* bring the chrome back on */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .grain,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .glow,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .os-chrome,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chrome-corner,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chrome-wing,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-cadre > .cadre-corner,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-tag,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-link,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hex-glow,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .arcs,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-head,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-meta,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-ticks,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .idplate,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hatch,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-hatch,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .slashes,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-foot {
+  display: revert !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .grain { opacity: .07; mix-blend-mode: screen; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .glow {
+  display: block !important;
+  left: 50%;
+  top: 52%;
+  width: min(72vw, 900px);
+  height: min(72vw, 900px);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(155, 107, 255, .16), rgba(255, 45, 111, .07) 42%, transparent 68%);
+  filter: blur(24px);
+  opacity: .55;
+  pointer-events: none;
+  z-index: 0;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .os-chrome { display: block !important; }
+
+/* ---------- header ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .top {
+  background: linear-gradient(180deg, rgba(10, 5, 22, .94), rgba(8, 4, 18, .78)) !important;
+  border-bottom: 1px solid var(--s2-line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .top::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--s2-pink) 18%, var(--s2-violet) 50%, var(--s2-cyan) 82%, transparent);
+  box-shadow: 0 0 18px rgba(255, 45, 111, .55), 0 0 26px rgba(33, 230, 255, .35);
+  opacity: .9;
+  pointer-events: none;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .brand-mark {
+  color: var(--s2-pink);
+  border: 1px solid rgba(255, 45, 111, .55);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 45, 111, .22), transparent 68%),
+    linear-gradient(180deg, rgba(155, 107, 255, .18), rgba(6, 3, 14, .6));
+  box-shadow: inset 0 0 0 3px rgba(6, 3, 14, .9), 0 0 26px rgba(255, 45, 111, .35);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .brand-name {
+  font-family: var(--font);
+  font-weight: 700;
+  letter-spacing: .26em;
+  background: linear-gradient(90deg, #fff 0%, #ffd7e3 30%, var(--s2-pink) 60%, var(--s2-cyan) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .brand-sub {
+  font-family: var(--mono);
+  color: var(--s2-cyan);
+  opacity: .78;
+  text-shadow: 0 0 12px rgba(33, 230, 255, .45);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .os-titlebar {
+  background: linear-gradient(90deg, rgba(10, 5, 22, .96), rgba(22, 10, 44, .96) 50%, rgba(10, 5, 22, .96)) !important;
+  border-bottom: 1px solid var(--s2-line) !important;
+  color: var(--s2-dim) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .tb-mark { color: var(--s2-pink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .tb-title b { color: var(--s2-ink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .status-chip {
+  border: 1px solid rgba(125, 255, 178, .38);
+  background: rgba(125, 255, 178, .08);
+  box-shadow: inset 0 0 14px rgba(125, 255, 178, .06);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .status-chip .tag { color: var(--s2-lime); font-family: var(--mono); letter-spacing: .14em; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .dot { background: var(--s2-lime); box-shadow: 0 0 10px var(--s2-lime), 0 0 20px rgba(125, 255, 178, .5); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .os-clock { color: var(--s2-dim); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .os-time { color: var(--s2-ink); text-shadow: 0 0 12px rgba(33, 230, 255, .35); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .icon {
+  border: 1px solid var(--s2-line);
+  background: rgba(155, 107, 255, .06);
+  color: var(--s2-dim);
+  border-radius: 4px;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .icon:hover {
+  border-color: var(--s2-line-hot);
+  background: rgba(255, 45, 111, .12);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255, 45, 111, .22);
+}
+
+/* ---------- rail ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail { border: 0; background: transparent !important; padding: 0; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-nav {
+  background: linear-gradient(180deg, rgba(17, 8, 38, .88), rgba(8, 4, 18, .92)) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+  box-shadow: inset 0 1px 0 rgba(155, 107, 255, .28), 0 0 34px rgba(155, 107, 255, .12) !important;
+  position: relative;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-nav::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 60%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--s2-pink), transparent);
+  box-shadow: 0 0 14px var(--s2-pink);
+  opacity: .9;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-item {
+  font-family: var(--mono) !important;
+  font-size: 10px !important;
+  letter-spacing: .2em !important;
+  color: var(--s2-dim) !important;
+  border: 1px solid transparent !important;
+  border-radius: 2px !important;
+  background: transparent !important;
+  clip-path: none !important;
+  transition: color .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-item svg { color: currentColor; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-item:hover {
+  color: #fff !important;
+  border-color: rgba(33, 230, 255, .38) !important;
+  background: rgba(33, 230, 255, .08) !important;
+  box-shadow: inset 2px 0 0 var(--s2-cyan), 0 0 22px rgba(33, 230, 255, .12);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-item.is-active {
+  color: #fff !important;
+  border-color: var(--s2-line-hot) !important;
+  background: linear-gradient(90deg, rgba(255, 45, 111, .22), rgba(155, 107, 255, .08) 62%, transparent) !important;
+  box-shadow: inset 2px 0 0 var(--s2-pink), 0 0 26px rgba(255, 45, 111, .16) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-item.is-active::after {
+  background: var(--s2-pink);
+  box-shadow: 0 0 10px var(--s2-pink);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-nav-new {
+  background: var(--s2-pink);
+  color: #0a0314;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail-foot { color: var(--s2-faint); font-family: var(--mono); letter-spacing: .22em; }
+
+/* ---------- side panels ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sysmon,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .ecosystem {
+  background: linear-gradient(180deg, rgba(17, 8, 38, .84), rgba(8, 4, 18, .9)) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(155, 107, 255, .2), 0 0 30px rgba(155, 107, 255, .08) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sysmon-head {
+  color: var(--s2-cyan) !important;
+  font-family: var(--mono) !important;
+  font-size: 9.5px !important;
+  letter-spacing: .2em !important;
+  border-bottom: 1px solid var(--s2-line) !important;
+  text-shadow: 0 0 12px rgba(33, 230, 255, .4);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sys-key { color: var(--s2-dim); font-family: var(--mono); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sys-val { color: var(--s2-ink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sys-spark polyline { stroke: var(--s2-cyan); filter: drop-shadow(0 0 6px rgba(33, 230, 255, .7)); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sys-net b { color: var(--s2-lime); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sys-bars i,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sys-bars span { background: var(--s2-violet); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-card {
+  border: 1px solid transparent !important;
+  border-radius: 2px !important;
+  background: transparent !important;
+  color: var(--s2-ink) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-card:hover {
+  background: rgba(33, 230, 255, .08) !important;
+  border-color: rgba(33, 230, 255, .34) !important;
+  box-shadow: inset 2px 0 0 var(--s2-cyan);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-ico { color: var(--s2-pink); filter: drop-shadow(0 0 8px rgba(255, 45, 111, .45)); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-name { font-family: var(--font); color: var(--s2-ink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-desc { color: var(--s2-dim); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-chip {
+  background: rgba(125, 255, 178, .14);
+  color: var(--s2-lime);
+  border: 1px solid rgba(125, 255, 178, .34);
+  border-radius: 2px;
+  font-family: var(--mono);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-chip-new { background: rgba(255, 45, 111, .16); color: var(--s2-pink); border-color: rgba(255, 45, 111, .45); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-note { color: var(--s2-faint); font-family: var(--mono); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-switch { border-color: var(--s2-line); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-dev-toggle input:checked + .eco-switch {
+  background: rgba(125, 255, 178, .18);
+  border-color: var(--s2-lime);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .eco-dev-toggle input:checked + .eco-switch::after { background: var(--s2-lime); }
+
+/* ---------- stage / portrait ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage {
+  background:
+    radial-gradient(520px 320px at 50% 42%, rgba(255, 45, 111, .12), transparent 70%),
+    radial-gradient(460px 300px at 84% 16%, rgba(33, 230, 255, .10), transparent 72%),
+    rgba(10, 5, 22, .66) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(155, 107, 255, .28), inset 0 0 80px rgba(155, 107, 255, .06), 0 0 40px rgba(255, 45, 111, .08) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  position: relative;
+  overflow: hidden;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(to bottom, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px);
+  pointer-events: none;
+  opacity: .5;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-tag,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-link {
+  color: var(--s2-cyan);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: .22em;
+  text-shadow: 0 0 12px rgba(33, 230, 255, .45);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-tag i { background: var(--s2-pink); box-shadow: 0 0 10px var(--s2-pink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .stage-link b { color: var(--s2-lime); text-shadow: 0 0 10px rgba(125, 255, 178, .5); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .cadre-corner { border-color: var(--s2-cyan); opacity: .6; filter: drop-shadow(0 0 6px rgba(33, 230, 255, .5)); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hex-glow {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 45, 111, .32), rgba(155, 107, 255, .16) 46%, transparent 70%);
+  filter: blur(46px);
+  opacity: .85;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hex-frame {
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 1px !important;
+  background: linear-gradient(150deg, var(--s2-pink), var(--s2-violet) 46%, var(--s2-cyan)) !important;
+  clip-path: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px) !important;
+  filter: drop-shadow(0 0 28px rgba(255, 45, 111, .35)) drop-shadow(0 0 40px rgba(33, 230, 255, .2)) !important;
+  box-shadow: none !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hex-inner {
+  border-radius: 0 !important;
+  clip-path: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px) !important;
+  background: #05020c !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hex-scan {
+  display: block !important;
+  opacity: .35;
+  background: repeating-linear-gradient(to bottom, rgba(33, 230, 255, .08) 0 1px, transparent 1px 3px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .hex-tint {
+  background:
+    linear-gradient(180deg, rgba(6, 3, 14, .34) 0%, transparent 24%, transparent 60%, rgba(6, 3, 14, .86) 100%),
+    linear-gradient(90deg, rgba(255, 45, 111, .08), transparent 34%, transparent 66%, rgba(33, 230, 255, .08)) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .arcs { opacity: .8; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .act {
+  border-left: 1px solid var(--s2-pink);
+  background: rgba(6, 3, 14, .82);
+  color: var(--s2-cyan);
+  font-family: var(--mono);
+  text-shadow: 0 0 10px rgba(33, 230, 255, .4);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .idplate {
+  display: flex !important;
+  border: 1px solid var(--s2-line) !important;
+  background: rgba(8, 4, 18, .82) !important;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: 0 0 24px rgba(155, 107, 255, .14);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .idplate-key { color: var(--s2-faint); font-family: var(--mono); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .idplate-val { color: var(--s2-ink); font-family: var(--mono); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .idplate-val.lit { color: var(--s2-pink); text-shadow: 0 0 12px rgba(255, 45, 111, .6); }
+
+/* ---------- dock / console ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .dock {
+  background: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .dock-text { color: var(--s2-ink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .heard {
+  color: var(--s2-cyan);
+  font-family: var(--mono);
+  letter-spacing: .18em;
+  text-shadow: 0 0 12px rgba(33, 230, 255, .35);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .subtitle {
+  background: rgba(8, 4, 18, .78);
+  border: 1px solid var(--s2-line);
+  border-left: 2px solid var(--s2-pink);
+  color: var(--s2-ink);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 26px rgba(255, 45, 111, .10);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console {
+  background: linear-gradient(180deg, rgba(19, 9, 40, .9), rgba(8, 4, 18, .94)) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  box-shadow: inset 0 1px 0 rgba(155, 107, 255, .26), 0 0 34px rgba(155, 107, 255, .12) !important;
+  backdrop-filter: blur(14px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console::before,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console::after {
+  background: var(--s2-pink);
+  box-shadow: 0 0 10px var(--s2-pink);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-head {
+  display: flex !important;
+  color: var(--s2-cyan);
+  font-family: var(--mono);
+  letter-spacing: .2em;
+  border-bottom: 1px solid var(--s2-line);
+  text-shadow: 0 0 12px rgba(33, 230, 255, .35);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-ticks i { background: var(--s2-violet); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-mode { color: var(--s2-lime); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .mic {
+  border: 1px solid var(--s2-line-hot) !important;
+  background: radial-gradient(circle at 50% 36%, rgba(255, 45, 111, .30), rgba(6, 3, 14, .97) 70%) !important;
+  color: var(--s2-pink) !important;
+  box-shadow: inset 0 0 0 4px rgba(6, 3, 14, .94), 0 0 0 4px rgba(255, 45, 111, .08), 0 0 34px rgba(255, 45, 111, .22) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .mic::before { border-color: rgba(33, 230, 255, .34) !important; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .mic:hover {
+  border-color: var(--s2-pink) !important;
+  box-shadow: inset 0 0 0 4px rgba(6, 3, 14, .94), 0 0 38px rgba(255, 45, 111, .42) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .mic-core svg { filter: drop-shadow(0 0 10px rgba(255, 45, 111, .65)); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .pill {
+  font-family: var(--mono) !important;
+  letter-spacing: .16em !important;
+  color: var(--s2-dim) !important;
+  background: rgba(155, 107, 255, .07) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 2px !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .pill:hover {
+  color: #fff !important;
+  border-color: var(--s2-line-hot) !important;
+  background: rgba(255, 45, 111, .14) !important;
+  box-shadow: 0 0 20px rgba(255, 45, 111, .18) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .pill.accent {
+  color: #0a0314 !important;
+  background: linear-gradient(90deg, var(--s2-pink), var(--s2-violet)) !important;
+  border-color: transparent !important;
+  font-weight: 700 !important;
+  box-shadow: 0 0 26px rgba(255, 45, 111, .34) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .pill.is-on {
+  color: var(--s2-lime) !important;
+  border-color: rgba(125, 255, 178, .45) !important;
+  background: rgba(125, 255, 178, .08) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .led { box-shadow: 0 0 10px currentColor; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-meta { color: var(--s2-faint); font-family: var(--mono); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .console-meta .dim { color: #5a4779; }
+
+/* ---------- chat ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .os-chat {
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  background: linear-gradient(180deg, rgba(19, 9, 40, .9), rgba(8, 4, 18, .94)) !important;
+  box-shadow: inset 0 1px 0 rgba(155, 107, 255, .26), 0 0 36px rgba(155, 107, 255, .12) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-head {
+  color: var(--s2-cyan) !important;
+  font-family: var(--mono) !important;
+  letter-spacing: .22em !important;
+  border-bottom: 1px solid var(--s2-line) !important;
+  text-shadow: 0 0 12px rgba(33, 230, 255, .4);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-head .slashes { color: var(--s2-pink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-hatch {
+  background: repeating-linear-gradient(115deg, rgba(255, 45, 111, .8) 0 2px, transparent 2px 7px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-log { color: var(--s2-ink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-msg {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--s2-ink) !important;
+  font-family: var(--font) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-msg.capri {
+  border-left: 1px solid var(--s2-pink) !important;
+  padding-left: 13px;
+  text-shadow: 0 0 18px rgba(255, 45, 111, .18);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-msg.capri::before {
+  background: var(--s2-pink);
+  box-shadow: 0 0 10px var(--s2-pink);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-msg.me,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-msg.user {
+  background: rgba(33, 230, 255, .08) !important;
+  border: 1px solid rgba(33, 230, 255, .3) !important;
+  color: var(--s2-ink) !important;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-form {
+  background: rgba(5, 2, 12, .8) !important;
+  border-top: 1px solid var(--s2-line) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-form input {
+  color: var(--s2-ink) !important;
+  background: rgba(255, 255, 255, .03) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  font-family: var(--font) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-form input:focus {
+  border-color: var(--s2-line-hot) !important;
+  box-shadow: 0 0 22px rgba(255, 45, 111, .18) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-send {
+  background: linear-gradient(135deg, var(--s2-pink), var(--s2-violet)) !important;
+  border: 0 !important;
+  color: #0a0314 !important;
+  box-shadow: 0 0 22px rgba(255, 45, 111, .3) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .chat-send svg { filter: none !important; }
+
+/* ---------- settings sheet ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings.sheet,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #updates.sheet,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #memoryVault.sheet,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #downloadSidebar.sheet,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #osApps.sheet,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #osSystem.sheet {
+  background: linear-gradient(180deg, rgba(21, 10, 44, .97), rgba(7, 3, 16, .985)) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 0 !important;
+  box-shadow: 0 0 0 1px rgba(255, 45, 111, .1), 0 30px 120px rgba(0, 0, 0, .7), 0 0 60px rgba(155, 107, 255, .14) !important;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  color: var(--s2-ink);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings.sheet {
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-head {
+  border-bottom: 1px solid var(--s2-line) !important;
+  background: linear-gradient(90deg, rgba(255, 45, 111, .1), transparent 60%);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-head h2 {
+  color: #fff !important;
+  font-family: var(--font) !important;
+  font-weight: 700;
+  letter-spacing: .26em !important;
+  text-shadow: 0 0 16px rgba(255, 45, 111, .45);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-head .icon {
+  border: 1px solid var(--s2-line) !important;
+  background: rgba(155, 107, 255, .08) !important;
+  color: var(--s2-dim) !important;
+  border-radius: 2px !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-head .icon:hover {
+  border-color: var(--s2-line-hot) !important;
+  background: rgba(255, 45, 111, .14) !important;
+  color: #fff !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-tabs {
+  border-bottom: 1px solid var(--s2-line) !important;
+  background: rgba(155, 107, 255, .04) !important;
+  gap: 4px;
+  padding: 10px 14px;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-tab {
+  color: var(--s2-faint) !important;
+  font-family: var(--mono) !important;
+  font-size: 9.5px !important;
+  font-weight: 600;
+  letter-spacing: .14em !important;
+  border: 1px solid transparent !important;
+  border-radius: 2px !important;
+  background: transparent !important;
+  padding: 9px 8px;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-tab:hover {
+  color: #fff !important;
+  border-color: rgba(33, 230, 255, .34) !important;
+  background: rgba(33, 230, 255, .08) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .sheet-tab.active {
+  color: #0a0314 !important;
+  background: linear-gradient(90deg, var(--s2-pink), var(--s2-violet)) !important;
+  border-color: transparent !important;
+  box-shadow: 0 0 22px rgba(255, 45, 111, .34) !important;
+  font-weight: 700;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings .field {
+  border-left: 1px solid rgba(155, 107, 255, .3);
+  padding-left: 12px;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings .label {
+  color: var(--s2-cyan);
+  font-family: var(--mono);
+  letter-spacing: .18em;
+  text-shadow: 0 0 10px rgba(33, 230, 255, .3);
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings .value { color: var(--s2-ink); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings .hint { color: var(--s2-dim); }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings .hint strong { color: #fff; }
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings select,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings input.text {
+  background: rgba(5, 2, 12, .72) !important;
+  border: 1px solid var(--s2-line) !important;
+  border-radius: 2px !important;
+  color: var(--s2-ink) !important;
+  font-family: var(--font) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings select:focus,
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings input.text:focus {
+  border-color: var(--s2-line-hot) !important;
+  box-shadow: 0 0 0 3px rgba(255, 45, 111, .14), 0 0 20px rgba(255, 45, 111, .16) !important;
+}
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings .pill { border-radius: 2px !important; }
+
+/* ---------- focus ---------- */
+body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) :focus-visible { outline: 2px solid var(--s2-cyan) !important; outline-offset: 2px; }
+
+/* ---------- phones ---------- */
+@media (max-width: 700px) {
+  body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) .rail {
+    background: rgba(8, 4, 18, .96) !important;
+    border-top: 1px solid var(--s2-line) !important;
+  }
+  body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) #settings.sheet { clip-path: none; }
+}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  body:not(:has(#craftScreen.open)):not(:has(#cutScreen:not(.hidden))):not(:has(#liveScreen:not(.hidden))):not(:has(#devScreen:not(.hidden))) * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
