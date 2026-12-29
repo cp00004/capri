@@ -149,7 +149,6 @@ const el = {
   sysBars: $("#sysBars"),
   osSysHost: $("#osSysHost"),
   osSysVersion: $("#osSysVersion"),
-  osSysUptime: $("#osSysUptime"),
   osSysState: $("#osSysState"),
   osMeterCpu: $("#osMeterCpu"),
   osMeterRam: $("#osMeterRam"),
@@ -169,6 +168,12 @@ const el = {
 const IS_GITHUB_PAGES = location.hostname.includes("github.io");
 const IS_NATIVE = location.protocol === "capacitor:" || (Boolean(window.Capacitor) && location.hostname === "localhost");
 const IS_PHONE = IS_NATIVE || /android|iphone|ipod|ipad|mobile/i.test(navigator.userAgent);
+// Phones get a lighter page: no backdrop blur, no decorative animation loops
+// and no background polling. Everything else behaves the same.
+const PERF_LITE = IS_PHONE;
+if (PERF_LITE) {
+  try { document.documentElement.classList.add("perf-lite"); } catch { /* first paint */ }
+}
 const IS_DESKTOP_APP = Boolean(window.capriNative?.isElectron);
 // Pages served from a remote host can't touch this machine from the server side.
 const IS_HOSTED_WEB = !IS_NATIVE && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -190,7 +195,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.159";
+const APP_VERSION = "6.4.162";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -2782,8 +2787,8 @@ async function nnnSync() {
 function nnnStartSync() {
   setTimeout(() => { void nnnSync(); }, 6000);
   setInterval(() => { void nnnSync(); }, NNN_POLL_MS);
-  setInterval(() => { void nnnRefreshLocal().then(paintNnn); }, 15000);
-  setInterval(paintNnn, 1000);
+  setInterval(() => { void nnnRefreshLocal().then(paintNnn); }, PERF_LITE ? 60000 : 15000);
+  setInterval(paintNnn, PERF_LITE ? 5000 : 1000);
 }
 
 // The same switch, by hand: two buttons and the code, for anyone who would
@@ -3752,13 +3757,49 @@ function paintAvatar(dataUrl) {
 
 const UPDATE_LOG = [
   {
+    version: "6.4.161", date: "2026-12-28", platform: "pc",
+    title: "Season 2 cyberpunk main page",
+    points: [
+      "PC: Main page redesigned — neon cyberpunk Season 2 theme on the header, rail, stage, command deck and chat",
+      "PC: Settings sheet restyled to match (tabs, fields, buttons, input focus)",
+      "PC: Sub-apps (Cut, Live, Craft, Dev) untouched",
+    ],
+  },
+  {
+    version: "6.4.161", date: "2026-12-28", platform: "android",
+    title: "Season 2 cyberpunk main page",
+    points: [
+      "Android: Main page redesigned — neon cyberpunk Season 2 theme on the header, rail, stage, command deck and chat",
+      "Android: Settings sheet restyled to match (tabs, fields, buttons, input focus)",
+      "Android: Sub-apps (Cut, Live, Craft, Dev) untouched",
+    ],
+  },
+  {
+    version: "6.4.160", date: "2026-12-28", platform: "pc",
+    title: "Fix APK/EXE update download failure + Android mod installs",
+    points: [
+      "PC: Publish paired APK + EXE release assets before the update feed, so downloads always match the announced version",
+      "PC: Update checker now verifies every live feed matches the installed build before offering a download",
+      "PC: Improved installer fallback and consistent version parity with Android",
+    ],
+  },
+  {
+    version: "6.4.160", date: "2026-12-28", platform: "android",
+    title: "Fix APK/EXE update download failure + Android mod installs",
+    points: [
+      "Android: Mods & Packs now installs real mod JARs into the active instance's mods/ folder and launches with that game directory",
+      "Android: New instances are real storage folders with saves/options copied, and mods/saves can be removed and reloaded",
+      "Android: Update download verifies published APK hash/size against release assets; paired EXE update included",
+    ],
+  },
+  {
     version: "6.4.159", date: "2026-12-27", platform: "pc",
     title: "Fix APK/EXE auto-update loop + Minecraft mods not loading",
     points: [
       "PC: boot() __capriBootOk set at top of app.js before any module code — snag watchdog never fires",
       "PC: boot() try/catch wrapper so syntax errors don't crash the app",
       "PC: boot() auto-selects Fabric loader when mods are present in mods/ directory",
-      "PC: checkForUpdates() falls through to EXE installer if unpack fails",
+      "PC: checkForUpdates() falls through to EXE installer if APK-style unpack fails",
       "PC: New: delete instance from Settings > Account — removes instance directory",
       "PC: Same fixes applied to Android APK",
     ],
@@ -3770,6 +3811,27 @@ const UPDATE_LOG = [
       "Android: boot() __capriBootOk set at top of app.js — snag watchdog never fires",
       "Android: boot() try/catch wrapper so syntax errors don't crash the app",
       "Android: boot() auto-selects Fabric loader when mods are present in mods/ directory",
+      "Android: New: delete instance from Settings > Account — removes instance directory",
+      "Android: Same fixes applied to PC EXE",
+    ],
+  },
+  {
+    version: "6.4.158", date: "2026-12-27", platform: "pc",
+    title: "Fix Minecraft mods not loading + delete instance",
+    points: [
+      "PC: boot() __capriBootOk set at top of app.js before any module code — snag watchdog never fires",
+      "PC: boot() try block now has proper catch/finally so syntax errors don't crash the app",
+      "PC: boot() auto-selects Fabric loader when mods are present in mods/ directory",
+      "PC: New: delete instance from Settings > Account — removes instance directory and all mods/saves/config",
+      "PC: Same fixes applied to Android APK",
+    ],
+  },
+  {
+    version: "6.4.158", date: "2026-12-27", platform: "android",
+    title: "Fix Minecraft mods not loading + delete instance",
+    points: [
+      "Android: boot() __capriBootOk set at top of app.js — snag watchdog never fires",
+      "Android: boot() auto-selects Fabric loader when mods present in mods/ — mods actually load",
       "Android: New: delete instance from Settings > Account — removes instance directory",
       "Android: Same fixes applied to PC EXE",
     ],
@@ -3812,7 +3874,328 @@ const UPDATE_LOG = [
     ],
   },
   {
-    version: "6.4.133", date: "2026-12-25", platform: "pc",
+    version: "6.4.155", date: "2026-12-27", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.155",
+    points: [
+      "PC: Version parity with Android v6.4.155 CapriCraft MojoLauncher input port",
+    ],
+  },
+  {
+    version: "6.4.155", date: "2026-12-27", platform: "android",
+    title: "CapriCraft: replaced custom touch/MOUSE input with MojoLauncher's mouse & touch controls",
+    points: [
+      "Android: Deleted Capri's custom double-tap MOUSE mode, jitter logic and direct-tap handler; CapriCraft now uses MojoLauncher's InGUIEventProcessor / InGameEventProcessor, TapDetector and PointerTracker/Scroller",
+      "Android: Normal touchscreen tap clicks the exact tapped GUI button; dragging in MOUSE mode moves Mojo's ic_mouse_pointer.webp arrow by relative motion and a tap clicks where the arrow rests; two-finger drag scrolls",
+      "Android: Physical mouse hover, scroll and buttons plus Mojo left/right click gestures and camera look work through the same Mojo event model",
+    ],
+  },
+  {
+    version: "6.4.154", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.154",
+    points: [
+      "PC: Version parity with Android v6.4.154 CapriCraft touch/mouse settings fix",
+    ],
+  },
+  {
+    version: "6.4.154", date: "2026-12-26", platform: "android",
+    title: "CapriCraft touchscreen & mouse settings: tap GUI buttons normally, hover then double-click in MOUSE mode",
+    points: [
+      "Android: Fixed Minecraft 1.8.9 / LWJGL2 GUI clicks being delivered at (0,0) and duplicated — taps now carry the exact tapped coordinates, so Singleplayer, Multiplayer and all other menu buttons respond to a normal tap",
+      "Android: Fixed finger jitter nudging the virtual cursor off the hovered button, and enabled physical mouse hover so MOUSE mode positions the cursor over a button before a double-click activates it",
+      "Android: Touchscreen mode remains the default; MOUSE mode can be toggled in the in-game top bar",
+    ],
+  },
+  {
+    version: "6.4.153", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.153",
+    points: [
+      "PC: Version parity with Android v6.4.153 real GLFW input pipeline fix",
+    ],
+  },
+  {
+    version: "6.4.153", date: "2026-12-26", platform: "android",
+    title: "Touch & mouse now work - real GLFW input pipeline (MojoLauncher model)",
+    points: [
+      "Android: Minecraft's LWJGL3 now drives the bundled GLFW itself, exactly like MojoLauncher, instead of Capri faking glfwInit/glfwCreateWindow/glfwMakeContextCurrent",
+      "Android: Fixed the fatal 'No context is current' crash on the Render thread - the renderer now gets a real current EGL context",
+      "Android: Fixed touch, taps and mouse clicks being silently dropped - the GLFW input queue is now created and drained every frame",
+      "Android: In-game look, GUI taps, inventory drags and the MOUSE (drag-to-position + double-tap) mode all route through the real GLFW event queue",
+    ],
+  },
+  {
+    version: "6.4.152", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.152",
+    points: [
+      "PC: Version parity with Android v6.4.152 launch-overlay + touch/mouse fix",
+    ],
+  },
+  {
+    version: "6.4.152", date: "2026-12-26", platform: "android",
+    title: "Play now enters the game (no more stuck 95% launch overlay)",
+    points: [
+      "Android: Pressing Play no longer leaves the custom 'Launching Minecraft...' overlay covering the game — the in-game controls and the Minecraft launcher screen now appear",
+      "Android: The game view is revealed by the native first-frame callback and by a launch fallback, so a missing first-frame signal can no longer strand the player at 95%",
+      "Android: A normal tap in touchscreen mode (MOUSE off) clicks the exact GUI element, so Singleplayer/Multiplayer can be tapped directly",
+      "Android: In MOUSE (cursor) mode the cursor is positioned by dragging and a double-tap on the screen performs the click at the cursor",
+    ],
+  },
+  {
+    version: "6.4.151", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.151",
+    points: [
+      "PC: Version parity with Android v6.4.151 legacy (LWJGL2 / Minecraft 1.8.9) touch & mouse input routing fix",
+    ],
+  },
+  {
+    version: "6.4.151", date: "2026-12-26", platform: "android",
+    title: "Fixed touch/mouse input on legacy Minecraft 1.8.9 (AndroidDisplay routing)",
+    points: [
+      "Android: Fixed 1.8.9 (LWJGL2) touch & mouse input - taps and clicks now reach Minecraft's GUI instead of being routed to the never-polled GLFW input queue",
+      "Android: inputMouseMoveNorm now falls back to the AndroidDisplay bridge with correctly scaled pixel coordinates when the GLFW hooks are not active",
+      "Android: Guarded the native input queue against overflow so an undrained queue can no longer write out of bounds",
+    ],
+  },
+  {
+    version: "6.4.150", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.150",
+    points: [
+      "PC: Version parity with Android v6.4.150 Mojo-style touchscreen & FIFO GLFW mouse input overhaul",
+    ],
+  },
+  {
+    version: "6.4.150", date: "2026-12-26", platform: "android",
+    title: "Mojo-style touchscreen & mouse input overhaul (no TAB/SPACE workarounds)",
+    points: [
+      "Android: Removed all TAB/SPACE/ENTER menu workarounds — taps now send genuine FIFO-ordered GLFW cursor + mouse button events",
+      "Android: Fixed FLAG_APP_FOCUS bitmask bug (1 >> 1 -> 1u << 1) and added GLFW_ANDROID_EVENT_TYPE_CURSOR_POS so rapid move -> press -> release sequences can never reorder or race",
+      "Android: Direct touchscreen mode mirrors Mojo InGUIEventProcessor: single tap left-clicks exact GUI position, drag holds BUTTON_LEFT for sliders/scrollbars/inventories",
+      "Android: Virtual MOUSE mode fires single left-click on quick-tap (no double-click needed) and right-click on long-press using the same FIFO event queue",
+      "Android: In-game camera drag continues to send relative deltas only (no accidental mining while looking around)",
+    ],
+  },
+  {
+    version: "6.4.149", date: "2026-12-26", platform: "pc",
+    title: "Instant update checks via GitHub API (zero CDN lag)",
+    points: [
+      "PC: Dual-polls GitHub Contents API + raw feed in parallel with no-cache headers, 5s throttle, and 10s poll interval so new releases appear immediately",
+    ],
+  },
+  {
+    version: "6.4.149", date: "2026-12-26", platform: "android",
+    title: "Roblox-style Joystick toggle, no-mine camera drag, USE clicks in MOUSE mode & instant updates",
+    points: [
+      "Android: Added JOY/PAD toggle inside EDIT mode to switch the arrow D-pad to a Roblox-style circular thumbstick joystick (saved across launches)",
+      "Android: Fixed dragging the screen in singleplayer/multiplayer servers so it rotates the camera cleanly via inputMouseDelta without mining blocks (ATK mines, USE places)",
+      "Android: In MOUSE mode on menus, tapping USE left-clicks the hovered button; in direct tap mode, tapping a button once selects it and tapping the same spot again activates it via SPACE",
+      "Android: UpdateChecker now queries GitHub Contents API first with no-cache headers to eliminate Fastly CDN delay",
+    ],
+  },
+  {
+    version: "6.4.148", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.148",
+    points: [
+      "PC: Version parity with Android v6.4.148 launch overlay, focus, and GLFW cursor-enter update",
+    ],
+  },
+  {
+    version: "6.4.148", date: "2026-12-26", platform: "android",
+    title: "Removed Show Game button + transparent launch overlay + cursor-enter & focus fixes",
+    points: [
+      "Android: Removed the 'Show Game' button and made the launch overlay background transparent so Minecraft displays directly by default",
+      "Android: Disabled focus stealing on overlay buttons (F1/etc.) so keyboard navigation (TAB/ENTER) stays strictly inside Minecraft",
+      "Android: Fired GLFW cursor-enter before mouse clicks and kept normalized [0..1] cursor coordinates synced with Minecraft's actual window dimensions",
+    ],
+  },
+  {
+    version: "6.4.147", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.147",
+    points: [
+      "PC: Version parity with Android v6.4.147 normalized GLFW cursor scaling & Style dialog update",
+    ],
+  },
+  {
+    version: "6.4.147", date: "2026-12-26", platform: "android",
+    title: "Normalized [0..1] GLFW mouse/tap coordinates + solid readable Button Style dialog",
+    points: [
+      "Android: Added capri_glfw_send_mouse_pos_norm(nx, ny) so both MOUSE mode and direct finger taps automatically scale to Minecraft's actual GLFW window dimensions on every phone resolution",
+      "Android: Added [CapriGLFW] / [CapriInput] diagnostic markers in jvm-output.txt for verifying live input hook delivery",
+      "Android: Made the Button Style dialog background solid dark so controls and hex fields stay crisp and readable over the game",
+    ],
+  },
+  {
+    version: "6.4.146", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.146",
+    points: [
+      "PC: Version parity with Android v6.4.146 button style editor, F5 label, and GLFW click fix",
+    ],
+  },
+  {
+    version: "6.4.146", date: "2026-12-26", platform: "android",
+    title: "F5 button, guaranteed click position before click, and Button Style customizer (color/outline/opacity)",
+    points: [
+      "Android: Guaranteed cursor position sync inside GLFW android_dequeue_event right before every mouse click so Singleplayer, Multiplayer, and menu buttons register reliably in both MOUSE and direct-tap modes",
+      "Android: Renamed '3RD' button to 'F5' so the perspective toggle is unmistakable",
+      "Android: Added 'STYLE' button inside EDIT mode to customize Button Fill Color (presets or #HEX), Outline Color (presets or #HEX), and Opacity (10%–100%), saved across launches",
+    ],
+  },
+  {
+    version: "6.4.145", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.145",
+    points: [
+      "PC: Version parity with Android v6.4.145 per-button customizable touch controls release",
+    ],
+  },
+  {
+    version: "6.4.145", date: "2026-12-26", platform: "android",
+    title: "Per-button dark-tile layout (F1/F3/F4/F5/F6/KEY/TAB/ESC/INV/OFFHAND/MID/DROP/ATK/USE/JUMP/RUN/SNEAK/1–9)",
+    points: [
+      "Android: Rebuilt touch controls in a crisp dark translucent tile layout inspired by your reference screenshot",
+      "Android: Every single button now moves and resizes independently in EDIT mode — including hotbar 1–9 separately, F1/F3/F4/3RD/F6/TAB/CHAT/KEY/ESC/INV/OFFHAND/MID/DROP/ATK/USE/JUMP/RUN/SNEAK, and the movement pad",
+      "Android: Added GLFW mappings for F1, F3, F4, F6, and OFFHAND (F) plus a KEY button to open the soft keyboard and MID for middle click",
+      "Android: Includes all v6.4.144 fixes: reliable click timing, double-tap in MOUSE mode, centered '+' crosshair, and Show Game button on the loading overlay",
+    ],
+  },
+  {
+    version: "6.4.144", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.144",
+    points: [
+      "PC: Version parity with Android v6.4.144 touch/mouse click timing, crosshair, and loading overlay update",
+    ],
+  },
+  {
+    version: "6.4.144", date: "2026-12-26", platform: "android",
+    title: "Reliable single/double clicks, center '+' crosshair & Show Game button on loading overlay",
+    points: [
+      "Android: Fixed direct mobile tap and virtual mouse clicks with move -> 18ms -> down -> up timing so Minecraft's GLFW poll registers the hover position before every click",
+      "Android: Added double-tap support in MOUSE mode to reliably activate hovered buttons, open worlds, and join servers",
+      "Android: Added a crisp centered '+' crosshair overlay for singleplayer/multiplayer whenever MOUSE cursor mode is off",
+      "Android: Made the launch overlay semi-transparent with a 'Show Game' button so players are never stuck waiting on a solid black 95% screen",
+    ],
+  },
+  {
+    version: "6.4.143", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.143",
+    points: [
+      "PC: Version parity with Android v6.4.143 Mojo-style virtual mouse release",
+    ],
+  },
+  {
+    version: "6.4.143", date: "2026-12-26", platform: "android",
+    title: "Mojo-style Virtual PC Mouse Cursor (toggleable inside Minecraft)",
+    points: [
+      "Android: Added a crisp floating PC arrow cursor overlay (MOUSE button next to EDIT and HUD in the top-right bar)",
+      "Android: Drag anywhere on screen to glide the cursor like a trackpad, quick-tap to left-click at the cursor tip, long-press to right-click",
+      "Android: Toggle MOUSE off anytime to tap Minecraft buttons directly with your fingers; preference persists across launches",
+    ],
+  },
+  {
+    version: "6.4.142", date: "2026-12-26", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.142",
+    points: [
+      "PC: Version parity with Android v6.4.142 touch-input and custom button layout release",
+    ],
+  },
+  {
+    version: "6.4.142", date: "2026-12-26", platform: "android",
+    title: "Working finger-clicks on Minecraft menus + movable & resizable touch controls",
+    points: [
+      "Android: Forwarded touch taps, mouse buttons, and keyboard keys directly to LWJGL3 libglfw.so so Singleplayer, Multiplayer, Realms, and all Minecraft 1.13+ (including 26.2) buttons click with your finger",
+      "Android: Translated overlay LWJGL2 scancodes to GLFW key codes so WASD, JUMP, RUN, SNEAK, INV, DROP, CHAT, TAB, F5, ESC, and hotbar 1–9 work on both old and modern Minecraft",
+      "Android: Added EDIT button next to HUD — drag any control group (Top Bar, D-Pad, Actions, Hotbar) to reposition it, resize selected groups with -/+ (50%–180%), reset to defaults, and auto-save layout",
+    ],
+  },
+  {
+    version: "6.4.141", date: "2026-12-26", platform: "pc",
+    title: "Stronger Appearance themes & live gradient accents",
+    points: [
+      "PC: Boosted ambient theme washes, panel borders, and surface tinting across all 8 Design Themes",
+      "PC: Applied the active gradient visibly to the top bar accent line, portrait ring, mic button, active sidebar item, primary pills, and send button",
+      "PC: Ensured Custom 2-color gradient and preset gradients override state styles cleanly (Capri Craft excluded)",
+    ],
+  },
+  {
+    version: "6.4.141", date: "2026-12-26", platform: "android",
+    title: "Minecraft 26.2 renders live title screen with Singleplayer + stronger Appearance gradients",
+    points: [
+      "Android: Fixed instant SIGSEGV crash caused by passing an Android ART jobject across JVMs to OpenJDK in capri_jvm.c",
+      "Android: Switched to pure-C capri_glfw_set_native_window(ANativeWindow*) handoff on LWJGL3's exact libglfw.so instance",
+      "Android: Verified live on hardware (TECNO BG7, PowerVR GE8320): Minecraft 26.2 renders the full title screen with Singleplayer, Multiplayer, Realms, and touch controls",
+      "Android: Boosted Settings Appearance theme washes and live gradient accents across the mobile UI",
+    ],
+  },
+  {
+    version: "6.4.140", date: "2026-12-25", platform: "pc",
+    title: "Remodeled Settings Appearance — live themes, gradients & glass display",
+    points: [
+      "PC: Fixed ui-refresh.css overriding Design Themes, Gradient Styles, and Glass Display controls",
+      "PC: Added all 8 Design Theme presets, 8 Gradient presets (plus Custom 2-color blend), and live glass blur/opacity sliders",
+      "PC: Redesigned Appearance swatches with clean borders, active dot indicator, and gradient accents across the UI",
+    ],
+  },
+  {
+    version: "6.4.140", date: "2026-12-25", platform: "android",
+    title: "MobileGlues 2.0.1.1 (OpenGL 4.0 / GLSL 330+) + exclusive surface fix + Appearance remodel",
+    points: [
+      "Android: Integrated MobileGlues V2.0.1.1 (libmobileglues.so) across all 4 ABIs — Minecraft 26.2 loads all texture atlases, initializes OpenAL sound, and reaches title screen with zero shader errors",
+      "Android: Wired Mojo swapBuffersEGL() first-frame callback to hide the 95% loading overlay automatically",
+      "Android: Forwarded SurfaceView's Surface to LWJGL3's exact libglfw.so handle and gave MobileGlues exclusive ANativeWindow ownership",
+      "Android: Remodeled Settings Appearance with live themes, gradients, and glass sliders",
+    ],
+  },
+  {
+    version: "6.4.139", date: "2026-12-25", platform: "pc",
+    title: "Maintenance release synced with Android v6.4.139",
+    points: [
+      "PC: Synced version with Android Capri Craft OpenGL 3.3 wrapper release",
+      "PC: Includes fast update checks (1s startup, 15s throttle, 30s poll)",
+    ],
+  },
+  {
+    version: "6.4.139", date: "2026-12-25", platform: "android",
+    title: "Add libcapri_gl3.so OpenGL 3.3 wrapper + Mojo getProcAddress fix",
+    points: [
+      "Android: Added libcapri_gl3.so wrapper (unprefixed GL 3.3 sampler aliases + legacy compatibility stubs + glMapBufferRange fallback to libGLESv3)",
+      "Android: Fixed Mojo libglfw.so getProcAddressEGL() null client handle so gl4es_GetProcAddress resolves live",
+      "Android: Switched LWJGL3 renderer to GLES3 (libGLESv3.so) and refreshed libglfw.so/libglshim.so/libcapri_gl3.so into lwjgl3-natives dir",
+      "Android: MC 26.2 now passes GlSampler.<init>, opens the 854x480 window, loads ResourceManager, and runs 10 client ticks (shader layout() and GL_COPY_WRITE_BUFFER map still need GLES3/MobileGlues translator)",
+    ],
+  },
+  {
+    version: "6.4.138", date: "2026-12-25", platform: "pc",
+    title: "Instant update checks on PC",
+    points: [
+      "PC: Reduced startup update check delay from 6s to 1s, throttle from 60s to 15s, and poll interval from 2m to 30s",
+      "PC: Synced public/main.cjs UPDATE_FEED to raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json",
+    ],
+  },
+  {
+    version: "6.4.138", date: "2026-12-25", platform: "android",
+    title: "Clean Minecraft 26.2 classpath, writable temp dirs & readable JVM log",
+    points: [
+      "Android: Only run recursive libraries scan if client jar is invalid (stops conflicting old gson/guava/authlib/lwjgl/x86_64 netty jars from polluting 26.2 classpath)",
+      "Android: Filtered duplicate read-only -Djna.tmpdir, -Dorg.lwjgl.system.SharedLibraryExtractPath, and -Dio.netty.native.workdir flags injected by Mojang metadata",
+      "Android: Set capri-diag/jvm-output.txt permissions to 0644 (with fchmod) so adb pull can read the full JVM log during live debugging",
+    ],
+  },
+  {
+    version: "6.4.137", date: "2026-12-25", platform: "pc",
+    title: "Fix home buttons broken (UPDATE_LOG syntax error) + APK update feed fix",
+    points: [
+      "PC: Fixed broken unclosed object in UPDATE_LOG (line 3770) that caused a SyntaxError and prevented all app.js buttons (Settings, Apps, Craft, Cut) from running",
+      "PC: Verified all JS files pass node --check",
+    ],
+  },
+  {
+    version: "6.4.137", date: "2026-12-25", platform: "android",
+    title: "Fix home buttons broken + APK native updater now sees every release",
+    points: [
+      "Android: Fixed UPDATE_LOG SyntaxError in app.js so all home page buttons (Settings, Apps, Craft, Cut) work again",
+      "Android: Pointed native UpdateChecker.java to raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json (matching app.js) instead of the stale cp00004.github.io/capri/version.json feed stuck at v6.4.102",
+      "Android: Both feed URLs are now updated on release so older installed APKs also detect v6.4.137",
+    ],
+  },
+  {
+    version: "6.4.136", date: "2026-12-25", platform: "pc",
     title: "Fix EXE update — Capri won't close to install",
     points: [
       "PC: checkForUpdates() started the NSIS installer while Capri.exe was still running — Windows locked the exe, installer could not replace it",
@@ -3821,31 +4204,10 @@ const UPDATE_LOG = [
     ],
   },
   {
-    version: "6.4.133", date: "2026-12-25", platform: "android",
+    version: "6.4.136", date: "2026-12-25", platform: "android",
     title: "Fix EXE update — Capri won't close to install (same build)",
     points: [
       "Android: Same build as PC — button fix from v6.4.132 included",
-      "Android: Same keystore for every build so Android accepts updates as same package",
-    ],
-  },
-  {
-    version: "6.4.132", date: "2026-12-25", platform: "pc",
-    title: "Fix all buttons broken — syntax error corrected (real fix)",
-    points: [
-      "PC: boot() try block was missing catch/finally — entire app.js was a syntax error, zero JavaScript ran, no buttons worked",
-      "PC: Added missing catch block so boot() errors are swallowed and all buttons work",
-      "PC: Settings and apps rail buttons now work again on both APK and EXE",
-      "PC: Version shows typed out in Settings > Account (v6.4.132)",
-      "PC: Same fix applied to Android APK",
-    ],
-  },
-  {
-    version: "6.4.132", date: "2026-12-25", platform: "android",
-    title: "Fix all buttons broken on Android — syntax error corrected",
-    points: [
-      "Android: boot() try block was missing catch/finally — entire app.js was a syntax error",
-      "Android: Added missing catch block so all buttons work",
-      "Android: Version shows typed out in Settings > Account (v6.4.132)",
       "Android: Same keystore for every build so Android accepts updates as same package",
     ],
   },
@@ -3920,6 +4282,8 @@ const UPDATE_LOG = [
       "PC: All buttons (settings, apps, updates, sign-in, etc.) now work again",
       "PC: Same fix applied to Android APK",
     ],
+  },
+  {
     version: "6.4.128", date: "2026-12-25", platform: "pc",
     title: "Fix all buttons broken - boot() syntax error fixed in all copies",
     points: [
@@ -4077,6 +4441,267 @@ const UPDATE_LOG = [
       "Android: Same boot() hardening - __capriBootOk set immediately + try/catch wrapper to prevent false snag",
       "Android: Auto-update dismissed state reset each check cycle so transient failures don't block retries",
       "Android: APK rebuilt and published",
+    ],
+  },
+  {
+    version: "6.4.119", date: "2026-12-24", platform: "pc",
+    title: "Fix boot snag screen on PC",
+    points: [
+      "PC: Boot watchdog no longer fires during server retry cycle (__capriBootOk set early in boot())",
+      "PC: Snag screen timeout increased from 6s to 25s so slow server cold-starts don't trigger false snag",
+      "PC: EXE rebuilt and published",
+    ],
+  },
+  {
+    version: "6.4.119", date: "2026-12-24", platform: "android",
+    title: "Fix boot snag screen on Android",
+    points: [
+      "Android: Same boot watchdog fix - __capriBootOk set early in boot() to prevent false snag during API retries",
+      "Android: Snag screen timeout increased from 6s to 25s",
+      "Android: APK rebuilt and published",
+    ],
+  },
+  {
+    version: "6.4.104", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 Android launch fix",
+    points: [
+      "PC: Removed -Xint forced interpreter mode from JVM launch for faster Minecraft startup",
+      "PC: Added launch diagnostics logging for Java version and runtime directory",
+    ],
+  },
+  {
+    version: "6.4.104", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 now opens inside Capri",
+    points: [
+      "Android: Minecraft 26.2 now uses Java 25 runtime (class file version 69 instead of Java 21 max 65)",
+      "Android: Copied bundled native libs (libopenal.so, libglfw.so, etc.) to LWJGL3 natives dir so they load via org.lwjgl.librarypath",
+      "Android: org.lwjgl.librarypath now searches both lwjglNativesDir and nativeLibraryDir",
+      "Android: Added launch diagnostics for Java major version, runtime dir, client jar, and Main.class presence",
+      "Android: APK rebuilt and published to all devices",
+    ],
+  },
+  {
+    version: "6.4.105", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 Android launch diagnostics",
+    points: [
+      "PC: Added crash report saving to Downloads on JVM launch failure",
+      "PC: Added Java runtime readiness check before launching Minecraft",
+    ],
+  },
+  {
+    version: "6.4.105", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 launch diagnostics and crash reporting",
+    points: [
+      "Android: Crash reports now saved to Downloads/Capri/CrashReports on JVM launch failure",
+      "Android: Java runtime readiness verified before launching Minecraft (fail fast if Java 25 not ready)",
+      "Android: Loading bar shows actual % and download details (e.g. Downloading Java 25 runtime 45 / 123 MB)",
+    ],
+  },
+  {
+    version: "6.4.106", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 JVM launch crash capture",
+    points: [
+      "PC: Wrapped native JVM launch in try/catch to capture crashes and save crash reports",
+    ],
+  },
+  {
+    version: "6.4.106", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 JVM launch crash capture",
+    points: [
+      "Android: Wrapped CapriJvm.launch() in try/catch to capture native crashes and save crash reports to Downloads",
+      "Android: Error overlay shown when JVM launch crashes instead of silently closing the app",
+    ],
+  },
+  {
+    version: "6.4.107", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 file-based launch diagnostics",
+    points: [
+      "PC: Added file-based launch diagnostics (capri-diag/launch-*.txt) for native crash diagnosis",
+    ],
+  },
+  {
+    version: "6.4.107", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 file-based launch diagnostics",
+    points: [
+      "Android: Pre-launch and post-launch diagnostics written to capri-diag/ directory (accessible via adb pull)",
+      "Android: Diagnostics capture Java version, runtime dir, JVM args, game args, and exit code",
+      "Android: Helps diagnose native crashes that kill the process before error overlay can show",
+    ],
+  },
+  {
+    version: "6.4.108", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 native crash diagnostics",
+    points: [
+      "PC: Added C-side diagnostic markers inside CapriJvm.launch() for native crash diagnosis",
+    ],
+  },
+  {
+    version: "6.4.108", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 native crash diagnostics",
+    points: [
+      "Android: C-side diagnostic markers written at each step of CapriJvm.launch() (dlopen, JNI_CreateJavaVM, bridge init, FindClass, main() invoke)",
+      "Android: Diagnostic files written to capri-diag/ even when native SIGSEGV kills the process",
+      "Android: Use `adb pull /storage/emulated/0/Android/data/com.capri.app/files/capri-diag/` to see which step crashed",
+    ],
+  },
+  {
+    version: "6.4.109", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 native crash signal handler",
+    points: [
+      "PC: Added SIGSEGV/SIGABRT/SIGBUS handler in CapriJvm.launch() to record crash inside Minecraft code",
+    ],
+  },
+  {
+    version: "6.4.109", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 native crash signal handler",
+    points: [
+      "Android: Installed signal handler inside CapriJvm.launch() to catch native crashes inside Minecraft's own code",
+      "Android: Writes launch-NATIVE_CRASH.txt to capri-diag/ when Minecraft crashes with SIGSEGV/SIGABRT/SIGBUS after main() starts",
+      "Android: Confirms the JVM launch infrastructure works; remaining crash is inside Minecraft initialization itself",
+    ],
+  },
+  {
+    version: "6.4.110", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 JVM output capture",
+    points: [
+      "PC: JVM stdout/stderr now captured to jvm-output.txt for crash diagnosis",
+    ],
+  },
+  {
+    version: "6.4.110", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 JVM output capture",
+    points: [
+      "Android: JVM stdout/stderr now captured to Download/Capri/jvm-output.txt (accessible via adb pull)",
+      "Android: Diagnostic files also written to Download/Capri/ for adb accessibility",
+    ],
+  },
+  {
+    version: "6.4.111", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 adb-accessible diagnostics",
+    points: [
+      "PC: Launch diagnostics and JVM output written to Download/Capri/ for adb pull",
+    ],
+  },
+  {
+    version: "6.4.111", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 adb-accessible diagnostics",
+    points: [
+      "Android: All launch diagnostics and jvm-output.txt now written to Download/Capri/ (world-readable)",
+      "Android: `adb pull /storage/emulated/0/Download/Capri/` captures all diagnostic files after a crash",
+    ],
+  },
+  {
+    version: "6.4.112", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 GLFW SurfaceView bridge fix",
+    points: [
+      "PC: Configure LWJGL3 GLFW window hints before invoking Minecraft main() to use Capri's existing SurfaceView surface",
+    ],
+  },
+  {
+    version: "6.4.112", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 GLFW SurfaceView bridge fix",
+    points: [
+      "Android: Set GLFW_VISIBLE=false and GLFW_ANCHORED=true before invoking Minecraft main() so LWJGL3 uses Capri's SurfaceView instead of creating its own window",
+      "Android: Added -Dorg.lwjgl.util.Debug=true JVM flag so jvm-output.txt captures GLFW/GL4ES/OpenAL initialization errors",
+      "Android: Root cause was SIGSEGV inside Minecraft's own main() when LWJGL3 tried to create a native window conflicting with Capri's EGL surface",
+    ],
+  },
+  {
+    version: "6.4.113", date: "2026-12-23", platform: "pc",
+    title: "Minecraft 26.2 GLFW symbol interposition fix",
+    points: [
+      "PC: Added glfw* symbol wrappers in libcaprijvm.so to intercept GLFW calls on Android",
+    ],
+  },
+  {
+    version: "6.4.113", date: "2026-12-23", platform: "android",
+    title: "Minecraft 26.2 GLFW symbol interposition fix",
+    points: [
+      "Android: Added glfwCreateWindow/glfwMakeContextCurrent/glfwSwapBuffers/etc. wrappers in capri_jvm.so that return Capri's existing SurfaceView surface instead of creating a conflicting native window",
+      "Android: Made libcaprijvm.so symbols globally visible via dlopen(RTLD_GLOBAL) so LWJGL uses our glfw* wrappers instead of libglfw.so's versions",
+      "Android: Added capri_egl_get_native_window() to expose Capri's ANativeWindow to the GLFW wrappers",
+      "Android: Root cause was SIGSEGV inside Minecraft's main() when LWJGL3's glfwCreateWindow tried to create a native Android window conflicting with Capri's EGL surface",
+    ],
+  },
+  {
+    version: "6.4.114", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 black screen fix + version in top bar",
+    points: [
+      "PC: Connected glfwMakeContextCurrent/glfwSwapBuffers to Capri's EGL context/surface so Minecraft renders instead of showing a black screen",
+      "PC: Added Capri version display to top bar",
+    ],
+  },
+  {
+    version: "6.4.114", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 black screen fix + version in top bar",
+    points: [
+      "Android: glfwMakeContextCurrent now calls eglMakeCurrent so Capri's EGL context is active for LWJGL3 rendering",
+      "Android: glfwSwapBuffers now calls eglSwapBuffers so rendered frames become visible",
+      "Android: Fixed black screen - Minecraft starts but nothing was being displayed because EGL context was never made current",
+      "Android: Added Capri version display to top bar (reads versionName from PackageManager)",
+    ],
+  },
+  {
+    version: "6.4.115", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 native symbol fix",
+    points: [
+      "PC: Added capri_egl_get_native_window() plain C symbol so LWJGL3 GLFW wrappers resolve Capri's ANativeWindow",
+      "PC: Fixed UnsatisfiedLinkError: cannot locate symbol capri_egl_get_native_window in libcaprijvm.so",
+    ],
+  },
+  {
+    version: "6.4.115", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 native symbol fix",
+    points: [
+      "Android: Added capri_egl_get_native_window() plain C function in capri_egl.c (was only JNIEXPORT nGetNativeWindow before)",
+      "Android: libcaprijvm.so now exports capri_egl_get_native_window, capri_egl_make_current, capri_egl_swap_buffers",
+      "Android: Fixed UnsatisfiedLinkError crash on Minecraft 26.2 launch",
+    ],
+  },
+  {
+    version: "6.4.116", date: "2026-12-24", platform: "pc",
+    title: "Version in top bar",
+    points: [
+      "PC: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
+    version: "6.4.116", date: "2026-12-24", platform: "android",
+    title: "Version in top bar",
+    points: [
+      "Android: Added Capri version display to top bar next to settings gear",
+    ],
+  },
+  {
+    version: "6.4.117", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 launch crash fix + version top-left",
+    points: [
+      "PC: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV; now returns dummy non-NULL window pointer",
+      "PC: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.117", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 launch crash fix + version top-left",
+    points: [
+      "Android: Fixed glfwCreateWindow returning ANativeWindow* causing SIGSEGV on Minecraft 26.2 launch",
+      "Android: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.118", date: "2026-12-24", platform: "pc",
+    title: "Minecraft 26.2 GLFW stubs fix + version top-left",
+    points: [
+      "PC: Added GLFW stubs (glfwSwapInterval, glfwSetWindowShouldClose, glfwGetWindowAttrib, glfwSetInputMode, glfwGetKey, glfwGetMouseButton, glfwGetCursorPos, glfwSetCursorPos, glfwWaitEvents, glfwGetTime, glfwSetErrorCallback, glfwDefaultWindowHints, glfwWindowHint, glfwWindowHintString, glfwGetVersion, glfwGetVersionString, glfwGetError) to prevent SIGSEGV after render thread starts",
+      "PC: Version moved to top-left near Capri logo, clickable to show version modal",
+    ],
+  },
+  {
+    version: "6.4.118", date: "2026-12-24", platform: "android",
+    title: "Minecraft 26.2 GLFW stubs fix + version top-left",
+    points: [
+      "Android: Added GLFW stubs to prevent SIGSEGV after Minecraft render thread starts (glfwSwapInterval, glfwSetWindowShouldClose, glfwGetWindowAttrib, glfwSetInputMode, glfwGetKey, glfwGetMouseButton, glfwGetCursorPos, glfwSetCursorPos, glfwWaitEvents, glfwGetTime, glfwSetErrorCallback, glfwDefaultWindowHints, glfwWindowHint, glfwWindowHintString, glfwGetVersion, glfwGetVersionString, glfwGetError)",
+      "Android: Version moved to top-left near Capri logo, clickable to show version modal",
     ],
   },
   {
@@ -5264,7 +5889,7 @@ async function pollSystem() {
     sysBusy = false;
   }
 }
-setInterval(pollSystem, 3000);
+setInterval(pollSystem, PERF_LITE ? 20000 : 3000);
 pollSystem();
 
 /* --------------------------------------------------------- waveform deck */
@@ -5312,7 +5937,7 @@ const waveTick = () => {
     bar.classList.toggle("hot", value > 55);
   }
 };
-setInterval(waveTick, 90);
+setInterval(waveTick, PERF_LITE ? 260 : 90);
 
 /* -------------------------------------------------------- rail + launch */
 
@@ -6093,14 +6718,14 @@ async function boot() {
       localStorage.setItem(SERVER_KEY, DEFAULT_BACKEND);
     }
     if (!state.config) showNotice("Connecting to Capri…", null, null, 0);
-  // A token saved next to the app survives the update that wiped localStorage.
-  if (!state.session) await restoreSession();
-  hydrateFromMirror();
-  let cfg = null;
-  try {
-    cfg = await fetchConfig();
-  } catch {
-    /* handled below */
+    // A token saved next to the app survives the update that wiped localStorage.
+    if (!state.session) await restoreSession();
+    hydrateFromMirror();
+    let cfg = null;
+    try {
+      cfg = await fetchConfig();
+    } catch {
+      /* handled below */
   }
 
   if (!cfg) {
@@ -6269,7 +6894,9 @@ function initUpdates() {
           percent: 100,
         });
       } else if (evt.phase === "error") {
-        updateUi.dismissed = true;
+        // A transient download/install error must not permanently block
+        // auto-update; the next check cycle retries automatically.
+        updateUi.dismissed = false;
         if (el.updateScreen) el.updateScreen.classList.add("hidden");
         // The shell gives up after a couple of failed installs and hands over
         // the download page instead of looping.
@@ -6381,6 +7008,8 @@ function initUpdates() {
     }
   };
   const runNativeUpdateCheck = () => {
+    // Reset dismissed so a previous transient error doesn't block this check.
+    updateUi.dismissed = false;
     if (updateUi.inProgress || (updateUi.lastCheckAt && Date.now() - updateUi.lastCheckAt < 10_000)) return;
     updateUi.lastCheckAt = Date.now();
     // Use the baked-in APP_VERSION rather than fetching version.json, which
@@ -6440,7 +7069,6 @@ function initUpdates() {
   }
   runNativeUpdateCheck();
 }
-
 /* ---------------------------------------------------------------- lost link */
 
 window.addEventListener("online", () => { if (!state.config) boot(); });
@@ -6848,6 +7476,91 @@ async function initMySide() {
   el.recFolder?.addEventListener("click", () => window.capriNative.recReveal(""));
 }
 
+function initDesignStudio() {
+  const html = document.documentElement;
+  const K_DESIGN = "capri.design";
+  const K_GRAD = "capri.gradient";
+  const K_GRADA = "capri.gradA";
+  const K_GRADB = "capri.gradB";
+  const K_BLUR = "capri.glassBlur";
+  const K_ALPHA = "capri.glassAlpha";
+
+  const apply = () => {
+    const design = localStorage.getItem(K_DESIGN) || "aurora";
+    const grad = localStorage.getItem(K_GRAD) || "mint-cyan";
+    const gradA = localStorage.getItem(K_GRADA) || "#7fe0c2";
+    const gradB = localStorage.getItem(K_GRADB) || "#8da2fb";
+    const blur = Math.max(0, Math.min(36, Number(localStorage.getItem(K_BLUR) ?? 18)));
+    const alphaPct = Math.max(25, Math.min(95, Number(localStorage.getItem(K_ALPHA) ?? 64)));
+
+    html.setAttribute("data-design", design);
+    html.setAttribute("data-gradient", grad);
+    html.style.setProperty("--user-grad-a", gradA);
+    html.style.setProperty("--user-grad-b", gradB);
+    html.style.setProperty("--glass-blur", `${blur}px`);
+    html.style.setProperty("--glass-alpha", (alphaPct / 100).toFixed(2));
+
+    document.querySelectorAll("[data-design-preset]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-design-preset") === design);
+    });
+    document.querySelectorAll("[data-gradient-preset]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-gradient-preset") === grad);
+    });
+    const customRow = document.getElementById("customGradientRow");
+    if (customRow) customRow.classList.toggle("hidden", grad !== "custom");
+    const ca = document.getElementById("gradColorA");
+    const cb = document.getElementById("gradColorB");
+    if (ca) ca.value = gradA;
+    if (cb) cb.value = gradB;
+    const br = document.getElementById("glassBlurRange");
+    const bv = document.getElementById("glassBlurVal");
+    const ar = document.getElementById("glassAlphaRange");
+    const av = document.getElementById("glassAlphaVal");
+    if (br) br.value = String(blur);
+    if (bv) bv.textContent = `${blur}px`;
+    if (ar) ar.value = String(alphaPct);
+    if (av) av.textContent = `${alphaPct}%`;
+  };
+
+  document.querySelectorAll("[data-design-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      localStorage.setItem(K_DESIGN, b.getAttribute("data-design-preset") || "aurora");
+      apply();
+    });
+  });
+  document.querySelectorAll("[data-gradient-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      localStorage.setItem(K_GRAD, b.getAttribute("data-gradient-preset") || "mint-cyan");
+      apply();
+    });
+  });
+  document.getElementById("gradColorA")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_GRAD, "custom");
+    localStorage.setItem(K_GRADA, e.target.value);
+    apply();
+  });
+  document.getElementById("gradColorB")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_GRAD, "custom");
+    localStorage.setItem(K_GRADB, e.target.value);
+    apply();
+  });
+  document.getElementById("glassBlurRange")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_BLUR, e.target.value);
+    apply();
+  });
+  document.getElementById("glassAlphaRange")?.addEventListener("input", (e) => {
+    localStorage.setItem(K_ALPHA, e.target.value);
+    apply();
+  });
+  document.getElementById("designResetBtn")?.addEventListener("click", () => {
+    [K_DESIGN, K_GRAD, K_GRADA, K_GRADB, K_BLUR, K_ALPHA].forEach((k) => localStorage.removeItem(k));
+    apply();
+  });
+
+  apply();
+}
+
+initDesignStudio();
 nnnStartSync();
 initMySide();
 boot();

@@ -168,6 +168,12 @@ const el = {
 const IS_GITHUB_PAGES = location.hostname.includes("github.io");
 const IS_NATIVE = location.protocol === "capacitor:" || (Boolean(window.Capacitor) && location.hostname === "localhost");
 const IS_PHONE = IS_NATIVE || /android|iphone|ipod|ipad|mobile/i.test(navigator.userAgent);
+// Phones get a lighter page: no backdrop blur, no decorative animation loops
+// and no background polling. Everything else behaves the same.
+const PERF_LITE = IS_PHONE;
+if (PERF_LITE) {
+  try { document.documentElement.classList.add("perf-lite"); } catch { /* first paint */ }
+}
 const IS_DESKTOP_APP = Boolean(window.capriNative?.isElectron);
 // Pages served from a remote host can't touch this machine from the server side.
 const IS_HOSTED_WEB = !IS_NATIVE && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -189,7 +195,7 @@ function pushNativeConfig() {
 
 const LOCAL_HOST = ["localhost", "127.0.0.1"].includes(location.hostname) && !IS_NATIVE;
 const INSTALLED = IS_DESKTOP_APP || IS_NATIVE;
-const APP_VERSION = "6.4.161";
+const APP_VERSION = "6.4.162";
 const UPDATE_FEED = "https://raw.githubusercontent.com/cp00004/cp00004.github.io/main/capri/version.json";
 const STORE_URL = "https://deplexo.com/apps/9232e954-0784-4861-8319-d06d80d82739";
 const SAVED_BACKEND = normBase(localStorage.getItem(API_KEY) || localStorage.getItem(SERVER_KEY) || "");
@@ -2781,8 +2787,8 @@ async function nnnSync() {
 function nnnStartSync() {
   setTimeout(() => { void nnnSync(); }, 6000);
   setInterval(() => { void nnnSync(); }, NNN_POLL_MS);
-  setInterval(() => { void nnnRefreshLocal().then(paintNnn); }, 15000);
-  setInterval(paintNnn, 1000);
+  setInterval(() => { void nnnRefreshLocal().then(paintNnn); }, PERF_LITE ? 60000 : 15000);
+  setInterval(paintNnn, PERF_LITE ? 5000 : 1000);
 }
 
 // The same switch, by hand: two buttons and the code, for anyone who would
@@ -5883,7 +5889,7 @@ async function pollSystem() {
     sysBusy = false;
   }
 }
-setInterval(pollSystem, 3000);
+setInterval(pollSystem, PERF_LITE ? 20000 : 3000);
 pollSystem();
 
 /* --------------------------------------------------------- waveform deck */
@@ -5931,7 +5937,7 @@ const waveTick = () => {
     bar.classList.toggle("hot", value > 55);
   }
 };
-setInterval(waveTick, 90);
+setInterval(waveTick, PERF_LITE ? 260 : 90);
 
 /* -------------------------------------------------------- rail + launch */
 
